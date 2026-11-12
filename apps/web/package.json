@@ -1,0 +1,10 @@
+{
+  "name": "starlit-days-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node scripts/dev-server.mjs",
+    "check": "node scripts/check-page.mjs"
+  }
+}
