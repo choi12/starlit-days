@@ -11,6 +11,28 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # 로컬 compose.yaml, 운영 RDS와 같은 버전
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: starlit_days
+          MYSQL_USER: starlit
+          MYSQL_PASSWORD: starlit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: starlit
+      DB_PASSWORD: starlit
+      DB_NAME: starlit_days
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -25,3 +47,5 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
+      - run: pnpm --filter starlit-days-api migration:run
+      - run: pnpm --filter starlit-days-api test:e2e

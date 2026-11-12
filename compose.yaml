@@ -1,0 +1,22 @@
+# 로컬 개발용 MySQL. 운영 RDS와 같은 버전을 쓴다
+services:
+  mysql:
+    image: mysql:8.4.11
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+      MYSQL_DATABASE: starlit_days
+      MYSQL_USER: starlit
+      MYSQL_PASSWORD: starlit
+    ports:
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # 첫 실행 초기화 중에는 TCP를 받지 않아서, 초기화가 끝나야 통과한다
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql-data:
