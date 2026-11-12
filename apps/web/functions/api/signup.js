@@ -1,5 +1,5 @@
 // 사전 신청 POST 요청을 받아 D1 signups 테이블에 저장하는 Pages Function
-import { parseSignup, CONSENT_VERSION } from '../../src/signup.js';
+import { parseSignup, CONSENT_VERSION } from '@starlit-days/shared';
 
 const INSERT_SQL = `INSERT INTO signups
   (email, goal, newsletter_opt_in, newsletter_consent_at, utm_source, utm_medium, utm_campaign, utm_content, consent_version, created_at)
