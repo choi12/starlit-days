@@ -1,7 +1,7 @@
-// 사전 신청 입력 검증과 신청 처리 함수를 확인하는 테스트
+// 사전 신청 처리 함수를 확인하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSignup, CONSENT_VERSION } from '../src/signup.js';
+import { CONSENT_VERSION } from '@starlit-days/shared';
 import { onRequestPost } from '../functions/api/signup.js';
 
 const base = {
@@ -9,108 +9,6 @@ const base = {
   ageConfirmed: true,
   privacyConsent: true,
 };
-
-test('필수 항목만 있으면 통과하고 이메일을 정규화한다', () => {
-  const r = parseSignup(base);
-  assert.equal(r.ok, true);
-  assert.equal(r.value.email, 'hello@example.com');
-  assert.equal(r.value.goal, null);
-  assert.equal(r.value.newsletter, false);
-  assert.equal(r.value.utm_source, null);
-});
-
-test('이메일 형식이 틀리면 email 오류', () => {
-  for (const email of [
-    '',
-    'abc',
-    'a@b',
-    'a b@c.com',
-    'x'.repeat(250) + '@a.com',
-    42,
-    undefined,
-  ]) {
-    assert.deepEqual(
-      parseSignup({ ...base, email }),
-      { ok: false, error: 'email' },
-      String(email),
-    );
-  }
-});
-
-test('시연 사이트라 예약 도메인 주소만 받는다', () => {
-  for (const email of [
-    'a@example.com',
-    'a@example.net',
-    'a@example.org',
-    'a@demo.example',
-  ]) {
-    assert.equal(parseSignup({ ...base, email }).ok, true, email);
-  }
-  for (const email of [
-    'a@gmail.com',
-    'a@example.co.kr',
-    'a@notexample.com',
-    'a@example.com.evil.io',
-  ]) {
-    assert.deepEqual(
-      parseSignup({ ...base, email }),
-      { ok: false, error: 'demo' },
-      email,
-    );
-  }
-});
-
-test('만 14세 이상 확인이 true가 아니면 age 오류', () => {
-  for (const ageConfirmed of [false, 'true', 1, undefined]) {
-    assert.deepEqual(parseSignup({ ...base, ageConfirmed }), {
-      ok: false,
-      error: 'age',
-    });
-  }
-});
-
-test('개인정보 동의가 true가 아니면 privacy 오류', () => {
-  for (const privacyConsent of [false, 'on', undefined]) {
-    assert.deepEqual(parseSignup({ ...base, privacyConsent }), {
-      ok: false,
-      error: 'privacy',
-    });
-  }
-});
-
-test('숨은 칸이 채워지면 봇으로 본다', () => {
-  assert.deepEqual(parseSignup({ ...base, website: 'http://spam' }), {
-    ok: false,
-    bot: true,
-  });
-});
-
-test('목표는 정해진 값만 받고 나머지는 비운다', () => {
-  assert.equal(parseSignup({ ...base, goal: 'study' }).value.goal, 'study');
-  assert.equal(parseSignup({ ...base, goal: 'hack' }).value.goal, null);
-});
-
-test('개발 소식 동의는 true일 때만 켠다', () => {
-  assert.equal(
-    parseSignup({ ...base, newsletter: true }).value.newsletter,
-    true,
-  );
-  assert.equal(
-    parseSignup({ ...base, newsletter: 'yes' }).value.newsletter,
-    false,
-  );
-});
-
-test('UTM은 문자열만 받고 100자로 자른다', () => {
-  const v = parseSignup({
-    ...base,
-    utm: { utm_source: ' meta ', utm_content: 'a'.repeat(300), utm_medium: 7 },
-  }).value;
-  assert.equal(v.utm_source, 'meta');
-  assert.equal(v.utm_content.length, 100);
-  assert.equal(v.utm_medium, null);
-  assert.equal(v.utm_campaign, null);
-});
 
 function fakeDb() {
   const calls = [];
