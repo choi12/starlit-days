@@ -1,0 +1,12 @@
+{
+  "name": "starlit-days",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude"
+  },
+  "devDependencies": {
+    "prettier": "3.10.0"
+  }
+}
