@@ -12,7 +12,7 @@ const { onRequestPost } = await import(
 );
 const rows = [];
 const DB = {
-  prepare(sql) {
+  prepare() {
     return {
       bind: (...a) => ({
         run: async () => {
