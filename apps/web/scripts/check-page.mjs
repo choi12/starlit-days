@@ -1,4 +1,4 @@
-// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼과 직접 켜 보기를 실제로 눌러 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
+// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼과 직접 켜 보기를 실제로 눌러 보고 사이트 데이터를 막은 브라우저에서도 동작하는지 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
 import { spawn } from 'node:child_process';
 import { writeFile, mkdtemp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -222,6 +222,35 @@ console.log(
     `JSON.stringify({ local: localStorage.length, session: Object.keys(sessionStorage) })`,
   ),
 );
+
+// 사이트 데이터를 막은 브라우저는 저장소에 손대는 순간 SecurityError를 낸다. 그래도 장면이 끝나고, 폼이 이메일을 주소창에 싣지 않고 api로 보내는지 본다.
+stage = 'blocked storage';
+const blockStorage = await send('Page.addScriptToEvaluateOnNewDocument', {
+  source: `Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException("Failed to read the 'sessionStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); } });`,
+});
+await send('Page.navigate', { url: `${BASE}/?utm_source=blocked-storage` });
+await sleep(6000);
+const blockedSceneDone = await evaluate(
+  `document.querySelector('[data-scene]').classList.contains('is-done')`,
+);
+// 스크립트가 멈췄으면 브라우저가 폼을 직접 보내 페이지가 바뀌므로, 누른 뒤에 따로 읽는다
+await evaluate(
+  `(() => { const f=document.querySelector('[data-signup]'); f.ageConfirmed.checked=true; f.privacyConsent.checked=true; f.querySelector('button[type=submit]').click(); })()`,
+);
+await sleep(1500);
+console.log(
+  'blocked storage:',
+  JSON.stringify({
+    sceneDone: blockedSceneDone,
+    message: await evaluate(
+      `document.querySelector('[data-message]').textContent`,
+    ),
+    url: await evaluate('location.href'),
+  }),
+);
+await send('Page.removeScriptToEvaluateOnNewDocument', {
+  identifier: blockStorage.result.identifier,
+});
 
 // 제목 글꼴에는 없는 글자와, 자리는 있지만 모양이 빈 글자(「」 등)가 있다. 두 대체 글꼴로 폭을 재서 달라지면 없는 글자, 그린 픽셀이 0이면 빈 글자다.
 stage = 'glyphs';

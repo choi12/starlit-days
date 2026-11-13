@@ -19,7 +19,11 @@
   if (UTM_KEYS.some((k) => params.has(k))) {
     const utm = {};
     for (const k of UTM_KEYS) if (params.get(k)) utm[k] = params.get(k);
-    sessionStorage.setItem('utm', JSON.stringify(utm));
+    try {
+      sessionStorage.setItem('utm', JSON.stringify(utm));
+    } catch {
+      // 브라우저가 사이트 데이터를 막으면 저장소에 손대는 순간 오류가 난다. 기억하지 않고 넘어가야 장면과 폼이 그대로 동작한다.
+    }
   }
   const readUtm = () => {
     try {
