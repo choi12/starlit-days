@@ -15,7 +15,7 @@ export const nodeAdapterOptions: NodeAdapterOptions = {
 
 export function setupApp(app: NestNodeApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
-  // 소개 사이트와 api는 출처가 달라서, 사이트 출처의 신청 요청만 브라우저가 보내게 한다.
+  // 소개 사이트와 api는 출처가 달라서, 사이트 출처의 신청·방문 요청만 브라우저가 보내게 한다.
   // 쿠키는 쓰지 않는다. 미리 확인한 결과는 2시간(크롬의 최댓값) 동안 다시 묻지 않는다
   app.enableCors({
     origin: config.get('SITE_ORIGIN', { infer: true }),
