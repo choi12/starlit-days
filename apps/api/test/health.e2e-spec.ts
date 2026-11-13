@@ -22,13 +22,10 @@ describe('GET /health', () => {
     await app?.close();
   });
 
-  it('DB에 닿으면 200과 database: up을 돌려준다', async () => {
+  it('DB에 닿으면 200과 상태만 돌려준다', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({
-      status: 'ok',
-      info: { database: { status: 'up' } },
-    });
+    expect(res.json()).toEqual({ status: 'ok' });
   });
 });
