@@ -20,7 +20,7 @@ export type Signup = {
   newsletter: boolean;
 } & Record<UtmKey, string | null>;
 
-export type SignupError = 'email' | 'demo' | 'age' | 'privacy';
+export type SignupError = 'email' | 'age' | 'privacy';
 
 export type SignupResult =
   | { ok: true; value: Signup }
@@ -29,12 +29,12 @@ export type SignupResult =
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// 공개 시연 사이트라 실제 주소는 받지 않는다. 문서 예시용으로 예약된 도메인(RFC 2606)만 받는다.
+// 공개 시연에서 받는 주소인지 본다. 문서 예시용으로 예약된 도메인(RFC 2606)만 시연 주소로 본다.
 const DEMO_DOMAINS = ['example.com', 'example.net', 'example.org'];
-const isDemoEmail = (email: string) => {
-  const domain = email.slice(email.lastIndexOf('@') + 1);
+export function isDemoEmail(email: string) {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
   return DEMO_DOMAINS.includes(domain) || domain.endsWith('.example');
-};
+}
 
 const isGoal = (value: unknown): value is Goal =>
   (GOALS as readonly unknown[]).includes(value);
@@ -59,7 +59,6 @@ export function parseSignup(input: unknown): SignupResult {
     typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (email.length > 254 || !EMAIL_RE.test(email))
     return { ok: false, error: 'email' };
-  if (!isDemoEmail(email)) return { ok: false, error: 'demo' };
   if (body.ageConfirmed !== true) return { ok: false, error: 'age' };
   if (body.privacyConsent !== true) return { ok: false, error: 'privacy' };
 

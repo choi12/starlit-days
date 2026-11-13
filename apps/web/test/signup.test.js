@@ -98,6 +98,17 @@ test('검증 실패는 400과 오류 이름을 돌려준다', async () => {
   assert.equal(DB.calls.length, 0);
 });
 
+test('예약 도메인이 아닌 주소는 저장하지 않고 demo 오류를 돌려준다', async () => {
+  const DB = fakeDb();
+  const res = await onRequestPost({
+    request: post({ ...base, email: 'someone@gmail.com' }),
+    env: { DB },
+  });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { ok: false, error: 'demo' });
+  assert.equal(DB.calls.length, 0);
+});
+
 test('JSON이 아니면 400', async () => {
   const DB = fakeDb();
   assert.equal(
