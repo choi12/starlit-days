@@ -98,7 +98,7 @@ jobs:
           fi
 
   admin-image:
-    # arm64에서 관리자 화면 이미지를 빌드하고 띄워, 빌드한 파일과 없는 경로의 index.html 되돌리기를 본다.
+    # arm64에서 관리자 화면 이미지를 빌드하고 띄워, 빌드한 파일과 없는 경로의 index.html 되돌리기, 보안 헤더를 본다.
     # main에 push된 커밋이면 확인한 그 이미지를 ECR에 올린다
     runs-on: ubuntu-24.04-arm
     permissions:
@@ -113,6 +113,10 @@ jobs:
           curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8080/ | grep -qF "$title"
           curl -fsS http://127.0.0.1:8080/some/page | grep -qF "$title"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/missing.js)" = 404
+          # 빌드할 때 만든 CSP 파일이 이미지에 들어가 Caddy가 읽었는지 본다
+          headers=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/)
+          grep -qi "^content-security-policy: default-src 'self'; script-src 'self' 'sha256-" <<< "$headers"
+          grep -qi '^x-content-type-options: nosniff' <<< "$headers"
       - if: failure()
         run: docker logs admin
       - if: *on-main

@@ -15,4 +15,5 @@ RUN pnpm --filter starlit-days-admin... build
 # 앞단 Caddy(deploy/Caddyfile)가 HTTPS와 /api/*를 맡고, 이 컨테이너는 정적 파일만 준다
 FROM caddy:2.11.9
 COPY apps/admin/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /repo/apps/admin/build/csp.caddy /etc/caddy/csp.caddy
 COPY --from=build /repo/apps/admin/build/client /srv
