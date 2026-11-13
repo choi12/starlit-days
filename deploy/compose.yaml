@@ -8,6 +8,8 @@ services:
       DB_USER: ${DB_USER:?}
       DB_PASSWORD: ${DB_PASSWORD:?}
       DB_NAME: ${DB_NAME:?}
+      # RDS는 TLS 연결만 받는다(require_secure_transport)
+      DB_TLS: 'true'
     # 기본 json-file 드라이버는 로그를 돌려 쓰지 않아 디스크를 채울 수 있다
     logging:
       driver: local

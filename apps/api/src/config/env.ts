@@ -10,6 +10,8 @@ export const envSchema = z.object({
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
   DB_NAME: z.string().min(1),
+  // RDS에 붙을 때 켠다. RDS CA로 서버 인증서와 호스트 이름을 검증한다
+  DB_TLS: z.stringbool().default(false),
 });
 
 export type Env = z.infer<typeof envSchema>;
