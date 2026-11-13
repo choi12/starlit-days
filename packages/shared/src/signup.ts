@@ -1,24 +1,18 @@
 // 사전 신청 입력을 검증하고 저장할 값으로 정규화하는 순수 함수
+import { parseUtm, type Utm } from './utm.ts';
+
 export const GOALS = ['study', 'exercise', 'life', 'mind', 'other'] as const;
 
 // 동의문을 고치면 이 값을 바꾼다. 누가 어느 동의문에 동의했는지 남기기 위해서다.
 export const CONSENT_VERSION = '2026-11-14';
 
-export const UTM_KEYS = [
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_content',
-] as const;
-
 export type Goal = (typeof GOALS)[number];
-export type UtmKey = (typeof UTM_KEYS)[number];
 
 export type Signup = {
   email: string;
   goal: Goal | null;
   newsletter: boolean;
-} & Record<UtmKey, string | null>;
+} & Utm;
 
 export type SignupError = 'email' | 'age' | 'privacy';
 
@@ -42,12 +36,6 @@ const isGoal = (value: unknown): value is Goal =>
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 
-function cleanUtm(raw: unknown) {
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim().slice(0, 100);
-  return s || null;
-}
-
 export function parseSignup(input: unknown): SignupResult {
   const body = asRecord(input);
 
@@ -62,17 +50,13 @@ export function parseSignup(input: unknown): SignupResult {
   if (body.ageConfirmed !== true) return { ok: false, error: 'age' };
   if (body.privacyConsent !== true) return { ok: false, error: 'privacy' };
 
-  const utm = asRecord(body.utm);
-  const utmValues = Object.fromEntries(
-    UTM_KEYS.map((key) => [key, cleanUtm(utm[key])]),
-  ) as Record<UtmKey, string | null>;
   return {
     ok: true,
     value: {
       email,
       goal: isGoal(body.goal) ? body.goal : null,
       newsletter: body.newsletter === true,
-      ...utmValues,
+      ...parseUtm(body.utm),
     },
   };
 }

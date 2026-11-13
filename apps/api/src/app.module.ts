@@ -1,4 +1,4 @@
-// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청을 묶는 루트 모듈
+// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기를 묶는 루트 모듈
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -8,6 +8,7 @@ import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
 import { HealthModule } from './health/health.module.js';
 import { SignupsModule } from './signups/signups.module.js';
+import { VisitsModule } from './visits/visits.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { SignupsModule } from './signups/signups.module.js';
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 60 }] }),
     HealthModule,
     SignupsModule,
+    VisitsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
