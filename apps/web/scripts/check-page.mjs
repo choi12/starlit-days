@@ -1,4 +1,4 @@
-// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼과 직접 켜 보기를 실제로 눌러 보는 점검 (npm run check, 개발 서버가 떠 있어야 함)
+// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼과 직접 켜 보기를 실제로 눌러 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
 import { spawn } from 'node:child_process';
 import { writeFile, mkdtemp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -7,6 +7,16 @@ const CHROME =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = 'http://localhost:8788';
+const API = 'http://localhost:3000';
+// 폼은 브라우저에서 로컬 api로 실제 신청을 보낸다(출처가 달라 CORS까지 거친다)
+try {
+  if (!(await fetch(`${API}/health`)).ok) throw new Error('not healthy');
+} catch {
+  console.log(
+    `api가 ${API}에서 응답하지 않습니다. apps/api에서 pnpm start:dev로 띄운 뒤 다시 돌리세요.`,
+  );
+  process.exit(1);
+}
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'starlit-shots');
 await mkdir(OUT, { recursive: true });
 console.log('screenshots ->', OUT);
@@ -69,6 +79,7 @@ const evaluate = async (expr) =>
 await send('Page.enable');
 await send('Runtime.enable');
 await send('Log.enable');
+await send('Network.enable');
 
 async function shot(width, height, name, full = false) {
   stage = 'shot ' + name;
@@ -153,7 +164,45 @@ console.log(
     `(async () => { const f=document.querySelector('[data-signup]'); f.email.value='someone@gmail.com'; f.ageConfirmed.checked=true; f.privacyConsent.checked=true; f.querySelector('button[type=submit]').click(); await new Promise(r=>setTimeout(r,1000)); return document.querySelector('[data-message]').textContent; })()`,
   ),
 );
-console.log('db:', JSON.stringify(await (await fetch(`${BASE}/__db`)).json()));
+// 요청 제한(429)과 연결 실패는 api를 그 상태로 만들기 번거로워서, 페이지의 fetch를 잠깐 바꿔 안내 문구만 본다
+const submitWithFetch = (stub) =>
+  evaluate(
+    `(async () => { const f=document.querySelector('[data-signup]'); const orig=window.fetch; window.fetch=${stub}; f.email.value='demo-stub@example.com'; f.ageConfirmed.checked=true; f.privacyConsent.checked=true; f.querySelector('button[type=submit]').click(); await new Promise(r=>setTimeout(r,500)); window.fetch=orig; return document.querySelector('[data-message]').textContent; })()`,
+  );
+console.log(
+  'rate limited:',
+  await submitWithFetch(
+    `async () => new Response(JSON.stringify({ statusCode: 429, message: 'ThrottlerException: Too Many Requests' }), { status: 429, headers: { 'content-type': 'application/json' } })`,
+  ),
+);
+console.log(
+  'network down:',
+  await submitWithFetch(
+    `async () => { throw new TypeError('Failed to fetch'); }`,
+  ),
+);
+// 브라우저가 api로 실제로 보낸 신청과 응답 상태. 처리방침을 보고 돌아와도 UTM이 함께 가는지 본다
+const sent = events.filter(
+  (e) =>
+    e.method === 'Network.requestWillBeSent' &&
+    e.params.request.method === 'POST' &&
+    e.params.request.url === `${API}/signups`,
+);
+const statusOf = (requestId) =>
+  events.find(
+    (e) =>
+      e.method === 'Network.responseReceived' &&
+      e.params.requestId === requestId,
+  )?.params.response.status;
+console.log(
+  'sent:',
+  JSON.stringify(
+    sent.map((e) => ({
+      status: statusOf(e.params.requestId),
+      body: JSON.parse(e.params.request.postData ?? 'null'),
+    })),
+  ),
+);
 
 // 직접 켜 보기: 할 일 셋을 누르면 별 3개, 내 창문 켜짐, 다시 해 보기로 처음 상태. 브라우저 저장소에는 아무것도 남기지 않는다.
 stage = 'play';
@@ -184,7 +233,7 @@ console.log('title glyphs (privacy):', await evaluate(GLYPH_CHECK));
 // 실제 주소를 넣어 본 단계의 400 응답은 브라우저가 오류로 남기지만 예상한 것이라 따로 센다.
 const isExpected400 = (e) =>
   e.method === 'Log.entryAdded' &&
-  e.params.entry.url?.endsWith('/api/signup') &&
+  e.params.entry.url === `${API}/signups` &&
   e.params.entry.text.includes('status of 400');
 console.log(
   'expected 400 (real address):',

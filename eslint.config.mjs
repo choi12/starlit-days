@@ -16,12 +16,7 @@ export default defineConfig([
     languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {
-    // Cloudflare Pages Functions는 Workers 런타임에서 돈다
-    files: ['apps/web/functions/**/*.js'],
-    languageOptions: { globals: globals.serviceworker },
-  },
-  {
-    files: ['apps/web/scripts/**/*.mjs', 'apps/web/test/**/*.js'],
+    files: ['apps/web/scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 ]);
