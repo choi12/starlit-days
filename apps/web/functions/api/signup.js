@@ -1,5 +1,9 @@
 // 사전 신청 POST 요청을 받아 D1 signups 테이블에 저장하는 Pages Function
-import { parseSignup, CONSENT_VERSION } from '@starlit-days/shared';
+import {
+  parseSignup,
+  isDemoEmail,
+  CONSENT_VERSION,
+} from '@starlit-days/shared';
 
 const INSERT_SQL = `INSERT INTO signups
   (email, goal, newsletter_opt_in, newsletter_consent_at, utm_source, utm_medium, utm_campaign, utm_content, consent_version, created_at)
@@ -24,6 +28,9 @@ export async function onRequestPost({ request, env }) {
   const parsed = parseSignup(body);
   if (parsed.bot) return json({ ok: true });
   if (!parsed.ok) return json({ ok: false, error: parsed.error }, 400);
+  // 공개 시연 사이트라 실제 주소는 받지 않는다.
+  if (!isDemoEmail(parsed.value.email))
+    return json({ ok: false, error: 'demo' }, 400);
 
   const v = parsed.value;
   const now = new Date().toISOString();

@@ -1,7 +1,7 @@
 // 사전 신청 입력 검증을 확인하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSignup } from '../src/signup.ts';
+import { isDemoEmail, parseSignup } from '../src/signup.ts';
 
 const base = {
   email: 'Hello@Example.com ',
@@ -42,14 +42,15 @@ test('이메일 형식이 틀리면 email 오류', () => {
   }
 });
 
-test('시연 사이트라 예약 도메인 주소만 받는다', () => {
+test('예약 도메인 주소만 시연 주소로 본다', () => {
   for (const email of [
     'a@example.com',
     'a@example.net',
     'a@example.org',
     'a@demo.example',
+    'a@Example.COM',
   ]) {
-    assert.equal(parseSignup({ ...base, email }).ok, true, email);
+    assert.equal(isDemoEmail(email), true, email);
   }
   for (const email of [
     'a@gmail.com',
@@ -57,12 +58,12 @@ test('시연 사이트라 예약 도메인 주소만 받는다', () => {
     'a@notexample.com',
     'a@example.com.evil.io',
   ]) {
-    assert.deepEqual(
-      parseSignup({ ...base, email }),
-      { ok: false, error: 'demo' },
-      email,
-    );
+    assert.equal(isDemoEmail(email), false, email);
   }
+});
+
+test('신청 검증은 주소의 도메인을 가리지 않는다', () => {
+  assert.equal(valueOf({ ...base, email: 'a@gmail.com' }).email, 'a@gmail.com');
 });
 
 test('만 14세 이상 확인이 true가 아니면 age 오류', () => {
