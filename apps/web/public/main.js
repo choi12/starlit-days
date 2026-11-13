@@ -1,4 +1,4 @@
-// 창문 불빛 장면과 직접 켜 보기 체험을 재생하고 사전 신청 폼을 api 서버로 보내는 스크립트
+// 창문 불빛 장면과 직접 켜 보기 체험을 재생하고, 방문과 사전 신청을 api 서버로 보내는 스크립트
 (() => {
   // 사이트와 api는 출처가 다르다. 로컬 개발 서버(pnpm dev)에서 열면 로컬 api로 보낸다.
   const API_ORIGIN =
@@ -32,6 +32,21 @@
       return {};
     }
   };
+
+  // 탭에서 처음 열릴 때 한 번만 방문으로 센다. 새로 고침하거나 처리방침을 보고 돌아와도 다시 세지 않는다.
+  // 저장소가 막혀 이 탭을 이미 셌는지 알 수 없으면 세지 않는다.
+  try {
+    if (!sessionStorage.getItem('visitCounted')) {
+      sessionStorage.setItem('visitCounted', '1');
+      fetch(`${API_ORIGIN}/visits`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(readUtm()),
+      }).catch(() => {});
+    }
+  } catch {
+    // 저장소가 막혔다
+  }
 
   const makeWindows = (parent, count, mineIndex) => {
     const list = [];
