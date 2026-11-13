@@ -1,5 +1,10 @@
-// 창문 불빛 장면과 직접 켜 보기 체험을 재생하고 사전 신청 폼을 /api/signup 으로 보내는 스크립트
+// 창문 불빛 장면과 직접 켜 보기 체험을 재생하고 사전 신청 폼을 api 서버로 보내는 스크립트
 (() => {
+  // 사이트와 api는 출처가 다르다. 로컬 개발 서버(pnpm dev)에서 열면 로컬 api로 보낸다.
+  const API_ORIGIN =
+    location.hostname === 'localhost'
+      ? 'http://localhost:3000'
+      : 'https://api.starlitdays.com';
   const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
   const WINDOW_COUNT = 24;
   const MINE_INDEX = 6;
@@ -275,6 +280,7 @@
     demo: '시연 사이트라 example.com 주소만 받아요.',
     age: '만 14세 이상만 신청할 수 있어요.',
     privacy: '개인정보 수집·이용에 동의해야 신청할 수 있어요.',
+    tooMany: '잠깐 사이에 요청이 많았어요. 1분쯤 뒤에 다시 시도해 주세요.',
     server: '잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.',
     network: '인터넷 연결을 확인하고 다시 시도해 주세요.',
   };
@@ -306,7 +312,7 @@
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      const res = await fetch('/api/signup', {
+      const res = await fetch(`${API_ORIGIN}/signups`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -316,6 +322,9 @@
         form.reset();
         fillDemoEmail();
         show('신청됐어요! 시연 사이트라 메일은 보내지 않아요.', true);
+      } else if (res.status === 429) {
+        // api의 요청 제한(같은 곳에서 1분에 10번)에 걸렸다
+        show(ERRORS.tooMany);
       } else {
         show(ERRORS[body.error] || ERRORS.server);
       }

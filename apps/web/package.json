@@ -3,11 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test",
     "dev": "node scripts/dev-server.mjs",
     "check": "node scripts/check-page.mjs"
-  },
-  "dependencies": {
-    "@starlit-days/shared": "workspace:*"
   }
 }
