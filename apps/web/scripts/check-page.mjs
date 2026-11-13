@@ -252,6 +252,25 @@ await send('Page.removeScriptToEvaluateOnNewDocument', {
   identifier: blockStorage.result.identifier,
 });
 
+// 방문은 이 탭이 처음 열릴 때 첫 주소의 UTM으로 한 번만 간다. 같은 주소를 다시 열거나 다른 UTM 주소·처리방침을 다녀와도,
+// 저장소가 막힌 페이지에서도 다시 가지 않는다. 헤드리스 크롬이라 api는 봇으로 보고 저장하지 않지만 똑같이 204로 답한다.
+console.log(
+  'visits sent:',
+  JSON.stringify(
+    events
+      .filter(
+        (e) =>
+          e.method === 'Network.requestWillBeSent' &&
+          e.params.request.method === 'POST' &&
+          e.params.request.url === `${API}/visits`,
+      )
+      .map((e) => ({
+        status: statusOf(e.params.requestId),
+        body: JSON.parse(e.params.request.postData ?? 'null'),
+      })),
+  ),
+);
+
 // 제목 글꼴에는 없는 글자와, 자리는 있지만 모양이 빈 글자(「」 등)가 있다. 두 대체 글꼴로 폭을 재서 달라지면 없는 글자, 그린 픽셀이 0이면 빈 글자다.
 stage = 'glyphs';
 const GLYPH_CHECK = `(async () => { await document.fonts.load('700 40px "Cafe24 Ssurround"'); await document.fonts.ready; const els=[...document.querySelectorAll('h2,.step__when,.line,.stage__count,.ps-title,.gifts b')]; const chars=[...new Set((els.map(e=>e.textContent).join('')+'내 창문에 불이 켜졌어요.').replace(/\\s/g,''))]; const cv=document.createElement('canvas'); cv.width=cv.height=80; const c=cv.getContext('2d',{willReadFrequently:true}); const w=(ch,f)=>{ c.font='700 40px "Cafe24 Ssurround", '+f; return c.measureText(ch).width; }; const ink=(ch)=>{ c.clearRect(0,0,80,80); c.font='700 40px "Cafe24 Ssurround", monospace'; c.fillText(ch,10,50); return c.getImageData(0,0,80,80).data.some((v,i)=>i%4===3&&v>0); }; return JSON.stringify({ chars: chars.length, missing: chars.filter(ch=>w(ch,'monospace')!==w(ch,'serif')), blank: chars.filter(ch=>!ink(ch)) }); })()`;
