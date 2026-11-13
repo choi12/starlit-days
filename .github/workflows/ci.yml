@@ -51,8 +51,13 @@ jobs:
       - run: pnpm --filter starlit-days-api test:e2e
 
   image:
-    # 운영 서버(EC2 t4g)와 같은 arm64에서 api 이미지를 빌드하고, 그 이미지로 마이그레이션과 서버를 띄워 본다
+    # 운영 서버(EC2 t4g)와 같은 arm64에서 api 이미지를 빌드하고, 그 이미지로 마이그레이션과 서버를 띄워 본다.
+    # main에 push된 커밋이면 확인한 그 이미지를 ECR에 올린다
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      # AWS 배포 역할을 받을 OIDC 토큰. 역할은 main 브랜치의 토큰만 받아 준다(infra/deploy.tf)
+      id-token: write
     services:
       mysql: *mysql
     env: *db-env
@@ -71,6 +76,67 @@ jobs:
           curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3000/health
       - if: failure()
         run: docker logs api
+      - if: &on-main github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@v6
+        with: &aws
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - if: *on-main
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      # ECR 태그는 덮어쓸 수 없어서, 같은 커밋의 워크플로를 다시 돌리면 이미 올린 이미지를 그대로 쓴다
+      - if: *on-main
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/starlit-days-api:${{ github.sha }}
+        run: |
+          if aws ecr describe-images --repository-name starlit-days-api --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "이미 올린 이미지: $IMAGE"
+          else
+            docker tag starlit-days-api "$IMAGE"
+            docker push "$IMAGE"
+          fi
+
+  deploy:
+    # 검사와 이미지가 모두 통과한 main 커밋을 api 서버에 배포한다. 배포는 하나씩 차례로 돈다
+    if: *on-main
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 20
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: *aws
+      # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api를 바꾼다
+      - env:
+          INSTANCE_ID: ${{ vars.API_SERVER_INSTANCE_ID }}
+        run: |
+          command_id=$(aws ssm send-command \
+            --document-name starlit-days-deploy \
+            --instance-ids "$INSTANCE_ID" \
+            --parameters "imageTag=$GITHUB_SHA" \
+            --comment "deploy $GITHUB_SHA" \
+            --query Command.CommandId --output text)
+          echo "Run Command: $command_id"
+          status=Pending
+          # 배포 문서의 실행 제한(900초)만큼 기다린다
+          for _ in $(seq 1 180); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2> /dev/null || echo Pending)
+            case $status in
+              Pending | InProgress | Delayed) ;;
+              *) break ;;
+            esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          echo "결과: $status"
+          test "$status" = Success
 
   infra:
     # AWS 권한 없이 Terraform 형식과 문법만 본다. plan·apply는 사람이 로컬에서 한다
