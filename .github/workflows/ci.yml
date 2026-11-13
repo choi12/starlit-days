@@ -50,7 +50,7 @@ jobs:
       - run: pnpm --filter starlit-days-api migration:run
       - run: pnpm --filter starlit-days-api test:e2e
 
-  image:
+  api-image:
     # 운영 서버(EC2 t4g)와 같은 arm64에서 api 이미지를 빌드하고, 그 이미지로 마이그레이션과 서버를 띄워 본다.
     # main에 push된 커밋이면 확인한 그 이미지를 ECR에 올린다
     runs-on: ubuntu-24.04-arm
@@ -97,10 +97,45 @@ jobs:
             docker push "$IMAGE"
           fi
 
+  admin-image:
+    # arm64에서 관리자 화면 이미지를 빌드하고 띄워, 빌드한 파일과 없는 경로의 index.html 되돌리기를 본다.
+    # main에 push된 커밋이면 확인한 그 이미지를 ECR에 올린다
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f apps/admin/Dockerfile -t starlit-days-admin .
+      - run: |
+          docker run -d --name admin -p 8080:80 starlit-days-admin
+          title='<title>Starlit Days 관리자</title>'
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8080/ | grep -qF "$title"
+          curl -fsS http://127.0.0.1:8080/some/page | grep -qF "$title"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/missing.js)" = 404
+      - if: failure()
+        run: docker logs admin
+      - if: *on-main
+        uses: aws-actions/configure-aws-credentials@v6
+        with: *aws
+      - if: *on-main
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - if: *on-main
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/starlit-days-admin:${{ github.sha }}
+        run: |
+          if aws ecr describe-images --repository-name starlit-days-admin --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "이미 올린 이미지: $IMAGE"
+          else
+            docker tag starlit-days-admin "$IMAGE"
+            docker push "$IMAGE"
+          fi
+
   deploy:
-    # 검사와 이미지가 모두 통과한 main 커밋을 api 서버에 배포한다. 배포는 하나씩 차례로 돈다
+    # 검사와 두 이미지가 모두 통과한 main 커밋을 api 서버에 배포한다. 배포는 하나씩 차례로 돈다
     if: *on-main
-    needs: [check, image]
+    needs: [check, api-image, admin-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -112,7 +147,7 @@ jobs:
     steps:
       - uses: aws-actions/configure-aws-credentials@v6
         with: *aws
-      # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api를 바꾼다
+      # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api와 관리자 화면을 바꾼다
       - env:
           INSTANCE_ID: ${{ vars.API_SERVER_INSTANCE_ID }}
         run: |

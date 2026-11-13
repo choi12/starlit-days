@@ -1,8 +1,29 @@
-# api 도메인의 HTTPS 인증서를 받아 갱신하고, 요청을 api 컨테이너로 넘긴다
-{$API_DOMAIN} {
-	reverse_proxy api:3000 {
-		# 배포로 api 컨테이너를 바꾸는 동안 들어온 요청을 붙잡았다가 새 컨테이너가 받으면 넘긴다.
-		# 연결부터 실패한 요청은 메서드와 상관없이 다시 보낸다
+# api·관리자 주소의 HTTPS 인증서를 받아 갱신하고, 요청을 컨테이너로 넘긴다
+
+# 배포로 컨테이너를 바꾸는 동안 들어온 요청을 붙잡았다가 새 컨테이너가 받으면 넘긴다.
+# 연결부터 실패한 요청은 메서드와 상관없이 다시 보낸다
+(proxy) {
+	reverse_proxy {args[0]} {
 		lb_try_duration 15s
+	}
+}
+
+{$API_DOMAIN} {
+	# 관리자 api는 관리자 주소에서만 받는다. 경로는 대소문자를 가리지 않고, 맞춰 보기 전에 ..·%2F·겹친 /를 정리한다
+	handle /admin* {
+		respond 404
+	}
+	handle {
+		import proxy api:3000
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	# 관리자 화면이 부르는 api. 앞의 /api를 떼고 넘긴다(/api/admin/… → /admin/…)
+	handle_path /api/* {
+		import proxy api:3000
+	}
+	handle {
+		import proxy admin:80
 	}
 }
