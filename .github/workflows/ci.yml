@@ -71,3 +71,17 @@ jobs:
           curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3000/health
       - if: failure()
         run: docker logs api
+
+  infra:
+    # AWS 권한 없이 Terraform 형식과 문법만 본다. plan·apply는 사람이 로컬에서 한다
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+      - run: terraform fmt -check -recursive infra
+      - run: terraform -chdir=infra/bootstrap init -input=false
+      - run: terraform -chdir=infra/bootstrap validate
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
