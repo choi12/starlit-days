@@ -1,10 +1,13 @@
-// 설정 검증, DB 연결, 상태 확인을 묶는 루트 모듈
+// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청을 묶는 루트 모듈
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
 import { HealthModule } from './health/health.module.js';
+import { SignupsModule } from './signups/signups.module.js';
 
 @Module({
   imports: [
@@ -23,7 +26,12 @@ import { HealthModule } from './health/health.module.js';
         autoLoadEntities: true,
       }),
     }),
+    // 주소(핸들러)마다 IP 하나가 1분에 60번까지. 신청은 컨트롤러에서 10번으로 줄인다.
+    // 횟수는 서버 메모리에 세서 재시작하면 처음부터 센다(서버가 한 대라 충분하다)
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 60 }] }),
     HealthModule,
+    SignupsModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}
