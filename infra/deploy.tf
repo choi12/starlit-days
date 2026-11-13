@@ -5,8 +5,10 @@ locals {
   # (https://docs.github.com/en/actions/reference/security/oidc)
   github_repository = "choi12@61074676/starlit-days@1455563223"
 
-  # 도메인(api.starlitdays.com)을 사기 전에는 Caddy 내부 인증서로 띄운다. 도메인을 사면 DNS 레코드와 함께 바꾼다
-  api_domain = "localhost"
+  # 도메인(api.starlitdays.com, admin.starlitdays.com)을 사기 전에는 Caddy 내부 인증서로 띄운다.
+  # 도메인을 사면 DNS 레코드와 함께 바꾼다
+  api_domain   = "localhost"
+  admin_domain = "admin.localhost"
 }
 
 data "aws_region" "current" {}
@@ -63,7 +65,10 @@ data "aws_iam_policy_document" "deploy" {
       "ecr:PutImage",
       "ecr:UploadLayerPart",
     ]
-    resources = [aws_ecr_repository.api.arn]
+    resources = [
+      aws_ecr_repository.api.arn,
+      aws_ecr_repository.admin.arn,
+    ]
   }
 
   # 배포 문서만 api 서버에 보낸다. AWS-RunShellScript 같은 문서를 허용하면 서버에서 아무 명령이나 root로 돌릴 수 있다
@@ -96,7 +101,9 @@ locals {
       "IMAGE_TAG='{{ imageTag }}'",
       "AWS_REGION='${data.aws_region.current.region}'",
       "ECR_REPOSITORY_URL='${aws_ecr_repository.api.repository_url}'",
+      "ADMIN_ECR_REPOSITORY_URL='${aws_ecr_repository.admin.repository_url}'",
       "API_DOMAIN='${local.api_domain}'",
+      "ADMIN_DOMAIN='${local.admin_domain}'",
       "DB_HOST='${aws_db_instance.main.address}'",
       "DB_NAME='${aws_db_instance.main.db_name}'",
       "APP_PASSWORD_PARAMETER='${aws_ssm_parameter.db_app_password.name}'",
@@ -119,11 +126,11 @@ resource "aws_ssm_document" "deploy" {
 
   content = jsonencode({
     schemaVersion = "2.2"
-    description   = "Deploy an api image from ECR to the API server"
+    description   = "Deploy the api and admin images from ECR to the API server"
     parameters = {
       imageTag = {
         type           = "String"
-        description    = "Commit SHA that tags the api image in ECR"
+        description    = "Commit SHA that tags the api and admin images in ECR"
         allowedPattern = "^[0-9a-f]{40}$"
       }
     }

@@ -84,7 +84,7 @@ resource "aws_iam_role_policy_attachment" "api_server_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# 배포 때 api 이미지를 받고, 앱·마이그레이션 계정 비밀번호를 읽어 서버의 .env를 쓴다. 관리자 비밀번호는 읽지 못한다
+# 배포 때 api·관리자 이미지를 받고, 앱·마이그레이션 계정 비밀번호를 읽어 서버의 .env를 쓴다. 관리자 비밀번호는 읽지 못한다
 data "aws_iam_policy_document" "api_server" {
   statement {
     actions   = ["ecr:GetAuthorizationToken"]
@@ -96,7 +96,10 @@ data "aws_iam_policy_document" "api_server" {
       "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer",
     ]
-    resources = [aws_ecr_repository.api.arn]
+    resources = [
+      aws_ecr_repository.api.arn,
+      aws_ecr_repository.admin.arn,
+    ]
   }
 
   statement {

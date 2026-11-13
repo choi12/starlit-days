@@ -1,0 +1,20 @@
+# 관리자 이미지 안에서 빌드한 정적 파일을 준다. HTTPS와 /api/*는 앞단 Caddy(deploy/Caddyfile)가 맡는다
+:80 {
+	root * /srv
+	encode
+
+	# 파일 이름에 내용 해시가 붙어 있어 오래 저장해도 된다. 없는 파일은 저장하지 않게 헤더 없이 404로 답한다
+	handle /assets/* {
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# 그 밖의 경로는 index.html을 주고 브라우저의 React Router가 화면을 고른다.
+	# index.html은 배포마다 바뀌어서 쓸 때마다 서버에 다시 확인한다
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

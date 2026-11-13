@@ -1,0 +1,12 @@
+{
+  "include": ["**/*", ".react-router/types/**/*"],
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    // react-router typegen이 만든 경로별 타입(./+types/…)을 소스 옆에 있는 것처럼 읽는다
+    "rootDirs": [".", "./.react-router/types"],
+    "verbatimModuleSyntax": true,
+    "types": ["node", "vite/client"],
+    "noEmit": true
+  }
+}
