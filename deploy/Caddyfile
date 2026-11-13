@@ -1,4 +1,8 @@
 # api 도메인의 HTTPS 인증서를 받아 갱신하고, 요청을 api 컨테이너로 넘긴다
 {$API_DOMAIN} {
-	reverse_proxy api:3000
+	reverse_proxy api:3000 {
+		# 배포로 api 컨테이너를 바꾸는 동안 들어온 요청을 붙잡았다가 새 컨테이너가 받으면 넘긴다.
+		# 연결부터 실패한 요청은 메서드와 상관없이 다시 보낸다
+		lb_try_duration 15s
+	}
 }

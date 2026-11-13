@@ -18,3 +18,8 @@ output "db_admin_secret_arn" {
 output "ecr_repository_url" {
   value = aws_ecr_repository.api.repository_url
 }
+
+# GitHub 저장소 변수 AWS_DEPLOY_ROLE_ARN에 넣는다
+output "deploy_role_arn" {
+  value = aws_iam_role.deploy.arn
+}

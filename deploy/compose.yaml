@@ -10,6 +10,18 @@ services:
       DB_NAME: ${DB_NAME:?}
       # RDS는 TLS 연결만 받는다(require_secure_transport)
       DB_TLS: 'true'
+    # 배포가 docker compose up --wait로 새 api가 DB까지 닿는지 확인한다. 이미지에 curl이 없어 node의 fetch를 쓴다
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     # 기본 json-file 드라이버는 로그를 돌려 쓰지 않아 디스크를 채울 수 있다
     logging:
       driver: local
