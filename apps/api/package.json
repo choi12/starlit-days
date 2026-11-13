@@ -2,6 +2,9 @@
   "name": "starlit-days-api",
   "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "nest build",
     "start:dev": "nest start --watch",
