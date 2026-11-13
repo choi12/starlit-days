@@ -17,6 +17,15 @@ describe('envSchema', () => {
     });
   });
 
+  it('DB_TLS는 없으면 끄고, true·false 글자를 불리언으로 바꾸고, 그 밖의 값은 거절한다', () => {
+    expect(envSchema.parse(db).DB_TLS).toBe(false);
+    expect(envSchema.parse({ ...db, DB_TLS: 'true' }).DB_TLS).toBe(true);
+    expect(envSchema.parse({ ...db, DB_TLS: 'false' }).DB_TLS).toBe(false);
+    expect(envSchema.safeParse({ ...db, DB_TLS: 'on-rds' }).success).toBe(
+      false,
+    );
+  });
+
   it('DB 접속 값이 빠지면 거절한다', () => {
     expect(envSchema.safeParse({ ...db, DB_PASSWORD: undefined }).success).toBe(
       false,
