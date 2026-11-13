@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "react-router dev",
-    "build": "react-router build",
-    "typecheck": "react-router typegen && tsc"
+    "build": "react-router build && node scripts/write-csp.ts",
+    "typecheck": "react-router typegen && tsc",
+    "test": "node --test"
   },
   "dependencies": {
     "@react-router/node": "8.5.1",
