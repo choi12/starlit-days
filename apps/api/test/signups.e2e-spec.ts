@@ -24,7 +24,7 @@ const valid = {
 describe('POST /signups', () => {
   let app: NestNodeApplication;
   let signups: Repository<Signup>;
-  // 요청 제한이 테스트끼리 섞이지 않게 요청마다 다른 손님 주소(문서용 TEST-NET-3)를 쓴다
+  // 요청 제한이 테스트끼리 섞이지 않게 요청마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
   let nextClient = 1;
   const newClient = () => `203.0.113.${nextClient++}`;
 
@@ -214,7 +214,7 @@ describe('POST /signups', () => {
       expect((await post(valid)).statusCode).toBe(200);
     });
 
-    it('사설 주소의 프록시(Caddy)가 넘긴 요청은 X-Forwarded-For의 손님 주소로 센다', async () => {
+    it('사설 주소의 프록시(Caddy)가 넘긴 요청은 X-Forwarded-For의 클라이언트 IP로 센다', async () => {
       const proxy = '172.18.0.3';
       const send = (client: string) =>
         app.inject({
@@ -233,7 +233,7 @@ describe('POST /signups', () => {
         expect((await send(client)).statusCode).toBe(200);
       }
       expect((await send(client)).statusCode).toBe(429);
-      // 같은 프록시를 거쳐도 손님이 다르면 따로 센다
+      // 같은 프록시를 거쳐도 클라이언트가 다르면 따로 센다
       expect((await send(newClient())).statusCode).toBe(200);
     });
 

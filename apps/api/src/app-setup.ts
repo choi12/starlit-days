@@ -8,8 +8,8 @@ import type { Env } from './config/env.js';
 
 export const nodeAdapterOptions: NodeAdapterOptions = {
   // 운영에서 api는 서버 밖에 포트를 열지 않고, 같은 Docker 네트워크(사설 주소)의 Caddy만 요청을 넘긴다.
-  // Caddy는 손님이 보낸 X-Forwarded-For를 버리고 실제 주소로 채우므로, 사설 주소에서 온 요청만 그 값을 믿어
-  // req.ip(요청 제한의 기준)를 손님 주소로 읽는다. 루프백(로컬 개발, 컨테이너 상태 검사)은 믿지 않는다
+  // Caddy는 클라이언트가 보낸 X-Forwarded-For를 버리고 실제 주소로 채우므로, 사설 주소에서 온 요청만 그 값을 믿어
+  // req.ip(요청 제한의 기준)를 클라이언트 IP로 읽는다. 루프백(로컬 개발, 컨테이너 상태 검사)은 믿지 않는다
   trustProxy: 'uniquelocal',
 };
 
