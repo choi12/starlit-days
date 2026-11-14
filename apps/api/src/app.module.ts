@@ -1,4 +1,4 @@
-// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기, 관리자 로그인·지표·명단·접속기록을 묶는 루트 모듈
+// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기, 앱 회원, 관리자 로그인·지표·명단·회원·접속기록을 묶는 루트 모듈
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -8,10 +8,12 @@ import { AdminAccessLogsModule } from './admin-access-logs/admin-access-logs.mod
 import { AdminAuthModule } from './admin-auth/admin-auth.module.js';
 import { AdminSignupsModule } from './admin-signups/admin-signups.module.js';
 import { AdminStatsModule } from './admin-stats/admin-stats.module.js';
+import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
 import { HealthModule } from './health/health.module.js';
 import { SignupsModule } from './signups/signups.module.js';
+import { UsersModule } from './users/users.module.js';
 import { VisitsModule } from './visits/visits.module.js';
 
 @Module({
@@ -37,9 +39,11 @@ import { VisitsModule } from './visits/visits.module.js';
     HealthModule,
     SignupsModule,
     VisitsModule,
+    UsersModule,
     AdminAuthModule,
     AdminStatsModule,
     AdminSignupsModule,
+    AdminUsersModule,
     AdminAccessLogsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

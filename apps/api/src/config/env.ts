@@ -39,6 +39,12 @@ export const envSchema = dbEnvSchema.extend({
   // 신청을 보내는 소개 사이트의 출처(CORS)
   SITE_ORIGIN: origin('https://starlitdays.com'),
   ADMIN_ORIGIN: adminOrigin,
+  // 앱 구글 로그인의 웹(서버용) 클라이언트 ID. 앱이 받는 ID 토큰의 aud가 이 값이어야 한다
+  GOOGLE_WEB_CLIENT_ID: z
+    .string()
+    .regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/, {
+      message: '구글 클라우드의 클라이언트 ID를 적는다',
+    }),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { type DataSource, LessThanOrEqual } from 'typeorm';
 import { Admin } from './admin.entity.js';
 import { AdminEnrollment } from './admin-enrollment.entity.js';
-import { hashToken, newToken } from './tokens.js';
+import { hashToken, newToken } from '../common/tokens.js';
 
 // 링크는 15분 동안 한 번만 쓸 수 있다
 export const ENROLLMENT_TTL_MS = 15 * 60_000;

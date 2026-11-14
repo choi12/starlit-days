@@ -25,6 +25,7 @@ import type {
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { AccessLogsService } from '../access-logs/access-logs.service.js';
+import { parseBody } from '../common/parse-body.js';
 import type { Env } from '../config/env.js';
 import { AdminSessionGuard, CurrentAdmin } from './admin-session.guard.js';
 import {
@@ -45,12 +46,6 @@ const token = z.string().min(1).max(64);
 const enrollmentOptionsBody = z.object({ token });
 const enrollBody = z.object({ token, response: credentialResponse });
 const loginBody = z.object({ response: credentialResponse });
-
-function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new BadRequestException({ error: 'invalid-body' });
-  return parsed.data;
-}
 
 // 패스키 확인을 거치는 요청은 IP 하나가 1분에 10번까지
 const authThrottle = { default: { limit: 10, ttl: 60_000 } };

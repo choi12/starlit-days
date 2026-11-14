@@ -329,6 +329,7 @@ describe('관리자 명단과 접속기록', () => {
           action: 'login',
           detail: null,
           signupIds: [],
+          userIds: [],
         },
         {
           createdAt: new Date('2026-10-31T15:00:00Z'),
@@ -338,6 +339,7 @@ describe('관리자 명단과 접속기록', () => {
           action: 'signups.delete',
           detail: null,
           signupIds: [7],
+          userIds: [],
         },
       ]);
 

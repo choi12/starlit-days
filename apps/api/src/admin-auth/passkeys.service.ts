@@ -19,7 +19,7 @@ import { AdminEnrollment } from './admin-enrollment.entity.js';
 import { AdminLoginChallenge } from './admin-login-challenge.entity.js';
 import { AdminPasskey } from './admin-passkey.entity.js';
 import { AdminSession } from './admin-session.entity.js';
-import { hashToken, newToken } from './tokens.js';
+import { hashToken, newToken } from '../common/tokens.js';
 
 const RP_NAME = 'Starlit Days 관리자';
 // WebAuthn 명세의 권장 기본값(5분). 챌린지는 권장 범위의 위 끝(10분)만큼 받아 준다

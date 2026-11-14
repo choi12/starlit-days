@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { Admin } from './admin.entity.js';
 import { AdminSession } from './admin-session.entity.js';
-import { hashToken, newToken } from './tokens.js';
+import { hashToken, newToken } from '../common/tokens.js';
 
 // 명단(개인정보)을 다루어 NIST SP 800-63B-4 AAL3 권고(쉬는 시간 15분 이하, 전체 12시간 이하)에 맞췄다
 export const SESSION_IDLE_MS = 15 * 60_000;

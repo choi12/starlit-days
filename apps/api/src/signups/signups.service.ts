@@ -5,7 +5,8 @@ import {
   CONSENT_VERSION,
   type Signup as ValidSignup,
 } from '@starlit-days/shared';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { isDuplicateEntry } from '../common/mysql-errors.js';
 import { Signup } from './signup.entity.js';
 
 @Injectable()
@@ -36,12 +37,4 @@ export class SignupsService {
       throw error;
     }
   }
-}
-
-// 고유 키(email)가 겹친 MySQL 오류(1062)인지 본다
-function isDuplicateEntry(error: unknown): boolean {
-  return (
-    error instanceof QueryFailedError &&
-    (error.driverError as { code?: unknown }).code === 'ER_DUP_ENTRY'
-  );
 }
