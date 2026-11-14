@@ -1,0 +1,368 @@
+/* 관리자 화면 전체 스타일. 밝은 바탕에 소개 사이트의 보라만 강조색으로 쓰고, 어두운 모드는 기기 설정을 따른다 */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5fa;
+  --surface: #ffffff;
+  --text: #1e1933;
+  --muted: #595470;
+  --line: #e2dfec;
+  --accent: #7d43d8;
+  --accent-hover: #6c37c9;
+  --on-accent: #ffffff;
+  --accent-soft: #efe8fc;
+  --demo-bg: #fff3d1;
+  --demo-text: #5b4300;
+  --error: #b42318;
+  --radius: 10px;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard',
+    'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  word-break: keep-all;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14121d;
+    --surface: #1d1a2a;
+    --text: #ecebf3;
+    --muted: #a8a3bd;
+    --line: #34304a;
+    --accent: #b293f2;
+    --accent-hover: #c5adf6;
+    --on-accent: #14121d;
+    --accent-soft: #2c2445;
+    --demo-bg: #3a2f10;
+    --demo-text: #f6dc96;
+    --error: #ff8a80;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 20px;
+}
+
+h2 {
+  font-size: 1.125rem;
+  margin: 0 0 12px;
+}
+
+a {
+  color: var(--accent);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 흐름에 덜 중요한 동작(로그아웃, 복사, 전체 기간). 링크도 같은 모양으로 쓴다 */
+.button-quiet {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: var(--text);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.button-quiet:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+input[type='date'],
+input[type='text'] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+[role='alert'],
+.error {
+  color: var(--error);
+}
+
+.loading {
+  padding: 24px;
+  color: var(--muted);
+}
+
+/* 로그인·등록·오류 화면 */
+.auth {
+  width: min(420px, calc(100% - 32px));
+  margin: 12vh auto 0;
+  padding: 32px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.auth p {
+  color: var(--muted);
+}
+
+/* 로그인한 뒤의 틀 */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.brand {
+  margin: 0;
+  font-weight: 700;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.nav a {
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.nav a:hover {
+  color: var(--text);
+}
+
+.nav a.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.account form {
+  margin: 0;
+}
+
+.demo-banner {
+  margin: 0;
+  padding: 10px 24px;
+  color: var(--demo-text);
+  background: var(--demo-bg);
+}
+
+.demo-banner strong {
+  margin-right: 8px;
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+.page section {
+  margin-top: 28px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.caption {
+  margin-left: 8px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.note {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* 기간 고르기 */
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.period label,
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.period > span {
+  padding-bottom: 8px;
+  color: var(--muted);
+}
+
+/* 숫자 표. 좁은 화면에서는 표만 옆으로 밀린다 */
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+th:first-child {
+  text-align: left;
+}
+
+thead th {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+tbody th {
+  font-weight: 500;
+}
+
+tfoot th,
+tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.others {
+  margin-top: 16px;
+}
+
+.others summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+/* 채널별 배포 링크 */
+.field {
+  margin-top: 16px;
+  max-width: 360px;
+}
+
+.links {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.links li {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.link-url {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.status {
+  min-height: 1.6em;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .topbar,
+  .demo-banner {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .page {
+    padding: 20px 16px 48px;
+  }
+
+  .page section {
+    padding: 16px;
+  }
+
+  .links li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .link-url {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* 날짜 칸 둘이 한 줄에 들어가지 않으면 물결표가 혼자 남는다 */
+@media (max-width: 380px) {
+  .period > span {
+    display: none;
+  }
+}

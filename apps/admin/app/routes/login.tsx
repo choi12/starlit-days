@@ -34,7 +34,7 @@ export default function Login() {
   }
 
   return (
-    <main>
+    <main className="auth">
       <h1>Starlit Days 관리자</h1>
       <button type="button" onClick={signIn} disabled={pending}>
         {pending ? '패스키 확인 중…' : '패스키로 로그인'}

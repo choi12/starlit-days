@@ -200,7 +200,7 @@ describe('관리자 패스키 로그인', () => {
       cookies: { [SESSION]: session.value },
     });
     expect(me.statusCode).toBe(200);
-    expect(me.json()).toEqual({ name: '운영자' });
+    expect(me.json()).toEqual({ name: '운영자', demo: true });
     expect(me.headers['cache-control']).toBe('no-store');
 
     const loggedOut = await call('POST', '/admin/logout', {
