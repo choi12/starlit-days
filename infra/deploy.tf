@@ -5,10 +5,11 @@ locals {
   # (https://docs.github.com/en/actions/reference/security/oidc)
   github_repository = "choi12@61074676/starlit-days@1455563223"
 
-  # 도메인(api.starlitdays.com, admin.starlitdays.com)을 사기 전에는 Caddy 내부 인증서로 띄운다.
-  # 도메인을 사면 DNS 레코드와 함께 바꾼다
-  api_domain   = "localhost"
-  admin_domain = "admin.localhost"
+  # Caddy가 이 주소들의 인증서를 받는다. DNS 레코드는 dns.tf.
+  # 관리자 주소는 패스키의 RP ID라 바꾸면 패스키를 다시 등록해야 한다
+  domain       = "starlitdays.com"
+  api_domain   = "api.${local.domain}"
+  admin_domain = "admin.${local.domain}"
 }
 
 data "aws_region" "current" {}
