@@ -12,6 +12,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Throttle } from '@nestjs/throttler';
 import type {
@@ -22,6 +23,7 @@ import type {
 } from '@simplewebauthn/server';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
+import type { Env } from '../config/env.js';
 import { AdminSessionGuard, CurrentAdmin } from './admin-session.guard.js';
 import {
   AdminSessionsService,
@@ -54,11 +56,16 @@ const authThrottle = { default: { limit: 10, ttl: 60_000 } };
 @Controller('admin')
 @UseGuards(SameOriginGuard)
 export class AdminAuthController {
+  private readonly demo: boolean;
+
   constructor(
     private readonly passkeys: PasskeysService,
     private readonly sessions: AdminSessionsService,
     private readonly adapterHost: HttpAdapterHost,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.demo = config.get('SIGNUP_DEMO_ONLY', { infer: true });
+  }
 
   @Post('enrollment/options')
   @HttpCode(HttpStatus.OK)
@@ -138,9 +145,10 @@ export class AdminAuthController {
     );
   }
 
+  // demo는 신청을 예시 주소로만 받는 시연 모드인지다. 관리자 화면은 로그인한 화면마다 시연 모드 띠를 띄운다
   @Get('me')
   @UseGuards(AdminSessionGuard)
-  me(@CurrentAdmin() admin: SessionAdmin): { name: string } {
-    return { name: admin.name };
+  me(@CurrentAdmin() admin: SessionAdmin): { name: string; demo: boolean } {
+    return { name: admin.name, demo: this.demo };
   }
 }

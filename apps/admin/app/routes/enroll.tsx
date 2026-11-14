@@ -38,7 +38,7 @@ export default function Enroll({ loaderData }: Route.ComponentProps) {
 
   if (!token) {
     return (
-      <main>
+      <main className="auth">
         <h1>패스키 등록</h1>
         <p>
           등록 링크가 올바르지 않습니다. 서버에서 받은 링크 전체를 열어 주세요.
@@ -49,7 +49,7 @@ export default function Enroll({ loaderData }: Route.ComponentProps) {
 
   if (state === 'done') {
     return (
-      <main>
+      <main className="auth">
         <h1>패스키 등록</h1>
         <p>패스키를 등록했습니다.</p>
         <Link to="/login">로그인하기</Link>
@@ -58,7 +58,7 @@ export default function Enroll({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <main>
+    <main className="auth">
       <h1>패스키 등록</h1>
       <p>
         이 기기나 보안 키에 관리자 패스키를 만듭니다. 링크는 한 번만 쓸 수

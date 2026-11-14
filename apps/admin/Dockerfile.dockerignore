@@ -4,7 +4,9 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !apps/admin
+!packages/shared
 **/node_modules
 **/build
+**/dist
 **/.react-router
 **/.env*

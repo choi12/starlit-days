@@ -1,6 +1,6 @@
 // 사전 신청 한 건을 담는 signups 표
 import type { Goal } from '@starlit-days/shared';
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
 @Entity('signups')
@@ -55,6 +55,8 @@ export class Signup {
   @Column({ name: 'consent_version', type: 'varchar', length: 20 })
   consentVersion!: string;
 
+  // 관리자 지표가 기간으로 찾는다
+  @Index()
   @Column({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt!: Date;
 }

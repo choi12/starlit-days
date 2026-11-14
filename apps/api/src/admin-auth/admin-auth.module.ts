@@ -37,6 +37,8 @@ function noStore(
   ],
   controllers: [AdminAuthController],
   providers: [AdminSessionsService, PasskeysService],
+  // 다른 관리자 모듈이 AdminSessionGuard를 쓴다
+  exports: [AdminSessionsService],
 })
 export class AdminAuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

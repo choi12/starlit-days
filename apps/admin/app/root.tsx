@@ -10,6 +10,7 @@ import {
 } from 'react-router';
 
 import type { Route } from './+types/root';
+import './app.css';
 
 export const meta: Route.MetaFunction = () => [
   { title: 'Starlit Days 관리자' },
@@ -35,7 +36,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
 // 빌드할 때 index.html에 들어가서, 스크립트를 받아 화면을 띄우기 전까지 보인다
 export function HydrateFallback() {
-  return <p>불러오는 중…</p>;
+  return <p className="loading">불러오는 중…</p>;
 }
 
 export default function App() {
@@ -45,7 +46,7 @@ export default function App() {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
-    <main>
+    <main className="auth">
       <h1>{notFound ? '페이지를 찾을 수 없습니다' : '문제가 생겼습니다'}</h1>
       <p>
         {notFound

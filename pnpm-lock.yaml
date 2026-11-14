@@ -196,6 +196,9 @@ importers:
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
+      '@starlit-days/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       isbot:
         specifier: 5.2.3
         version: 5.2.3
