@@ -7,6 +7,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Post,
   Res,
   UnauthorizedException,
@@ -23,6 +24,7 @@ import type {
 } from '@simplewebauthn/server';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
+import { AccessLogsService } from '../access-logs/access-logs.service.js';
 import type { Env } from '../config/env.js';
 import { AdminSessionGuard, CurrentAdmin } from './admin-session.guard.js';
 import {
@@ -62,6 +64,7 @@ export class AdminAuthController {
     private readonly passkeys: PasskeysService,
     private readonly sessions: AdminSessionsService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly accessLogs: AccessLogsService,
     config: ConfigService<Env, true>,
   ) {
     this.demo = config.get('SIGNUP_DEMO_ONLY', { infer: true });
@@ -82,11 +85,12 @@ export class AdminAuthController {
   @Post('enrollment')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Throttle(authThrottle)
-  async enroll(@Body() body: unknown): Promise<void> {
+  async enroll(@Body() body: unknown, @Ip() ip: string): Promise<void> {
     const { token, response } = parseBody(enrollBody, body);
     const enrolled = await this.passkeys.enroll(
       token,
       response as unknown as RegistrationResponseJSON,
+      ip,
     );
     if (!enrolled)
       throw new BadRequestException({ error: 'enrollment-failed' });
@@ -113,6 +117,7 @@ export class AdminAuthController {
     @Body() body: unknown,
     @Cookies(LOGIN_CHALLENGE_COOKIE) challengeToken: string | undefined,
     @Cookies(SESSION_COOKIE) previousSession: string | undefined,
+    @Ip() ip: string,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<void> {
     const { response } = parseBody(loginBody, body);
@@ -128,6 +133,10 @@ export class AdminAuthController {
     // 로그인 전 세션이 남아 있으면 끝내고 늘 새 토큰을 준다(세션 고정 방어)
     if (previousSession) await this.sessions.revoke(previousSession);
     const sessionToken = await this.sessions.create(adminId);
+    // 기록을 남기지 못하면 쿠키를 주지 않는다. 만든 세션은 쓰이지 않고 쉬는 시간이 지나 지워진다
+    const admin = await this.sessions.findActive(sessionToken);
+    if (!admin) throw new UnauthorizedException({ error: 'login-failed' });
+    await this.accessLogs.record({ admin, ip, action: 'login' });
     httpAdapter.setCookie(res, SESSION_COOKIE, sessionToken, cookieOptions);
   }
 
@@ -135,9 +144,15 @@ export class AdminAuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
     @Cookies(SESSION_COOKIE) sessionToken: string | undefined,
+    @Ip() ip: string,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<void> {
-    if (sessionToken) await this.sessions.revoke(sessionToken);
+    if (sessionToken) {
+      // 끝난 세션의 로그아웃은 접속이 아니라서 남기지 않는다. 기록에 실패해도 세션은 끝나 있게 먼저 지운다
+      const admin = await this.sessions.findActive(sessionToken);
+      await this.sessions.revoke(sessionToken);
+      if (admin) await this.accessLogs.record({ admin, ip, action: 'logout' });
+    }
     this.adapterHost.httpAdapter.clearCookie(
       res,
       SESSION_COOKIE,

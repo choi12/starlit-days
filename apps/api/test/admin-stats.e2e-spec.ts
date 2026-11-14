@@ -3,6 +3,7 @@ import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
@@ -76,6 +77,7 @@ describe('GET /admin/stats', () => {
   beforeEach(async () => {
     await visits.clear();
     await signups.clear();
+    await db.getRepository(AdminAccessLog).clear();
     await db.createQueryBuilder().delete().from(Admin).execute();
     const { identifiers } = await db.getRepository(Admin).insert({
       name: '운영자',
@@ -90,6 +92,21 @@ describe('GET /admin/stats', () => {
   afterAll(async () => {
     // beforeAll이 실패하면 app이 없다
     await app?.close();
+  });
+
+  it('지표를 본 일을 기간과 함께 접속기록에 남긴다. 틀린 기간은 남기지 않는다', async () => {
+    await getStats();
+    await getStats('?from=2026-11-01&to=2026-11-14');
+    await getStats('?from=nope');
+
+    const logs = await db
+      .getRepository(AdminAccessLog)
+      .find({ order: { id: 'ASC' } });
+    expect(logs.map(({ action, detail }) => [action, detail])).toEqual([
+      ['stats.view', '전체 기간'],
+      ['stats.view', '2026-11-01 ~ 2026-11-14'],
+    ]);
+    expect(logs[0]).toMatchObject({ adminName: '운영자', signupIds: [] });
   });
 
   it('로그인하지 않으면 401이고, 기간이 틀려도 로그인 검사가 먼저다', async () => {

@@ -7,7 +7,11 @@ import {
 } from '@react-router/dev/routes';
 
 export default [
-  layout('routes/signed-in.tsx', [index('routes/home.tsx')]),
+  layout('routes/signed-in.tsx', [
+    index('routes/home.tsx'),
+    route('signups', 'routes/signups.tsx'),
+    route('access-logs', 'routes/access-logs.tsx'),
+  ]),
   route('login', 'routes/login.tsx'),
   route('logout', 'routes/logout.tsx'),
   route('enroll', 'routes/enroll.tsx'),

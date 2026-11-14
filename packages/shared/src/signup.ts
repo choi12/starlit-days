@@ -8,6 +8,15 @@ export const CONSENT_VERSION = '2026-11-14';
 
 export type Goal = (typeof GOALS)[number];
 
+// 소개 사이트 신청 폼에 보이는 이름과 같다
+export const GOAL_LABELS: Record<Goal, string> = {
+  study: '공부',
+  exercise: '운동',
+  life: '생활 습관',
+  mind: '마음',
+  other: '그 밖에',
+};
+
 export type Signup = {
   email: string;
   goal: Goal | null;
@@ -22,6 +31,11 @@ export type SignupResult =
   | { ok: false; error: SignupError };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// 저장할 때와 관리자가 찾을 때 같은 모양이 되게 앞뒤 공백을 떼고 소문자로 바꾼다
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
 
 // 공개 시연에서 받는 주소인지 본다. 문서 예시용으로 예약된 도메인(RFC 2606)만 시연 주소로 본다.
 const DEMO_DOMAINS = ['example.com', 'example.net', 'example.org'];
@@ -44,7 +58,7 @@ export function parseSignup(input: unknown): SignupResult {
     return { ok: false, bot: true };
 
   const email =
-    typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    typeof body.email === 'string' ? normalizeEmail(body.email) : '';
   if (email.length > 254 || !EMAIL_RE.test(email))
     return { ok: false, error: 'email' };
   if (body.ageConfirmed !== true) return { ok: false, error: 'age' };

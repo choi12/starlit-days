@@ -1,8 +1,10 @@
 // 관리자 첫 화면. 기간을 골라 채널별 세션·신청·전환율을 보고, 채널별 배포 링크를 만든다
 import { CHANNEL_LABELS } from '@starlit-days/shared';
-import { Form, Link, redirect } from 'react-router';
+import { redirect } from 'react-router';
 import { ApiError, type ChannelStats, errorMessage, fetchStats } from '../api';
 import { ChannelLinks } from '../channel-links';
+import { count } from '../format';
+import { PeriodForm, periodLabel } from '../period-form';
 import type { Route } from './+types/home';
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
@@ -21,7 +23,6 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   }
 }
 
-const count = new Intl.NumberFormat('ko-KR');
 const percent = new Intl.NumberFormat('ko-KR', {
   style: 'percent',
   maximumFractionDigits: 1,
@@ -34,28 +35,13 @@ function rate(signups: number, sessions: number): string {
 
 export default function Home({ loaderData }: Route.ComponentProps) {
   const { from, to, stats, error } = loaderData;
-  const period =
-    from || to ? `${from || '처음'} ~ ${to || '지금'}` : '전체 기간';
+  const period = periodLabel(from, to);
 
   return (
     <main className="page">
       <h1>채널 지표</h1>
 
-      <Form method="get" className="period" key={`${from}~${to}`}>
-        <label>
-          시작 날짜
-          <input type="date" name="from" defaultValue={from} />
-        </label>
-        <span aria-hidden="true">~</span>
-        <label>
-          끝 날짜
-          <input type="date" name="to" defaultValue={to} />
-        </label>
-        <button type="submit">보기</button>
-        <Link to="/" className="button-quiet">
-          전체 기간
-        </Link>
-      </Form>
+      <PeriodForm from={from} to={to} resetTo="/" />
 
       {error ? (
         <p role="alert" className="error">
