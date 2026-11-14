@@ -146,7 +146,7 @@ async function apiError(res: Response): Promise<ApiError> {
 
 const apiMessages: Record<string, string> = {
   'invalid-link':
-    '등록 링크가 지났거나 이미 쓴 링크입니다. 서버에서 새 링크를 만들어 주세요.',
+    '등록 링크가 지났거나 이미 쓴 링크입니다. 이미 등록했다면 로그인하고, 아니면 서버에서 새 링크를 만들어 주세요.',
   'enrollment-failed':
     '패스키를 등록하지 못했습니다. 생체 인식이나 PIN으로 확인하는 패스키인지 확인해 주세요.',
   'login-failed':
@@ -168,7 +168,7 @@ export function errorMessage(error: unknown): string {
   }
   if (error instanceof WebAuthnError) {
     if (error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED') {
-      return '이 인증기에는 이미 등록한 패스키가 있습니다.';
+      return '이 인증기에는 이미 등록한 패스키가 있습니다. 그 패스키로 로그인해 주세요.';
     }
     // 브라우저는 취소, 시간 초과, 다른 오류를 모두 NotAllowedError로 알린다
     if ((error.cause as Error | undefined)?.name === 'NotAllowedError') {
