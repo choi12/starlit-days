@@ -8,7 +8,14 @@
 	}
 }
 
+# 브라우저가 2년 동안 이 주소를 HTTPS로만 열게 한다. 두 주소 밑에 하위 도메인이 없어 includeSubDomains는 두지 않는다
+(hsts) {
+	header Strict-Transport-Security max-age=63072000
+}
+
 {$API_DOMAIN} {
+	import hsts
+
 	# 관리자 api는 관리자 주소에서만 받는다. 경로는 대소문자를 가리지 않고, 맞춰 보기 전에 ..·%2F·겹친 /를 정리한다
 	handle /admin* {
 		respond 404
@@ -19,6 +26,8 @@
 }
 
 {$ADMIN_DOMAIN} {
+	import hsts
+
 	# 관리자 화면이 부르는 api. 앞의 /api를 떼고 넘긴다(/api/admin/… → /admin/…)
 	handle_path /api/* {
 		import proxy api:3000
