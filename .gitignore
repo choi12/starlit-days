@@ -9,3 +9,12 @@ dist/
 *.tfstate.*
 apps/admin/build/
 .react-router/
+apps/mobile/.expo/
+apps/mobile/expo-env.d.ts
+apps/mobile/ios/
+apps/mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision

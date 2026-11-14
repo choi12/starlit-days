@@ -1,3 +1,7 @@
 packages:
   - apps/*
   - packages/*
+
+allowBuilds:
+  # 설치 스크립트는 npm_config_build_from_source일 때만 소스를 빌드한다. 운영체제별 완성 바이너리를 쓴다
+  '@parcel/watcher': false
