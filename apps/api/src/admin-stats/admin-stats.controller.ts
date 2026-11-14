@@ -3,16 +3,22 @@ import {
   BadRequestException,
   Controller,
   Get,
+  Ip,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AdminSessionGuard } from '../admin-auth/admin-session.guard.js';
+import { AccessLogsService } from '../access-logs/access-logs.service.js';
+import {
+  AdminSessionGuard,
+  CurrentAdmin,
+} from '../admin-auth/admin-session.guard.js';
+import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
 import { SameOriginGuard } from '../admin-auth/same-origin.guard.js';
 import type { Env } from '../config/env.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import type { ChannelStats } from './channel-stats.js';
-import { parseRange } from './date-range.js';
+import { describeRange, parseRange } from './date-range.js';
 
 @Controller('admin/stats')
 @UseGuards(SameOriginGuard, AdminSessionGuard)
@@ -21,6 +27,7 @@ export class AdminStatsController {
 
   constructor(
     private readonly stats: AdminStatsService,
+    private readonly accessLogs: AccessLogsService,
     config: ConfigService<Env, true>,
   ) {
     this.siteOrigin = config.get('SITE_ORIGIN', { infer: true });
@@ -30,12 +37,18 @@ export class AdminStatsController {
   @Get()
   async channelStats(
     @Query() query: unknown,
+    @CurrentAdmin() admin: SessionAdmin,
+    @Ip() ip: string,
   ): Promise<ChannelStats & { siteOrigin: string }> {
     const range = parseRange(query);
     if (!range) throw new BadRequestException({ error: 'invalid-range' });
-    return {
-      siteOrigin: this.siteOrigin,
-      ...(await this.stats.channelStats(range)),
-    };
+    const stats = await this.stats.channelStats(range);
+    await this.accessLogs.record({
+      admin,
+      ip,
+      action: 'stats.view',
+      detail: describeRange(query),
+    });
+    return { siteOrigin: this.siteOrigin, ...stats };
   }
 }

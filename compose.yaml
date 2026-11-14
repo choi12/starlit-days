@@ -11,6 +11,8 @@ services:
       - '127.0.0.1:3306:3306'
     volumes:
       - mysql-data:/var/lib/mysql
+      # 빈 볼륨으로 처음 켤 때만 돈다
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # 첫 실행 초기화 중에는 TCP를 받지 않아서, 초기화가 끝나야 통과한다
       test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']

@@ -16,7 +16,8 @@ jobs:
       mysql: &mysql
         image: mysql:8.4.11
         env:
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          # 접속기록 데이터베이스를 만들 때만 쓰는 이 작업 안의 값이다
+          MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: starlit_days
           MYSQL_USER: starlit
           MYSQL_PASSWORD: starlit
@@ -35,6 +36,8 @@ jobs:
       DB_NAME: starlit_days
     steps:
       - uses: actions/checkout@v7
+      # 서비스 컨테이너는 저장소를 받기 전에 떠서 초기화 SQL을 붙일 수 없다
+      - run: docker exec -i -e MYSQL_PWD=root ${{ job.services.mysql.id }} mysql -uroot < mysql-init/audit-database.sql
       - uses: pnpm/action-setup@v6
         with:
           cache: true
@@ -63,6 +66,7 @@ jobs:
     env: *db-env
     steps:
       - uses: actions/checkout@v7
+      - run: docker exec -i -e MYSQL_PWD=root ${{ job.services.mysql.id }} mysql -uroot < mysql-init/audit-database.sql
       - run: docker build -f apps/api/Dockerfile -t starlit-days-api .
       - run: >-
           docker run --rm --network host

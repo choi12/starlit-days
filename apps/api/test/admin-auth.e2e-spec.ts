@@ -1,4 +1,4 @@
-// 실제 MySQL과 소프트웨어 인증기로 관리자 패스키 등록·로그인·세션 시간 제한·로그아웃·위조 요청 방어를 확인한다
+// 실제 MySQL과 소프트웨어 인증기로 관리자 패스키 등록·로그인·세션 시간 제한·로그아웃·위조 요청 방어와 그 접속기록을 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import {
@@ -8,6 +8,7 @@ import {
   type QueryDeepPartialEntity,
 } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminEnrollment } from '../src/admin-auth/admin-enrollment.entity.js';
 import { AdminLoginChallenge } from '../src/admin-auth/admin-login-challenge.entity.js';
@@ -121,7 +122,13 @@ describe('관리자 패스키 로그인', () => {
     // 관리자를 지우면 패스키·세션·등록 링크가 외래 키로 같이 지워진다
     await db.getRepository(AdminLoginChallenge).clear();
     await db.createQueryBuilder().delete().from(Admin).execute();
+    await db.getRepository(AdminAccessLog).clear();
   });
+
+  // 남은 접속기록을 남긴 차례대로
+  async function accessLogs() {
+    return db.getRepository(AdminAccessLog).find({ order: { id: 'ASC' } });
+  }
 
   afterAll(async () => {
     // beforeAll이 실패하면 app이 없다
@@ -213,6 +220,23 @@ describe('관리자 패스키 로그인', () => {
       cookies: { [SESSION]: session.value },
     });
     expect(afterLogout.statusCode).toBe(401);
+
+    // 내 정보 확인은 업무가 아니라서 남기지 않는다
+    const logs = await accessLogs();
+    expect(logs.map(({ action }) => action)).toEqual([
+      'enroll',
+      'login',
+      'logout',
+    ]);
+    for (const log of logs) {
+      expect(log).toMatchObject({
+        adminId: passkey.adminId,
+        adminName: '운영자',
+        ip: client,
+        detail: null,
+        signupIds: [],
+      });
+    }
   });
 
   it('세션 토큰은 DB에 해시로만 둔다', async () => {
@@ -306,6 +330,13 @@ describe('관리자 패스키 로그인', () => {
       expect(me.statusCode).toBe(401);
       expect((await login(lost)).statusCode).toBe(401);
       expect((await login(replacement)).statusCode).toBe(204);
+      const logs = await accessLogs();
+      expect(logs.map(({ action, detail }) => [action, detail])).toEqual([
+        ['enroll', null],
+        ['login', null],
+        ['enroll', '다른 패스키와 세션 지움'],
+        ['login', null],
+      ]);
     });
   });
 
@@ -319,6 +350,10 @@ describe('관리자 패스키 로그인', () => {
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual({ error: 'login-failed' });
       expect(cookieFrom(res, SESSION)).toBeUndefined();
+      // 실패한 로그인은 접속이 아니라서 운영 로그에만 남는다
+      expect((await accessLogs()).map(({ action }) => action)).toEqual([
+        'enroll',
+      ]);
     });
 
     it('다른 출처에서 서명한 응답은 거절한다(피싱 사이트)', async () => {

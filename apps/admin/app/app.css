@@ -113,6 +113,7 @@ button:disabled {
 }
 
 input[type='date'],
+input[type='email'],
 input[type='text'] {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -169,6 +170,7 @@ input[type='text'] {
 
 .nav a {
   padding: 6px 12px;
+  white-space: nowrap;
   border-radius: 8px;
   color: var(--muted);
   text-decoration: none;
@@ -233,6 +235,11 @@ input[type='text'] {
   color: var(--muted);
 }
 
+/* 제목 바로 아래 화면 설명 */
+.note.intro {
+  margin: 0 0 16px;
+}
+
 /* 기간 고르기 */
 .period {
   display: flex;
@@ -287,6 +294,23 @@ tbody th {
   font-weight: 500;
 }
 
+/* 숫자가 아닌 칸은 왼쪽에 붙인다 */
+th.text,
+td.text {
+  text-align: left;
+}
+
+/* 펼친 번호는 줄을 바꾼다 */
+td.ids {
+  max-width: 20em;
+  white-space: normal;
+}
+
+td.ids summary {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 tfoot th,
 tfoot td {
   border-bottom: 0;
@@ -335,11 +359,116 @@ tfoot td {
   color: var(--muted);
 }
 
+/* 목록 아래 쪽 이동 */
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  color: var(--muted);
+}
+
+/* 명단 찾기와 찾은 한 건 */
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.search .field {
+  flex: 1;
+  margin-top: 16px;
+  min-width: min(100%, 16em);
+}
+
+.search input {
+  width: 100%;
+}
+
+.signup-card {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.utm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.actions form {
+  margin: 0;
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+}
+
+.confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* 되돌릴 수 없는 동작(신청 삭제) */
+.button-danger {
+  background: var(--error);
+  color: var(--on-accent);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: var(--error);
+  filter: brightness(0.92);
+}
+
 @media (max-width: 560px) {
   .topbar,
   .demo-banner {
     padding-left: 16px;
     padding-right: 16px;
+  }
+
+  /* 이름과 로그아웃을 첫 줄에 두고 메뉴는 아랫줄에 */
+  .topbar {
+    justify-content: space-between;
+  }
+
+  .nav {
+    order: 1;
+    flex-basis: 100%;
   }
 
   .page {

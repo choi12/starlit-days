@@ -13,6 +13,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { DataSource, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
+import { AccessLogsService } from '../access-logs/access-logs.service.js';
 import type { Env } from '../config/env.js';
 import { AdminEnrollment } from './admin-enrollment.entity.js';
 import { AdminLoginChallenge } from './admin-login-challenge.entity.js';
@@ -41,6 +42,7 @@ export class PasskeysService {
     private readonly passkeys: Repository<AdminPasskey>,
     @InjectRepository(AdminLoginChallenge)
     private readonly challenges: Repository<AdminLoginChallenge>,
+    private readonly accessLogs: AccessLogsService,
   ) {
     this.origin = config.get('ADMIN_ORIGIN', { infer: true });
     this.rpID = new URL(this.origin).hostname;
@@ -84,17 +86,19 @@ export class PasskeysService {
     return options;
   }
 
-  // 등록 응답을 검증해 패스키를 저장하고 링크를 지운다. 실패하면 false
+  // 등록 응답을 검증해 패스키를 저장하고 링크를 지운다. 접속기록도 같은 트랜잭션에 남긴다. 실패하면 false
   async enroll(
     token: string,
     response: RegistrationResponseJSON,
+    ip: string | undefined,
   ): Promise<boolean> {
     const tokenHash = hashToken(token);
-    const enrollment = await this.enrollments.findOneBy({
-      tokenHash,
-      expiresAt: MoreThan(new Date()),
+    const enrollment = await this.enrollments.findOne({
+      where: { tokenHash, expiresAt: MoreThan(new Date()) },
+      relations: { admin: true },
     });
-    if (!enrollment?.challenge) return false;
+    if (!enrollment?.challenge || !enrollment.admin) return false;
+    const { admin } = enrollment;
     let verification;
     try {
       verification = await verifyRegistrationResponse({
@@ -133,6 +137,17 @@ export class PasskeysService {
         createdAt: new Date(),
         lastUsedAt: null,
       });
+      await this.accessLogs.record(
+        {
+          admin: { id: admin.id, name: admin.name },
+          ip,
+          action: 'enroll',
+          ...(enrollment.replacePasskeys && {
+            detail: '다른 패스키와 세션 지움',
+          }),
+        },
+        manager,
+      );
       return true;
     });
     if (enrolled) {

@@ -28,3 +28,10 @@ export function parseRange(query: unknown): TimeRange | null {
 function kstMidnight(date: string): Date {
   return new Date(`${date}T00:00:00${KST}`);
 }
+
+// 접속기록에 남길 기간 설명. parseRange가 받아 준 값에만 쓴다
+export function describeRange(query: unknown): string {
+  const { from, to } = rangeQuery.parse(query);
+  if (!from && !to) return '전체 기간';
+  return `${from ?? '처음'} ~ ${to ?? '지금'}`;
+}

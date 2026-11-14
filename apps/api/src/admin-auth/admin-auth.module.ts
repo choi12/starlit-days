@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { AccessLogsModule } from '../access-logs/access-logs.module.js';
 import { AdminAuthController } from './admin-auth.controller.js';
 import { Admin } from './admin.entity.js';
 import { AdminEnrollment } from './admin-enrollment.entity.js';
@@ -34,6 +35,7 @@ function noStore(
       AdminEnrollment,
       AdminLoginChallenge,
     ]),
+    AccessLogsModule,
   ],
   controllers: [AdminAuthController],
   providers: [AdminSessionsService, PasskeysService],

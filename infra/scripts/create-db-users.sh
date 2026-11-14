@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RDS에 마이그레이션·앱 계정을 만들고 비밀번호를 Parameter Store 값에 맞춘다. 맥에서 관리자 IAM 사용자로 돌린다
+# RDS에 접속기록 데이터베이스와 마이그레이션·앱 계정을 만들고 비밀번호를 Parameter Store 값에 맞춘다. 맥에서 관리자 IAM 사용자로 돌린다
 #
 # 필요한 것: terraform apply가 끝난 infra/, aws login, Session Manager 플러그인, Docker(mysql:8.4.11 이미지의 클라이언트), jq
 # 여러 번 돌려도 된다. 비밀번호를 바꿀 때(parameters.tf의 value_wo_version을 올린 뒤)도 이 스크립트로 맞춘다.
@@ -67,13 +67,19 @@ MYSQL_PWD=$admin_password docker run --rm -i -e MYSQL_PWD \
   mysql:8.4.11 \
   mysql --host=host.docker.internal --port="$local_port" --user=admin \
   --ssl-mode=VERIFY_CA --ssl-ca=/rds-ca.pem --batch << SQL
+-- 관리자 접속기록은 따로 둔 데이터베이스에 둔다. 앱 계정은 넣기·읽기만 해서 기록을 고치거나 지우지 못한다
+-- (개인정보의 안전성 확보조치 기준 제8조 제3항). 보관 기간이 지난 기록은 마이그레이션 계정으로 지운다
+CREATE DATABASE IF NOT EXISTS starlit_audit;
+
 CREATE USER IF NOT EXISTS 'starlit_migration'@'%' IDENTIFIED BY '$migration_password';
 ALTER USER 'starlit_migration'@'%' IDENTIFIED BY '$migration_password';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES ON starlit_days.* TO 'starlit_migration'@'%';
+GRANT SELECT, INSERT, DELETE, CREATE, ALTER, DROP, INDEX ON starlit_audit.* TO 'starlit_migration'@'%';
 
 CREATE USER IF NOT EXISTS 'starlit_app'@'%' IDENTIFIED BY '$app_password';
 ALTER USER 'starlit_app'@'%' IDENTIFIED BY '$app_password';
 GRANT SELECT, INSERT, UPDATE, DELETE ON starlit_days.* TO 'starlit_app'@'%';
+GRANT SELECT, INSERT ON starlit_audit.* TO 'starlit_app'@'%';
 
 SHOW STATUS LIKE 'Ssl_version';
 SHOW GRANTS FOR 'starlit_migration'@'%';

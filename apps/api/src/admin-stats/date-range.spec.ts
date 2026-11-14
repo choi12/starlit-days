@@ -1,6 +1,6 @@
 // 관리자 지표의 기간을 한국 시간 날짜 경계로 바꾸는지 DB 없이 확인하는 단위 테스트
 import { describe, expect, it } from 'vitest';
-import { parseRange } from './date-range.js';
+import { describeRange, parseRange } from './date-range.js';
 
 describe('parseRange', () => {
   it('기간이 없으면 양쪽 끝을 두지 않는다', () => {
@@ -47,5 +47,16 @@ describe('parseRange', () => {
     ]) {
       expect(parseRange(query), JSON.stringify(query)).toBeNull();
     }
+  });
+});
+
+describe('describeRange', () => {
+  it('접속기록에 남길 기간을 날짜 그대로 적는다', () => {
+    expect(describeRange({})).toBe('전체 기간');
+    expect(describeRange({ from: '2026-11-01', to: '2026-11-14' })).toBe(
+      '2026-11-01 ~ 2026-11-14',
+    );
+    expect(describeRange({ from: '2026-11-01' })).toBe('2026-11-01 ~ 지금');
+    expect(describeRange({ to: '2026-11-14' })).toBe('처음 ~ 2026-11-14');
   });
 });

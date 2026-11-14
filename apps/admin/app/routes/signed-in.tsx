@@ -18,6 +18,8 @@ export default function SignedIn({ loaderData }: Route.ComponentProps) {
           <NavLink to="/" end>
             채널 지표
           </NavLink>
+          <NavLink to="/signups">신청 명단</NavLink>
+          <NavLink to="/access-logs">접속기록</NavLink>
         </nav>
         <div className="account">
           <span>{loaderData.name}</span>
