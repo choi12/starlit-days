@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Starlit Days",
+    "slug": "starlit-days",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "starlitdays",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.starlitdays.app"
+    },
+    "android": {
+      "package": "com.starlitdays.app",
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

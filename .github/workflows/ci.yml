@@ -50,6 +50,8 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
+      # 앱은 Xcode·Gradle 컴파일 없이 iOS·Android·웹 JS 번들까지 만들어 본다
+      - run: pnpm --filter starlit-days-mobile export
       - run: pnpm --filter starlit-days-api migration:run
       - run: pnpm --filter starlit-days-api test:e2e
 
