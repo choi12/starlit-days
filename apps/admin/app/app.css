@@ -146,6 +146,11 @@ input[type='text'] {
   color: var(--muted);
 }
 
+/* 위 회색보다 앞서 오류 문구를 오류 색으로 보인다 */
+.auth p[role='alert'] {
+  color: var(--error);
+}
+
 /* 로그인한 뒤의 틀 */
 .topbar {
   display: flex;
