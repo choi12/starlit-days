@@ -7,6 +7,7 @@ export default defineConfig({
     env: {
       SIGNUP_DEMO_ONLY: 'true',
       SITE_ORIGIN: 'https://site.example',
+      ADMIN_ORIGIN: 'https://admin.example',
     },
   },
 });

@@ -14,7 +14,8 @@
     "test:e2e": "vitest run --config vitest.config.e2e.ts",
     "migration:generate": "nest build && node --env-file-if-exists=.env node_modules/typeorm/cli.js migration:generate -d dist/database/data-source.js",
     "migration:run": "node --env-file-if-exists=.env node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
-    "migration:revert": "node --env-file-if-exists=.env node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js"
+    "migration:revert": "node --env-file-if-exists=.env node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js",
+    "admin:enroll": "node --env-file-if-exists=.env dist/admin-auth/create-enrollment.js"
   },
   "dependencies": {
     "@nestjs/common": "12.4.2",
@@ -24,6 +25,7 @@
     "@nestjs/terminus": "12.1.0",
     "@nestjs/throttler": "6.7.1",
     "@nestjs/typeorm": "12.0.3",
+    "@simplewebauthn/server": "14.1.0",
     "@starlit-days/shared": "workspace:*",
     "isbot": "5.2.3",
     "mysql2": "3.24.6",

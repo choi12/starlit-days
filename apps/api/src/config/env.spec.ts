@@ -1,6 +1,6 @@
 // 환경 변수 스키마의 기본값·형 변환·거절을 확인하는 단위 테스트
 import { describe, expect, it } from 'vitest';
-import { dbEnvSchema, envSchema } from './env.js';
+import { dbEnvSchema, enrollEnvSchema, envSchema } from './env.js';
 
 const db = {
   DB_HOST: '127.0.0.1',
@@ -13,6 +13,7 @@ const app = {
   ...db,
   SIGNUP_DEMO_ONLY: 'true',
   SITE_ORIGIN: 'https://starlitdays.com',
+  ADMIN_ORIGIN: 'https://admin.starlitdays.com',
 };
 
 describe('envSchema', () => {
@@ -69,6 +70,25 @@ describe('envSchema', () => {
     ]) {
       expect(envSchema.safeParse({ ...app, SITE_ORIGIN }).success).toBe(false);
     }
+  });
+
+  it('ADMIN_ORIGIN은 기본값이 없고 출처만 받는다', () => {
+    expect(envSchema.parse(app).ADMIN_ORIGIN).toBe(
+      'https://admin.starlitdays.com',
+    );
+    for (const ADMIN_ORIGIN of [undefined, 'https://admin.starlitdays.com/']) {
+      expect(envSchema.safeParse({ ...app, ADMIN_ORIGIN }).success).toBe(false);
+    }
+  });
+});
+
+describe('enrollEnvSchema', () => {
+  it('등록 링크 명령은 DB 값과 ADMIN_ORIGIN만으로 통과한다', () => {
+    expect(
+      enrollEnvSchema.parse({ ...db, ADMIN_ORIGIN: 'http://localhost:5173' })
+        .ADMIN_ORIGIN,
+    ).toBe('http://localhost:5173');
+    expect(enrollEnvSchema.safeParse(db).success).toBe(false);
   });
 });
 

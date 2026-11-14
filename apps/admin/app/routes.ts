@@ -1,4 +1,14 @@
 // 관리자 화면의 경로 목록
-import { type RouteConfig, index } from '@react-router/dev/routes';
+import {
+  index,
+  layout,
+  route,
+  type RouteConfig,
+} from '@react-router/dev/routes';
 
-export default [index('routes/home.tsx')] satisfies RouteConfig;
+export default [
+  layout('routes/signed-in.tsx', [index('routes/home.tsx')]),
+  route('login', 'routes/login.tsx'),
+  route('logout', 'routes/logout.tsx'),
+  route('enroll', 'routes/enroll.tsx'),
+] satisfies RouteConfig;

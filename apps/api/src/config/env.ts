@@ -3,6 +3,15 @@ import { z } from 'zod';
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+// 브라우저가 보내는 Origin 헤더와 맞춰 보는 출처. 끝의 /나 경로가 있으면 맞지 않는다
+const origin = (example: string) =>
+  z
+    .url({ protocol: /^https?$/ })
+    // Zod는 앞의 url 검사가 실패해도 이 검사를 돌리므로, 주소가 아니면 던지지 않는 URL.parse를 쓴다
+    .refine((value) => URL.parse(value)?.origin === value, {
+      message: `출처만 적는다(예: ${example})`,
+    });
+
 // 마이그레이션 명령은 DB 값만 쓴다. 배포의 마이그레이션 컨테이너도 이 값만 받는다
 export const dbEnvSchema = z.object({
   DB_HOST: z.string().min(1),
@@ -14,18 +23,22 @@ export const dbEnvSchema = z.object({
   DB_TLS: z.stringbool().default(false),
 });
 
+// 관리자 화면의 출처. 패스키의 RP ID(이 출처의 호스트 이름)와 위조 요청 검사의 기준이다
+const adminOrigin = origin('https://admin.starlitdays.com');
+
+// 관리자 등록 링크 명령은 DB 값과 링크에 넣을 관리자 출처만 쓴다
+export const enrollEnvSchema = dbEnvSchema.extend({
+  ADMIN_ORIGIN: adminOrigin,
+});
+
 export const envSchema = dbEnvSchema.extend({
   PORT: port.default(3000),
   // 공개 시연에서 켠다. 예약 도메인(example.com 등) 주소만 받는다.
   // 값을 빠뜨려 실제 주소를 받는 일이 없도록 기본값을 두지 않는다
   SIGNUP_DEMO_ONLY: z.stringbool(),
-  // 신청을 보내는 소개 사이트의 출처(CORS). 끝의 /나 경로가 있으면 브라우저 Origin과 맞지 않는다
-  SITE_ORIGIN: z
-    .url({ protocol: /^https?$/ })
-    // Zod는 앞의 url 검사가 실패해도 이 검사를 돌리므로, 주소가 아니면 던지지 않는 URL.parse를 쓴다
-    .refine((value) => URL.parse(value)?.origin === value, {
-      message: '출처만 적는다(예: https://starlitdays.com)',
-    }),
+  // 신청을 보내는 소개 사이트의 출처(CORS)
+  SITE_ORIGIN: origin('https://starlitdays.com'),
+  ADMIN_ORIGIN: adminOrigin,
 });
 
 export type Env = z.infer<typeof envSchema>;
