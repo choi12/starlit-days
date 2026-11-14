@@ -15,7 +15,11 @@ export type AccessEntry = {
   action: AccessAction;
   detail?: string;
   signupIds?: number[];
+  userIds?: number[];
 };
+
+// 접속기록의 누가·어디서
+export type Actor = Pick<AccessEntry, 'admin' | 'ip'>;
 
 export type AccessLogRow = {
   id: string;
@@ -25,6 +29,7 @@ export type AccessLogRow = {
   action: string;
   detail: string | null;
   signupIds: number[];
+  userIds: number[];
 };
 
 @Injectable()
@@ -46,6 +51,7 @@ export class AccessLogsService {
       action: entry.action,
       detail: entry.detail ?? null,
       signupIds: entry.signupIds ?? [],
+      userIds: entry.userIds ?? [],
     });
   }
 
@@ -71,6 +77,7 @@ export class AccessLogsService {
         action: log.action,
         detail: log.detail,
         signupIds: log.signupIds,
+        userIds: log.userIds,
       })),
       total,
     };

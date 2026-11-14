@@ -16,6 +16,8 @@ services:
       SITE_ORIGIN: https://starlitdays.com
       # 관리자 화면의 출처. 패스키의 RP ID와 관리자 api의 위조 요청 검사 기준이다
       ADMIN_ORIGIN: https://${ADMIN_DOMAIN:?}
+      # 앱 구글 로그인의 웹(서버용) 클라이언트 ID. 앱 안에도 그대로 들어가는 공개 값이다
+      GOOGLE_WEB_CLIENT_ID: 742881785759-pvsj624jctm3fga4mvdsvouim66sboie.apps.googleusercontent.com
     # 배포가 docker compose up --wait로 새 api가 DB까지 닿는지 확인한다. 이미지에 curl이 없어 node의 fetch를 쓴다
     healthcheck:
       test:

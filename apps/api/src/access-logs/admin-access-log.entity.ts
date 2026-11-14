@@ -2,7 +2,7 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 // 운영 api 계정은 이 데이터베이스에 SELECT·INSERT만 받아서 기록을 고치거나 지우지 못한다
-// (infra/scripts/create-db-users.sh). 보관 기간이 지난 기록은 마이그레이션 계정으로 지운다
+// (infra/scripts/create-db-users.sh). 기록은 서비스를 끝낼 때 RDS와 함께 지운다
 export const AUDIT_DATABASE = 'starlit_audit';
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
@@ -38,4 +38,8 @@ export class AdminAccessLog {
   // 처리한 정보주체 정보. 신청 번호(signups.id)만 남긴다
   @Column({ name: 'signup_ids', type: 'json' })
   signupIds!: number[];
+
+  // 처리한 앱 회원 번호(users.id). 이 칸을 더하기 전의 기록은 마이그레이션이 빈 배열로 채웠다
+  @Column({ name: 'user_ids', type: 'json' })
+  userIds!: number[];
 }

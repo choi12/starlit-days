@@ -4,16 +4,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { normalizeEmail } from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import {
-  type AccessEntry,
   AccessLogsService,
+  type Actor,
 } from '../access-logs/access-logs.service.js';
 import { Signup } from '../signups/signup.entity.js';
 import { maskEmail } from './mask-email.js';
 
 export const SIGNUP_PAGE_SIZE = 50;
-
-// 접속기록의 누가·어디서
-export type Actor = Pick<AccessEntry, 'admin' | 'ip'>;
 
 // 목록 한 줄. 신청이 들어오는지 보는 데 필요한 것만 담는다
 export type SignupListRow = {

@@ -14,6 +14,7 @@ const app = {
   SIGNUP_DEMO_ONLY: 'true',
   SITE_ORIGIN: 'https://starlitdays.com',
   ADMIN_ORIGIN: 'https://admin.starlitdays.com',
+  GOOGLE_WEB_CLIENT_ID: '123-abc.apps.googleusercontent.com',
 };
 
 describe('envSchema', () => {
@@ -78,6 +79,20 @@ describe('envSchema', () => {
     );
     for (const ADMIN_ORIGIN of [undefined, 'https://admin.starlitdays.com/']) {
       expect(envSchema.safeParse({ ...app, ADMIN_ORIGIN }).success).toBe(false);
+    }
+  });
+
+  it('GOOGLE_WEB_CLIENT_ID는 기본값이 없고 구글 클라이언트 ID 모양만 받는다', () => {
+    for (const GOOGLE_WEB_CLIENT_ID of [
+      undefined,
+      '',
+      '123-abc',
+      'com.googleusercontent.apps.123-abc',
+      '123-abc.apps.googleusercontent.com.evil.example',
+    ]) {
+      expect(
+        envSchema.safeParse({ ...app, GOOGLE_WEB_CLIENT_ID }).success,
+      ).toBe(false);
     }
   });
 });

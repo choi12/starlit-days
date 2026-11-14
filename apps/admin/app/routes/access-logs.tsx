@@ -92,7 +92,7 @@ function LogTable({
                   덧붙임
                 </th>
                 <th scope="col" className="text">
-                  대상 신청 번호
+                  대상 번호
                 </th>
               </tr>
             </thead>
@@ -107,7 +107,11 @@ function LogTable({
                   <td className="text">{actionLabel(row.action)}</td>
                   <td className="text">{row.detail ?? '–'}</td>
                   <td className="text ids">
-                    <SignupIds ids={row.signupIds} />
+                    {row.signupIds.length === 0 && row.userIds.length === 0
+                      ? '–'
+                      : null}
+                    <SubjectIds label="신청" ids={row.signupIds} />
+                    <SubjectIds label="회원" ids={row.userIds} />
                   </td>
                 </tr>
               ))}
@@ -120,13 +124,21 @@ function LogTable({
   );
 }
 
-// 목록 보기는 한 번에 50건까지 남아서, 많으면 건수만 보이고 펼쳐서 번호를 본다
-function SignupIds({ ids }: { ids: number[] }) {
-  if (ids.length === 0) return '–';
-  if (ids.length <= 3) return ids.join(', ');
+// 신청 번호와 회원 번호를 이름을 붙여 보인다. 목록 보기는 한 번에 50건까지 남아서, 많으면 건수만 보이고 펼쳐서 번호를 본다
+function SubjectIds({ label, ids }: { label: string; ids: number[] }) {
+  if (ids.length === 0) return null;
+  if (ids.length <= 3) {
+    return (
+      <div>
+        {label} {ids.join(', ')}
+      </div>
+    );
+  }
   return (
     <details>
-      <summary>{count.format(ids.length)}건</summary>
+      <summary>
+        {label} {count.format(ids.length)}건
+      </summary>
       {ids.join(', ')}
     </details>
   );

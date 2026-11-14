@@ -10,6 +10,7 @@ export default [
   layout('routes/signed-in.tsx', [
     index('routes/home.tsx'),
     route('signups', 'routes/signups.tsx'),
+    route('users', 'routes/users.tsx'),
     route('access-logs', 'routes/access-logs.tsx'),
   ]),
   route('login', 'routes/login.tsx'),

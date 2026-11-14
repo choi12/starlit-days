@@ -80,6 +80,7 @@ jobs:
             -e DB_HOST -e DB_PORT -e DB_USER -e DB_PASSWORD -e DB_NAME \
             -e SIGNUP_DEMO_ONLY=true -e SITE_ORIGIN=https://site.example \
             -e ADMIN_ORIGIN=https://admin.example \
+            -e GOOGLE_WEB_CLIENT_ID=100-webclient.apps.googleusercontent.com \
             starlit-days-api
           curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3000/health
       - if: failure()

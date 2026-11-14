@@ -68,7 +68,7 @@ MYSQL_PWD=$admin_password docker run --rm -i -e MYSQL_PWD \
   mysql --host=host.docker.internal --port="$local_port" --user=admin \
   --ssl-mode=VERIFY_CA --ssl-ca=/rds-ca.pem --batch << SQL
 -- 관리자 접속기록은 따로 둔 데이터베이스에 둔다. 앱 계정은 넣기·읽기만 해서 기록을 고치거나 지우지 못한다
--- (개인정보의 안전성 확보조치 기준 제8조 제3항). 보관 기간이 지난 기록은 마이그레이션 계정으로 지운다
+-- (개인정보의 안전성 확보조치 기준 제8조 제3항). 기록은 서비스를 끝낼 때 RDS와 함께 지운다
 CREATE DATABASE IF NOT EXISTS starlit_audit;
 
 CREATE USER IF NOT EXISTS 'starlit_migration'@'%' IDENTIFIED BY '$migration_password';

@@ -10,6 +10,7 @@ export default defineConfig({
       SIGNUP_DEMO_ONLY: 'true',
       SITE_ORIGIN: 'https://site.example',
       ADMIN_ORIGIN: 'https://admin.example',
+      GOOGLE_WEB_CLIENT_ID: '100-webclient.apps.googleusercontent.com',
     },
   },
 });

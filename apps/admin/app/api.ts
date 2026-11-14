@@ -105,6 +105,15 @@ export type AccessLogRow = {
   action: string;
   detail: string | null;
   signupIds: number[];
+  userIds: number[];
+};
+
+// 회원 목록 한 줄. 서버가 구글 계정 번호를 빼고 준다
+export type UserListRow = {
+  id: number;
+  createdAt: string;
+  lastLoginAt: string;
+  providers: 'google'[];
 };
 
 // 쪽(빈 값은 1쪽)의 가린 명단. 세션이 끝났으면 null
@@ -114,6 +123,18 @@ export async function fetchSignups(
   const query = new URLSearchParams();
   if (page) query.set('page', page);
   const res = await fetch(`${API}/signups?${query}`);
+  if (res.status === 401) return null;
+  if (!res.ok) throw await apiError(res);
+  return res.json();
+}
+
+// 쪽(빈 값은 1쪽)의 회원 목록. total이 전체 회원 수다. 세션이 끝났으면 null
+export async function fetchUsers(
+  page: string,
+): Promise<Page<UserListRow> | null> {
+  const query = new URLSearchParams();
+  if (page) query.set('page', page);
+  const res = await fetch(`${API}/users?${query}`);
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
   return res.json();
