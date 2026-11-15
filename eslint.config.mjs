@@ -41,6 +41,25 @@ export default defineConfig([
     },
   },
   {
+    // 앱 화면은 한글 줄바꿈을 정한 공용 Text를 쓴다(그 컴포넌트 자체는 빼고)
+    files: ['apps/mobile/src/**/*.{ts,tsx}'],
+    ignores: ['apps/mobile/src/ui/text.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['Text'],
+              message: 'src/ui/text.tsx의 Text를 쓴다.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // index.html이 모듈이 아닌 일반 스크립트로 불러온다
     files: ['apps/web/public/**/*.js'],
     languageOptions: { sourceType: 'script', globals: globals.browser },

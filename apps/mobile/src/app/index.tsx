@@ -2,12 +2,13 @@
 import { avatarWithPet } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, styles } from '../ui/styles';
+import { Text } from '../ui/text';
 
 const joinedDate = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',

@@ -33,7 +33,6 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -43,6 +42,7 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
+import { Text } from '../ui/text';
 
 const TABS = [
   { key: 'body', label: '몸' },
