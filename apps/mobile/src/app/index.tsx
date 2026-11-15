@@ -1,5 +1,4 @@
 // 로그인한 회원의 첫 화면. 지금은 가입일과 로그아웃·계정 삭제만 있고, 내 방은 PR ④에서 들어온다
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { fetchMe, isUnauthenticated, type Me } from '../auth/api';
@@ -100,7 +99,6 @@ export default function HomeScreen() {
           계정 삭제
         </Text>
       </Pressable>
-      <StatusBar style="dark" />
     </View>
   );
 }

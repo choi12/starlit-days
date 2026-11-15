@@ -87,7 +87,7 @@ export function GoogleButton({
 }) {
   return (
     <GoogleSignInButton
-      // 앱 화면을 밝게 고정해서(app.json userInterfaceStyle) 밝은 버튼을 쓴다
+      // 밤 바탕에서 앱의 흰 버튼과 맞춰 밝은 버튼을 쓴다
       colorScheme="light"
       size="wide"
       signInBehavior="none"

@@ -1,7 +1,11 @@
 // 앱 전체 화면 흐름(스택)을 정하는 루트 레이아웃. 로그인 상태에 따라 들어갈 수 있는 화면을 나눈다
 import { SplashScreen, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 import { AuthProvider, useAuth } from '../auth/auth-context';
+import { useAppFonts } from '../ui/fonts';
+import { colors, styles } from '../ui/styles';
 
 // 기기에 저장한 세션 토큰을 읽을 때까지 시작 화면을 둔다
 SplashScreen.preventAutoHideAsync();
@@ -10,20 +14,31 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <RootNavigator />
+      {/* 앱은 항상 밤 바탕이라 상태 표시줄 글자를 밝게 둔다 */}
+      <StatusBar style="light" />
     </AuthProvider>
   );
 }
 
 function RootNavigator() {
   const { status } = useAuth();
+  const fontsReady = useAppFonts();
 
   useEffect(() => {
-    if (status !== 'loading') SplashScreen.hide();
-  }, [status]);
+    if (status !== 'loading' && fontsReady) SplashScreen.hide();
+  }, [status, fontsReady]);
+
+  // 웹은 글꼴을 받을 때까지 빈 밤 바탕만 둔다(iOS·Android는 처음부터 준비돼 있다)
+  if (!fontsReady) return <View style={styles.screen} />;
 
   // 토큰을 읽는 동안에는 시작 화면 뒤에서 로그인 화면이 열린다
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
       <Stack.Protected guard={status === 'signed-in'}>
         <Stack.Screen name="index" />
       </Stack.Protected>
