@@ -1,10 +1,31 @@
 // 도트 그림의 칸 그리기 도구와 사람·방·펫·유리병·화분·창문·건물의 칸 데이터를 모은 모듈
 export const INK = '#2b2137';
 
+// 칸 하나의 색(#rrggbb 또는 #rrggbbaa). 빈 칸은 null이다
+export type Cell = string | null;
+// 도트 그림. 줄(y)마다 칸(x)을 둔다
+export type Grid = Cell[][];
+// 칸 데이터의 글자를 색으로 바꾸는 표
+export type Palette = Record<string, string>;
+// 그림의 y줄부터 얹는 칸 데이터. 한 글자가 한 칸이고 .과 공백은 빈 칸이다
+export interface Layer {
+  y: number;
+  rows: readonly string[];
+}
+
 // ── 도트 엔진: 글자 줄을 칸으로 바꾸고, 겉에 1칸 윤곽선을 두른다 ─────────
-export const layer = (y, rows) => ({ y, rows });
-export function sprite(w, h, layers, pal, outline = INK) {
-  const g = Array.from({ length: h }, () => Array(w).fill(null));
+export const layer = (y: number, rows: readonly string[]): Layer => ({
+  y,
+  rows,
+});
+export function sprite(
+  w: number,
+  h: number,
+  layers: readonly Layer[],
+  pal: Palette,
+  outline: string | null = INK,
+): Grid {
+  const g: Grid = Array.from({ length: h }, () => Array<Cell>(w).fill(null));
   for (const { y, rows } of layers)
     rows.forEach((row, i) =>
       [...row].forEach((c, x) => {
@@ -29,16 +50,16 @@ export function sprite(w, h, layers, pal, outline = INK) {
     }
   return out;
 }
-export const place = (dst, src, ox, oy) =>
+export const place = (dst: Grid, src: Grid, ox: number, oy: number) =>
   src.forEach((r, y) =>
     r.forEach((c, x) => {
       if (c && dst[oy + y]?.[ox + x] !== undefined) dst[oy + y][ox + x] = c;
     }),
   );
-export const blank = (w, h) =>
-  Array.from({ length: h }, () => Array(w).fill(null));
+export const blank = (w: number, h: number): Grid =>
+  Array.from({ length: h }, () => Array<Cell>(w).fill(null));
 // 같은 색이 이어지는 칸은 한 사각형으로 묶어 파일을 줄인다
-export const rects = (g) =>
+export const rects = (g: Grid) =>
   g
     .map((r, y) => {
       let s = '';
@@ -55,7 +76,7 @@ export const rects = (g) =>
       return s;
     })
     .join('');
-export const pixelSvg = (g, attrs = '') =>
+export const pixelSvg = (g: Grid, attrs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g[0].length} ${g.length}" shape-rendering="crispEdges" ${attrs}>${rects(g)}</svg>`;
 
 // ── 도트 사람: 머리·얼굴·윗옷·아랫옷·머리카락을 칸 그대로 갈아 끼운다 ─────
@@ -693,6 +714,25 @@ const HAIRS = {
     ]),
   },
 };
+export type Sex = 'm' | 'f';
+export type HairName = keyof typeof HAIRS;
+export type TopName = keyof typeof TOPS;
+export type BottomName = keyof typeof BOTTOMS;
+export type Expression = keyof typeof FACES;
+// 사람 한 명의 모습. pal은 칸 데이터의 글자를 색으로 바꾼다
+export interface Look {
+  name: string;
+  sex: Sex;
+  hair: HairName;
+  top: TopName;
+  bottom: BottomName;
+  pet: PetKind;
+  pal: Palette;
+}
+interface Hair {
+  back?: Layer;
+  front: Layer;
+}
 export const LOOKS = {
   look1: {
     name: '남자 1',
@@ -951,7 +991,7 @@ export const LOOKS = {
       b: '#e8916f',
     },
   },
-};
+} satisfies Record<string, Look>;
 // 성별마다 고를 수 있는 머리와 옷
 export const WARDROBE = {
   m: {
@@ -1001,17 +1041,21 @@ export const WARDROBE = {
     ],
     bottom: ['skirt', 'shortsF', 'pantsF', 'flare', 'longSkirt'],
   },
-};
+} satisfies Record<
+  Sex,
+  { hair: HairName[]; top: TopName[]; bottom: BottomName[] }
+>;
 const PERSON_FACE_PAL = {
   r: '#2b2137',
   w: '#ffffff',
   m: '#b4564f',
   M: '#e8857e',
 };
-export function personOf(l, e = 'default') {
-  const h = HAIRS[l.hair],
+export function personOf(l: Look, e: Expression = 'default'): Grid {
+  const h: Hair = HAIRS[l.hair],
     pal = { b: '#ffa893', ...l.pal, ...PERSON_FACE_PAL };
-  const down = (part) => (l.sex === 'f' ? { ...part, y: part.y + 2 } : part); // 여자는 발끝을 맞추려고 머리와 얼굴을 2줄 내린다
+  const down = (part: Layer): Layer =>
+    l.sex === 'f' ? { ...part, y: part.y + 2 } : part; // 여자는 발끝을 맞추려고 머리와 얼굴을 2줄 내린다
   return sprite(
     24,
     32,
@@ -1027,9 +1071,10 @@ export function personOf(l, e = 'default') {
     pal,
   );
 }
-export const person = (key, e) => personOf(LOOKS[key], e);
+export type LookKey = keyof typeof LOOKS;
+export const person = (key: LookKey, e?: Expression) => personOf(LOOKS[key], e);
 // 사람 옆에 펫을 세운다. 펫 그림의 맨 아랫줄을 사람 발끝 줄(30)에 맞춘다
-export function withPet(key, petGrid, e) {
+export function withPet(key: LookKey, petGrid: Grid, e?: Expression): Grid {
   const g = blank(42, 32);
   place(g, person(key, e), 0, 0);
   place(g, petGrid, 23, 30 - (petGrid.length - 1));
@@ -1037,11 +1082,11 @@ export function withPet(key, petGrid, e) {
 }
 
 // ── 도트 방: 정면 시점. 창문, 별 유리병, 화분, 책장, 스탠드, 액자, 러그 ─────
-export function room(key, petGrid) {
+export function room(key: LookKey, petGrid: Grid): Grid {
   const W = 120,
     H = 76,
     g = blank(W, H);
-  const fill = (x, y, w, h, c) => {
+  const fill = (x: number, y: number, w: number, h: number, c: string) => {
     for (let j = y; j < y + h; j++)
       for (let i = x; i < x + w; i++) if (g[j]?.[i] !== undefined) g[j][i] = c;
   };
@@ -1068,7 +1113,7 @@ export function room(key, petGrid) {
     [20, '#373170'],
     [15, '#3f3977'],
     [10, '#4a437f'],
-  ])
+  ] as const)
     for (let y = -r; y <= r; y++)
       for (let x = -r; x <= r; x++)
         if (x * x + y * y < r * r) {
@@ -1117,18 +1162,22 @@ export function room(key, petGrid) {
   fill(8, 16, 22, 10, '#3d2a4c');
   fill(8, 28, 22, 10, '#3d2a4c');
   fill(8, 40, 22, 10, '#3d2a4c');
-  [
-    ['#ff9aa8', 9, 7],
-    ['#8fd0ff', 12, 9],
-    ['#ffd27a', 15, 6],
-    ['#b9a4f2', 18, 8],
-    ['#8fdcae', 21, 7],
-  ].forEach(([c, x, h]) => fill(x, 26 - h, 2, h, c));
-  [
-    ['#b9a4f2', 9, 8],
-    ['#ff9aa8', 12, 6],
-    ['#8fd0ff', 15, 9],
-  ].forEach(([c, x, h]) => fill(x, 38 - h, 2, h, c));
+  (
+    [
+      ['#ff9aa8', 9, 7],
+      ['#8fd0ff', 12, 9],
+      ['#ffd27a', 15, 6],
+      ['#b9a4f2', 18, 8],
+      ['#8fdcae', 21, 7],
+    ] as const
+  ).forEach(([c, x, h]) => fill(x, 26 - h, 2, h, c));
+  (
+    [
+      ['#b9a4f2', 9, 8],
+      ['#ff9aa8', 12, 6],
+      ['#8fd0ff', 15, 9],
+    ] as const
+  ).forEach(([c, x, h]) => fill(x, 38 - h, 2, h, c));
   fill(22, 33, 5, 1, '#ffc65c');
   fill(23, 34, 3, 2, '#ffc65c');
   fill(24, 36, 1, 1, '#ffc65c');
@@ -1192,8 +1241,19 @@ export const VISIT_COLORS = {
     curtain: '#ffd27a',
   },
 };
-const HAPPY_PET = { eyes: 'happy', mouth: 'open' };
+const HAPPY_PET: PetPose = { eyes: 'happy', mouth: 'open' };
 // 구도마다 [x, 표정]. 사람은 24칸, 펫은 약 20칸 폭이다
+interface VisitScene {
+  name: string;
+  open?: boolean;
+  me: [number, Expression];
+  myPet: [number, PetPose];
+  owner: [number, Expression];
+  ownerPet: [number, PetPose];
+  heart?: [number, number];
+  trophyShine?: boolean;
+  stickers?: boolean;
+}
 export const VISIT_SCENES = {
   door: {
     name: '현관에서 인사',
@@ -1227,7 +1287,7 @@ export const VISIT_SCENES = {
     ownerPet: [60, { eyes: 'blink', mouth: 'rest', zzz: true }],
     stickers: true,
   },
-};
+} satisfies Record<string, VisitScene>;
 const HEART_ROWS = [
   '.HH.hh.',
   'Hhhhhhh',
@@ -1280,13 +1340,18 @@ const BOOKS = [
   '#fff1d6',
 ];
 
-export function visit(sceneKey, meKey, ownerKey, colorKey = 'teal') {
-  const s = VISIT_SCENES[sceneKey],
+export function visit(
+  sceneKey: keyof typeof VISIT_SCENES,
+  meKey: LookKey,
+  ownerKey: LookKey,
+  colorKey: keyof typeof VISIT_COLORS = 'teal',
+): Grid {
+  const s: VisitScene = VISIT_SCENES[sceneKey],
     c = VISIT_COLORS[colorKey];
   const W = 120,
     H = 76,
     g = blank(W, H);
-  const fill = (x, y, w, h, col) => {
+  const fill = (x: number, y: number, w: number, h: number, col: string) => {
     for (let j = y; j < y + h; j++)
       for (let i = x; i < x + w; i++)
         if (g[j]?.[i] !== undefined) g[j][i] = col;
@@ -1347,7 +1412,7 @@ export function visit(sceneKey, meKey, ownerKey, colorKey = 'teal') {
   // 가득 찬 책장
   fill(28, 8, 36, 44, '#5a3a45');
   for (const y of [10, 24, 38]) fill(30, y, 32, 12, '#3d2a33');
-  const shelfBooks = (bottom, from, to) => {
+  const shelfBooks = (bottom: number, from: number, to: number) => {
     let n = from + bottom;
     for (let x = from; x < to; x += 3, n++) {
       const h = 6 + ((n * 7) % 5);
@@ -1440,12 +1505,12 @@ export function visit(sceneKey, meKey, ownerKey, colorKey = 'teal') {
   for (const [x, col] of [
     [5, '#ff9aa8'],
     [13, '#8fd0ff'],
-  ]) {
+  ] as const) {
     fill(x, 54, 6, 2, col);
     fill(x, 56, 7, 1, '#fff');
   }
   // 사람과 펫. 맨 아랫줄을 사람 발끝 줄(71)에 맞춘다
-  const standPet = (kind, [x, opt]) => {
+  const standPet = (kind: PetKind, [x, opt]: [number, PetPose]) => {
     const p = pet(kind, opt);
     place(g, p, x, 71 - (p.length - 1));
   };
@@ -1487,6 +1552,21 @@ const MOUTHS = {
 const FACE_PAL = { '#': INK, r: '#f0727a' };
 const ZZZ = '#9b8fe0';
 
+export type EyeName = keyof typeof EYES;
+export type MouthName = keyof typeof MOUTHS;
+interface PetKindData {
+  name: string;
+  eyeL: number;
+  eyeR: number;
+  eyeY: number;
+  mouth: MouthName;
+  mouthAt: [number, number];
+  squash: number;
+  blush: [number, number][];
+  muzzle?: [number, number][];
+  pal: Palette;
+  rows: string[];
+}
 export const PET_KINDS = {
   cat: {
     name: '고양이',
@@ -1640,9 +1720,23 @@ export const PET_KINDS = {
       '..UU.....UU....',
     ],
   },
-};
+} satisfies Record<string, PetKindData>;
+export type PetKind = keyof typeof PET_KINDS;
+// pet()에 주는 표정과 자세. 입은 벌린 입·다문 입으로만 바꾼다(고양이 입의 p 색은 고양이·토끼 팔레트에만 있다)
+export interface PetPose {
+  eyes?: EyeName;
+  mouth?: 'open' | 'rest';
+  squash?: boolean;
+  lift?: number;
+  zzz?: boolean;
+}
 
-const stamp = (rows, part, x, y) =>
+const stamp = (
+  rows: string[][],
+  part: readonly string[],
+  x: number,
+  y: number,
+) =>
   part.forEach((r, j) =>
     [...r].forEach((c, i) => {
       if (c !== '.' && rows[y + j]?.[x + i] !== undefined)
@@ -1652,10 +1746,10 @@ const stamp = (rows, part, x, y) =>
 
 // 펫 한 장을 칸 배열로 만든다. squash는 몸을 한 칸 눌러 숨 쉬는 그림, lift는 뛰어오른 높이다
 export function pet(
-  kind,
-  { eyes = 'open', mouth, squash = false, lift = 0, zzz = false } = {},
-) {
-  const k = PET_KINDS[kind],
+  kind: PetKind,
+  { eyes = 'open', mouth, squash = false, lift = 0, zzz = false }: PetPose = {},
+): Grid {
+  const k: PetKindData = PET_KINDS[kind],
     width = Math.max(...k.rows.map((s) => s.length));
   const rows = k.rows.map((r) => [...r.padEnd(width, '.')]);
   for (const [x, y] of k.muzzle ?? []) rows[y][x] = 'w';
@@ -1714,7 +1808,8 @@ const SPARKS = {
   3: ['.a.', 'aWa', '.a.'],
 };
 const SPARK_PAL = { a: '#f7b23f', Y: '#ffd96e', W: '#fff7cf' };
-export const spark = (size) =>
+export type SparkSize = keyof typeof SPARKS;
+export const spark = (size: SparkSize) =>
   sprite(size, size, [layer(0, SPARKS[size])], SPARK_PAL, null);
 // 스티커와 날아가는 별: 진한 윤곽선을 두른 별
 export const star = () =>
@@ -1786,7 +1881,9 @@ const JAR_PAL = {
 };
 export const JAR_W = 22,
   JAR_H = 28;
-export function jar(stars = []) {
+export function jar(
+  stars: readonly (readonly [SparkSize, number, number])[] = [],
+): Grid {
   const g = sprite(JAR_W, JAR_H, [layer(1, JAR_ROWS)], JAR_PAL);
   for (const [size, x, y] of stars) place(g, spark(size), x, y);
   return g;
@@ -1888,14 +1985,15 @@ const POT_PAL = {
 };
 export const POT_W = 24,
   POT_H = 32;
-export const pot = (stage) =>
+export const pot = (stage: number) =>
   sprite(POT_W, POT_H, [PLANTS[stage], POT], POT_PAL);
 
 // ── 창문: 빈 창, 켜진 창, 차분한 창, 스탠드 창, 내 창. 안쪽 모습은 따로 겹친다 ─
 // 반투명 칸은 아래 칸과 섞어 불투명한 색으로 얹는다. 칸마다 색을 하나만 두기 때문이다
-const mix = (under, over) => {
+const mix = (under: Cell, over: string): string => {
   if (over.length < 9 || !under) return over;
-  const ch = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16),
+  const ch = (c: string, i: number) =>
+      parseInt(c.slice(1 + i * 2, 3 + i * 2), 16),
     a = ch(over, 3) / 255;
   return `#${[0, 1, 2]
     .map((i) =>
@@ -1905,16 +2003,17 @@ const mix = (under, over) => {
     )
     .join('')}`;
 };
-const blendOn = (dst, src, ox, oy) =>
+const blendOn = (dst: Grid, src: Grid, ox: number, oy: number) =>
   src.forEach((r, y) =>
     r.forEach((c, x) => {
       if (c) dst[oy + y][ox + x] = mix(dst[oy + y][ox + x], c);
     }),
   );
-const box = (g) => (x, y, w, h, c) => {
-  for (let j = y; j < y + h; j++)
-    for (let i = x; i < x + w; i++) if (g[j]?.[i] !== undefined) g[j][i] = c;
-};
+const box =
+  (g: Grid) => (x: number, y: number, w: number, h: number, c: string) => {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w; i++) if (g[j]?.[i] !== undefined) g[j][i] = c;
+  };
 const LAMP_ROWS = [
   '..ssss..',
   '.ssssss.',
@@ -1929,7 +2028,8 @@ const WINDOW_LIGHT = {
   cream: ['#fff7e0', '#ffefc4', '#ffe3a4', '#7a5a58'],
   mine: ['#fffef6', '#fff8d8', '#ffefb8', '#ffffff'],
 };
-export function windowPane(kind, w, h) {
+export type WindowKind = 'off' | 'lamp' | keyof typeof WINDOW_LIGHT;
+export function windowPane(kind: WindowKind, w: number, h: number): Grid {
   const g = blank(w, h),
     fill = box(g);
   if (kind === 'off') {
@@ -1992,10 +2092,21 @@ const VIEW_ROWS = {
   ],
   plant: ['.l.l.', 'lllll', '.lll.', '..l..', '.ttt.', '.ttt.'],
 };
-const VIEW_PAL = { s: '#9a5f38d9', l: '#5fa877', t: '#b9674a', m: '#e0a860' };
+const VIEW_PAL: Palette = {
+  s: '#9a5f38d9',
+  l: '#5fa877',
+  t: '#b9674a',
+  m: '#e0a860',
+};
 const CURTAIN = '#c9744f70',
   CURTAIN_DARK = '#b0583a99';
-export function windowView(name, w, h, x = 2) {
+export type WindowView = 'curtain' | keyof typeof VIEW_ROWS;
+export function windowView(
+  name: WindowView,
+  w: number,
+  h: number,
+  x = 2,
+): Grid {
   const g = blank(w, h),
     fill = box(g);
   if (name === 'curtain') {
@@ -2013,7 +2124,7 @@ export function windowView(name, w, h, x = 2) {
   );
   return g;
 }
-const CLOSED_CURTAIN = (w, h) => {
+const CLOSED_CURTAIN = (w: number, h: number) => {
   const g = blank(w, h),
     fill = box(g);
   fill(1, 1, w - 2, h - 2, '#4a437f');
@@ -2040,7 +2151,7 @@ export function wallTile() {
     [13, 28, '#38326f'],
     [29, 8, '#26215a'],
     [21, 24, '#38326f'],
-  ])
+  ] as const)
     fill(x, y, 7, 3, c);
   return g;
 }
@@ -2115,7 +2226,7 @@ export function tower() {
     [17, 88, '#38326f'],
     [76, 92, '#38326f'],
     [24, 96, '#26215a'],
-  ])
+  ] as const)
     fill(x, y, 5, 1, c);
   // 층 나누는 띠
   fill(16, 86, 71, 2, '#3f3977');
@@ -2124,7 +2235,7 @@ export function tower() {
     H = 12,
     XS = [20, 38, 56, 74],
     YS = [25, 41, 57, 73];
-  const GRID = [
+  const GRID: [WindowKind, (WindowView | 'closed')?, number?][][] = [
     [['on', 'person', 2], ['off', 'closed'], ['cream', 'plant', 5], ['off']],
     [['off'], ['lamp'], ['off', 'closed'], ['on', 'cat', 1]],
     [['cream', 'curtain'], ['off'], ['mine', 'mine', 0], ['on', 'person', 1]],
@@ -2147,13 +2258,15 @@ export function tower() {
   );
   place(g, spark(5), XS[2] + 3, YS[2] - 5); // 내 창문 위의 별
   // 창밖 살림: 꽃 상자, 실외기, 담쟁이
-  const flowerBox = (x, y) => {
+  const flowerBox = (x: number, y: number) => {
     fill(x, y, 9, 2, '#b96c4c');
-    [
-      [0, '#ffb3c7'],
-      [3, '#ffd27a'],
-      [6, '#ffb3c7'],
-    ].forEach(([d, c]) => {
+    (
+      [
+        [0, '#ffb3c7'],
+        [3, '#ffd27a'],
+        [6, '#ffb3c7'],
+      ] as const
+    ).forEach(([d, c]) => {
       fill(x + d, y - 1, 2, 1, '#6fc396');
       fill(x + d + 1, y - 2, 1, 1, c);
     });
@@ -2220,19 +2333,20 @@ export function tower() {
 }
 
 // 칸을 색별 경로 하나로 묶어 파일을 줄인다. 페이지에 넣는 그림에 쓴다
-export function paths(g) {
-  const byColor = new Map();
+export function paths(g: Grid): string {
+  const byColor = new Map<string, string>();
   g.forEach((r, y) => {
     for (let x = 0; x < r.length;) {
-      if (!r[x]) {
+      const c = r[x];
+      if (!c) {
         x++;
         continue;
       }
       let e = x;
-      while (r[e + 1] === r[x]) e++;
+      while (r[e + 1] === c) e++;
       byColor.set(
-        r[x],
-        (byColor.get(r[x]) ?? '') + `M${x} ${y}h${e - x + 1}v1h-${e - x + 1}z`,
+        c,
+        (byColor.get(c) ?? '') + `M${x} ${y}h${e - x + 1}v1h-${e - x + 1}z`,
       );
       x = e + 1;
     }

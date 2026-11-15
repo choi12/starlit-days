@@ -1,0 +1,2 @@
+// 사이트와 앱이 같이 쓰는 도트 그림 패키지의 진입점
+export * from './pixel-art.ts';

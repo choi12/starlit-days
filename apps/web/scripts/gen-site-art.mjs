@@ -1,4 +1,4 @@
-// pixel-art.mjs의 도트 그림을 symbol과 CSS 변수로 만들어 index.html과 styles.css의 표시된 자리에 넣는 스크립트 (node scripts/gen-site-art.mjs)
+// @starlit-days/pixel-art의 도트 그림을 symbol과 CSS 변수로 만들어 index.html과 styles.css의 표시된 자리에 넣는 스크립트 (node scripts/gen-site-art.mjs)
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ import {
   windowPane,
   windowView,
   withPet,
-} from './pixel-art.mjs';
+} from '@starlit-days/pixel-art';
 
 const PUBLIC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
