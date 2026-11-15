@@ -13,6 +13,8 @@ export const colors = {
   primary: '#ffffff',
   onPrimary: '#231a4a',
   outline: 'rgba(255, 255, 255, 0.55)',
+  // 도트 캐릭터를 올리는 상자. 중간 밝기라 어두운 머리와 밝은 옷이 모두 보인다(흰 작은 글자는 대비가 모자라 올리지 않는다)
+  artBackdrop: '#7a70c2',
   danger: '#ff8a80',
 };
 
@@ -88,5 +90,12 @@ export const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.4,
+  },
+  // 미리보기·홈의 내 캐릭터 상자
+  artBox: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderRadius: 20,
+    backgroundColor: colors.artBackdrop,
   },
 });

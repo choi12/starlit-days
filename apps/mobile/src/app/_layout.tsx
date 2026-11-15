@@ -42,6 +42,12 @@ function RootNavigator() {
       <Stack.Protected guard={status === 'signed-in'}>
         <Stack.Screen name="index" />
       </Stack.Protected>
+      {/* 처음 고를 때(needs-avatar)와 홈에서 모습을 바꿀 때(signed-in) 같은 화면이다 */}
+      <Stack.Protected
+        guard={status === 'needs-avatar' || status === 'signed-in'}
+      >
+        <Stack.Screen name="avatar" />
+      </Stack.Protected>
       <Stack.Protected guard={status === 'needs-signup'}>
         <Stack.Screen name="sign-up" />
       </Stack.Protected>

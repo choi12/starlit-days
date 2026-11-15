@@ -1,12 +1,14 @@
-// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·계정 삭제를 확인한다
+// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·계정 삭제를 확인한다
 import { ConfigService } from '@nestjs/config';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
+import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
@@ -27,12 +29,13 @@ describe('앱 구글 로그인', () => {
   let users: Repository<User>;
   let identities: Repository<UserIdentity>;
   let sessions: Repository<UserSession>;
+  let avatars: Repository<UserAvatar>;
   // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
   let nextClient = 1;
   let client = '';
 
   function call(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     url: string,
     { body, token }: { body?: unknown; token?: string } = {},
   ) {
@@ -82,6 +85,7 @@ describe('앱 구글 로그인', () => {
     users = db.getRepository(User);
     identities = db.getRepository(UserIdentity);
     sessions = db.getRepository(UserSession);
+    avatars = db.getRepository(UserAvatar);
   });
 
   beforeEach(async () => {
@@ -147,10 +151,86 @@ describe('앱 구글 로그인', () => {
     const me = await call('GET', '/me', { token });
     expect(me.statusCode).toBe(200);
     expect(me.headers['cache-control']).toBe('no-store');
+    // 아직 나·펫 모습을 고르지 않았다
     expect(me.json()).toEqual({
       id: user.id,
       createdAt: user.createdAt.toISOString(),
+      avatar: null,
     });
+  });
+
+  it('나·펫 모습을 고르면 저장하고 내 정보에 담는다', async () => {
+    const token = await signedUp('google-1');
+    const res = await call('PUT', '/me/avatar', {
+      token,
+      body: { ...DEFAULT_AVATARS.f, extra: 'ignored' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      avatar: DEFAULT_AVATARS.f,
+    });
+    const [row] = await avatars.find();
+    expect(row.userId).toBe((await users.find())[0].id);
+    expect(row.updatedAt).toEqual(row.createdAt);
+  });
+
+  it('모습을 다시 고르면 행 하나를 바꾸고 처음 고른 때는 둔다', async () => {
+    const token = await signedUp('google-1');
+    await call('PUT', '/me/avatar', { token, body: DEFAULT_AVATARS.f });
+    const first = new Date('2026-11-01T00:00:00Z');
+    const [user] = await users.find();
+    await avatars.update(
+      { userId: user.id },
+      { createdAt: first, updatedAt: first },
+    );
+
+    const changed = {
+      ...DEFAULT_AVATARS.m,
+      skin: 'tone4',
+      shoes: 'loafers',
+      pet: 'rabbit',
+    };
+    const res = await call('PUT', '/me/avatar', { token, body: changed });
+    expect(res.statusCode).toBe(204);
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      avatar: changed,
+    });
+    const rows = await avatars.find();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].createdAt).toEqual(first);
+    expect(rows[0].updatedAt.getTime()).toBeGreaterThan(first.getTime());
+  });
+
+  it('틀린 모습은 400이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    const m = DEFAULT_AVATARS.m;
+    for (const body of [
+      undefined,
+      {},
+      { ...m, hair: 'long' }, // 여자 머리
+      { ...m, topColor: '#ffffff' },
+      { ...m, pet: 'dragon' },
+      { ...m, shoesColor: undefined },
+      { ...m, shoes: 'heels' },
+      { ...m, bottomColor: 'plum' }, // 하의에서 뺀 색
+    ]) {
+      const res = await call('PUT', '/me/avatar', { token, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(await avatars.count()).toBe(0);
+  });
+
+  it('토큰이 없거나 모르는 토큰이면 모습을 저장하지 않는다', async () => {
+    await signedUp('google-1');
+    for (const token of [undefined, 'unknown-token']) {
+      const res = await call('PUT', '/me/avatar', {
+        token,
+        body: DEFAULT_AVATARS.m,
+      });
+      expect(res.statusCode).toBe(401);
+    }
+    expect(await avatars.count()).toBe(0);
   });
 
   it('회원이 다시 로그인하면 새 세션을 주고 마지막 로그인을 고친다', async () => {
@@ -298,10 +378,12 @@ describe('앱 구글 로그인', () => {
     ).toBe(204);
   });
 
-  it('계정을 지우면 회원·구글 계정·모든 세션이 지워지고 다른 회원은 그대로다', async () => {
+  it('계정을 지우면 회원·구글 계정·모든 세션·모습이 지워지고 다른 회원은 그대로다', async () => {
     const phone = await signedUp('google-1');
     const tablet = (await login('google-1')).json<AuthBody>().token!;
     const other = await signedUp('google-2');
+    for (const token of [phone, other])
+      await call('PUT', '/me/avatar', { token, body: DEFAULT_AVATARS.m });
 
     const res = await call('DELETE', '/me', { token: phone });
     expect(res.statusCode).toBe(204);
@@ -311,6 +393,7 @@ describe('앱 구글 로그인', () => {
     expect(await identities.findOneBy({ subject: 'google-1' })).toBeNull();
     expect(await users.count()).toBe(1);
     expect(await sessions.count()).toBe(1);
+    expect(await avatars.count()).toBe(1);
     expect((await call('GET', '/me', { token: other })).statusCode).toBe(200);
 
     // 지운 뒤 같은 구글 계정으로 오면 새로 가입해야 한다

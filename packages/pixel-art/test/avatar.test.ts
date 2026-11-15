@@ -1,0 +1,195 @@
+// 회원 모습의 처음 모습이 예시 모습과 맞고, 색 견본의 밝기 순서가 맞고, 모든 몸·모양이 빠진 색 없이 그려지며, 검사 함수가 틀린 모습을 거르는지 확인하는 테스트
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BOTTOM_COLORS,
+  COLORS,
+  DEFAULT_AVATARS,
+  INK,
+  SHOES_NAMES,
+  SKINS,
+  WARDROBE,
+  avatarPerson,
+  avatarWithPet,
+  colorPaths,
+  parseAvatar,
+  person,
+  pet,
+  withPet,
+  withSex,
+  type Avatar,
+  type Sex,
+  type ShoesName,
+} from '../src/index.ts';
+
+const MISSING = '#f0f';
+const SEXES: Sex[] = ['m', 'f'];
+const SHOES = Object.keys(SHOES_NAMES) as ShoesName[];
+
+test('몸마다 처음 골라 두는 모습은 예시 모습 look1·look2와 칸까지 같다', () => {
+  assert.deepEqual(avatarPerson(DEFAULT_AVATARS.m), person('look1'));
+  assert.deepEqual(avatarPerson(DEFAULT_AVATARS.f), person('look2'));
+});
+
+test('내 모습 옆의 펫은 예시 모습의 withPet과 같은 자리에 선다', () => {
+  assert.deepEqual(
+    avatarWithPet(DEFAULT_AVATARS.m),
+    withPet('look1', pet('cat')),
+  );
+  assert.deepEqual(
+    avatarWithPet(DEFAULT_AVATARS.f),
+    withPet('look2', pet('dog')),
+  );
+});
+
+// #rrggbb 색의 상대 휘도(WCAG 2.2의 relative luminance)
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+test('피부색 견본은 모두 같은 글자를 칠하고, 그늘이 바탕보다 어둡고, 밝은 피부부터 차례로 어두워진다', () => {
+  const tones = Object.values(SKINS).map(({ pal }) => pal);
+  tones.forEach((pal, i) => {
+    assert.deepEqual(Object.keys(pal).sort(), ['S', 'b', 's'], `${i}`);
+    assert.ok(luminance(pal.S) < luminance(pal.s), `${i}`);
+    if (i > 0) assert.ok(luminance(pal.s) < luminance(tones[i - 1].s), `${i}`);
+  });
+});
+
+test('색 견본은 밝은 결, 바탕, 그늘 순서로 어두워진다', () => {
+  for (const [key, c] of Object.entries(COLORS)) {
+    for (const hex of [c.light, c.base, c.dark, c.accent])
+      assert.match(hex, /^#[0-9a-f]{6}$/, key);
+    assert.ok(luminance(c.light) > luminance(c.base), `${key} light`);
+    assert.ok(luminance(c.base) > luminance(c.dark), `${key} dark`);
+  }
+});
+
+test('몸마다 고를 수 있는 머리·상의·하의·신발의 모든 조합이 빠진 색 없이 그려진다', () => {
+  for (const sex of SEXES) {
+    const { hair, top, bottom } = WARDROBE[sex];
+    for (const h of hair)
+      for (const t of top)
+        for (const b of bottom)
+          for (const shoes of SHOES) {
+            const g = avatarPerson({
+              ...DEFAULT_AVATARS[sex],
+              hair: h,
+              top: t,
+              bottom: b,
+              shoes,
+            });
+            assert.ok(
+              g.flat().every((c) => c !== MISSING),
+              `${sex} ${h} ${t} ${b} ${shoes}`,
+            );
+          }
+  }
+});
+
+test('하의 색에는 윤곽선과 거의 같은 색이 없다', () => {
+  // 대비가 1.5보다 낮으면 다리 사이 2칸 윤곽선과 섞여 두 다리가 구분되지 않는다
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  for (const [key, c] of Object.entries(BOTTOM_COLORS)) {
+    assert.ok(contrast(c.base, INK) >= 1.5, key);
+    assert.ok(luminance(c.light) > luminance(c.base), `${key} light`);
+    assert.ok(luminance(c.base) > luminance(c.dark), `${key} dark`);
+  }
+  assert.deepEqual(
+    Object.keys(COLORS).filter((key) => !Object.hasOwn(BOTTOM_COLORS, key)),
+    ['plum'],
+  );
+  // 검정은 하의에서만 윤곽선보다 살짝 밝다
+  assert.notEqual(BOTTOM_COLORS.black.base, COLORS.black.base);
+  const pants = avatarPerson({ ...DEFAULT_AVATARS.m, bottomColor: 'black' });
+  assert.equal(pants[26][9], BOTTOM_COLORS.black.base);
+});
+
+test('긴 치마는 신발 윗줄을 덮고 발끝만 보인다', () => {
+  const shoes = COLORS.red;
+  const longSkirt = avatarPerson({
+    ...DEFAULT_AVATARS.f,
+    bottom: 'longSkirt',
+    shoesColor: 'red',
+  });
+  const skirt = COLORS[DEFAULT_AVATARS.f.bottomColor];
+  assert.ok([skirt.base, skirt.dark].includes(longSkirt[28][9]!));
+  assert.equal(longSkirt[29][9], shoes.dark);
+  const pants = avatarPerson({
+    ...DEFAULT_AVATARS.f,
+    bottom: 'pantsF',
+    shoesColor: 'red',
+  });
+  assert.equal(pants[28][9], shoes.base);
+});
+
+test('몸을 바꾸면 모양만 그 몸의 기본 모양이 되고 피부·색·펫은 그대로다', () => {
+  const chosen: Avatar = {
+    ...DEFAULT_AVATARS.m,
+    skin: 'tone4',
+    hair: 'afro',
+    topColor: 'mint',
+    pet: 'rabbit',
+  };
+  assert.deepEqual(withSex(chosen, 'f'), {
+    ...chosen,
+    sex: 'f',
+    hair: DEFAULT_AVATARS.f.hair,
+    top: DEFAULT_AVATARS.f.top,
+    bottom: DEFAULT_AVATARS.f.bottom,
+  });
+  assert.equal(withSex(chosen, 'm'), chosen);
+});
+
+test('parseAvatar는 맞는 모습에서 아는 칸만 돌려준다', () => {
+  assert.deepEqual(
+    parseAvatar({ ...DEFAULT_AVATARS.f, extra: 1 }),
+    DEFAULT_AVATARS.f,
+  );
+  assert.deepEqual(parseAvatar(DEFAULT_AVATARS.m), DEFAULT_AVATARS.m);
+});
+
+test('parseAvatar는 몸에 맞지 않는 모양, 없는 견본, 빠진 칸, 상속 이름을 거른다', () => {
+  const m = DEFAULT_AVATARS.m;
+  for (const value of [
+    null,
+    'avatar',
+    [],
+    {},
+    { ...m, sex: 'x' },
+    { ...m, hair: 'long' }, // 여자 머리
+    { ...m, top: 'knit' },
+    { ...m, bottom: 'skirt' },
+    { ...m, skin: 'tone9' },
+    { ...m, hairColor: '#000000' },
+    { ...m, topColor: 'toString' },
+    { ...m, bottomColor: undefined },
+    { ...m, bottomColor: 'plum' }, // 하의에서 뺀 색
+    { ...m, shoesColor: 1 },
+    { ...m, shoes: 'heels' },
+    { ...m, shoes: undefined },
+    { ...m, pet: 'dragon' },
+    { ...m, pet: 'constructor' },
+  ])
+    assert.equal(parseAvatar(value), null, JSON.stringify(value));
+});
+
+test('colorPaths는 색마다 경로 하나를 만든다', () => {
+  assert.deepEqual(
+    colorPaths([
+      ['#aaa', '#aaa', null, '#bbb'],
+      ['#aaa', null, null, null],
+    ]),
+    [
+      { fill: '#aaa', d: 'M0 0h2v1h-2zM0 1h1v1h-1z' },
+      { fill: '#bbb', d: 'M3 0h1v1h-1z' },
+    ],
+  );
+});

@@ -1,10 +1,10 @@
-// 로그인 상태 흐름(가입, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
-import { act, render, screen } from '@testing-library/react-native';
+// 로그인 상태 흐름(가입, 모습 고르기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
+import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
 
 import HomeScreen from '../src/app/index';
-import { fetchMe } from '../src/auth/api';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
 import { mockApi } from '../test-support/mock-api';
@@ -32,6 +32,13 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 const mocked = jest.mocked(google);
+// 모습을 고른 회원과 아직 고르지 않은 회원의 내 정보
+const ME = {
+  id: 7,
+  createdAt: '2026-11-15T03:00:00.000Z',
+  avatar: DEFAULT_AVATARS.m,
+};
+const NEW_ME = { ...ME, avatar: null };
 // 테스트가 Context의 함수를 직접 부른다
 const authRef = createRef<ReturnType<typeof useAuth>>();
 
@@ -64,13 +71,13 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입해 세션을 저장한다', async () => {
+test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입해 세션을 저장하고 꾸미기로 간다', async () => {
   mocked.signInInteractively.mockResolvedValue('id-token-1');
-  const calls = mockApi((method, path) =>
-    path === '/auth/google'
-      ? [200, { status: 'signup-required' }]
-      : [200, { status: 'signed-in', token: 'session-1' }],
-  );
+  const calls = mockApi((method, path) => {
+    if (path === '/auth/google') return [200, { status: 'signup-required' }];
+    if (path === '/me') return [200, NEW_ME];
+    return [200, { status: 'signed-in', token: 'session-1' }];
+  });
   await renderAuth();
   expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
 
@@ -79,16 +86,56 @@ test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입
   expect(savedToken()).toBeUndefined();
 
   await act(() => authRef.current!.completeSignup());
-  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
   expect(savedToken()).toBe('session-1');
   expect(calls.map(({ path, body }) => [path, body])).toEqual([
     ['/auth/google', { idToken: 'id-token-1' }],
     ['/auth/google/signup', { idToken: 'id-token-1', ageConfirmed: true }],
+    ['/me', undefined],
   ]);
 });
 
+test('모습을 고르지 않은 회원은 시작할 때 꾸미기로 가고, 모습을 저장하면 홈으로 간다', async () => {
+  mockStore.set('session-token', 'session-1');
+  const calls = mockApi((method) => (method === 'GET' ? [200, NEW_ME] : [204]));
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
+
+  await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(authRef.current!.me).toEqual({ ...ME, avatar: DEFAULT_AVATARS.f });
+  expect(calls.at(-1)).toEqual({
+    method: 'PUT',
+    path: '/me/avatar',
+    authorization: 'Bearer session-1',
+    body: DEFAULT_AVATARS.f,
+  });
+});
+
+test('시작할 때 서버에 닿지 못하면 홈에서 다시 불러오기를 보이고, 다시 불러오면 내 정보를 보인다', async () => {
+  mockStore.set('session-token', 'session-1');
+  globalThis.fetch = jest
+    .fn()
+    .mockRejectedValue(new TypeError('Network request failed'));
+  await renderAuth(<SignedInHome />);
+  expect(screen.getByText('내 정보를 불러오지 못했어요.')).toBeOnTheScreen();
+
+  mockApi(() => [200, ME]);
+  await fireEvent.press(screen.getByRole('button', { name: '다시 불러오기' }));
+  expect(
+    await screen.findByText('2026년 11월 15일에 가입했어요.'),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: '캐릭터 꾸미기' }),
+  ).toBeOnTheScreen();
+});
+
 test('회원이면 바로 로그인하고, 구글 창을 닫으면 그대로다', async () => {
-  mockApi(() => [200, { status: 'signed-in', token: 'session-1' }]);
+  mockApi((method, path) =>
+    path === '/me'
+      ? [200, ME]
+      : [200, { status: 'signed-in', token: 'session-1' }],
+  );
   await renderAuth();
 
   mocked.signInInteractively.mockResolvedValueOnce(null);
@@ -128,7 +175,7 @@ test('저장한 세션이 끝났으면 구글로 조용히 다시 로그인해 �
     }
     const authorization = calls.at(-1)?.authorization;
     return authorization === 'Bearer new'
-      ? [200, { id: 7, createdAt: '2026-11-15T03:00:00.000Z' }]
+      ? [200, ME]
       : [401, { error: 'unauthenticated' }];
   });
   await renderAuth(<SignedInHome />);
@@ -155,13 +202,7 @@ test('조용한 재로그인도 안 되면 기기의 세션을 지우고 로그�
   mocked.signInSilently.mockResolvedValue(null);
   mockApi(() => [401, { error: 'unauthenticated' }]);
   await renderAuth();
-  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
 
-  await act(async () => {
-    await expect(authRef.current!.withSession(fetchMe)).rejects.toMatchObject({
-      status: 401,
-    });
-  });
   expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
   expect(screen.getByTestId('notice')).toHaveTextContent(
     '로그인이 끝났어요. 다시 로그인해 주세요.',
@@ -171,13 +212,15 @@ test('조용한 재로그인도 안 되면 기기의 세션을 지우고 로그�
 
 test('로그아웃하면 서버 세션을 끝내고 기기 토큰과 구글 로그인을 지운다', async () => {
   mockStore.set('session-token', 'session-1');
-  const calls = mockApi(() => [204]);
+  const calls = mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
   await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
 
   await act(() => authRef.current!.signOut());
   expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(authRef.current!.me).toBeNull();
   expect(savedToken()).toBeUndefined();
-  expect(calls).toEqual([
+  expect(calls.slice(1)).toEqual([
     expect.objectContaining({
       method: 'POST',
       path: '/auth/logout',
@@ -201,11 +244,11 @@ test('서버가 응답하지 않아도 기기에서는 로그아웃한다', asyn
 
 test('계정을 지우면 서버 회원을 지운 뒤 기기 토큰을 지우고 구글 앱 연결을 끊는다', async () => {
   mockStore.set('session-token', 'session-1');
-  const calls = mockApi(() => [204]);
+  const calls = mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
   await renderAuth();
 
   await act(() => authRef.current!.deleteAccount());
-  expect(calls).toEqual([
+  expect(calls.slice(1)).toEqual([
     expect.objectContaining({
       method: 'DELETE',
       path: '/me',
