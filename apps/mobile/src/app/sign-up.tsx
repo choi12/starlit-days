@@ -1,10 +1,9 @@
 // 가입 화면. 「만 14세 이상」을 체크해야 가입하고, 체크하기 전에는 서버에 아무것도 남지 않는다
-import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
-import { colors, styles } from '../ui/styles';
+import { colors, fonts, styles } from '../ui/styles';
 
 export default function SignUpScreen() {
   const { completeSignup, cancelSignup } = useAuth();
@@ -65,7 +64,6 @@ export default function SignUpScreen() {
           {error}
         </Text>
       )}
-      <StatusBar style="dark" />
     </View>
   );
 }
@@ -80,9 +78,9 @@ const local = StyleSheet.create({
   box: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: 7,
     borderWidth: 2,
-    borderColor: colors.border,
+    borderColor: colors.outline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -91,7 +89,8 @@ const local = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   check: {
-    color: '#ffffff',
+    fontFamily: fonts.body,
     fontWeight: '700',
+    color: colors.onAccent,
   },
 });

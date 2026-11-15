@@ -1,5 +1,4 @@
 // 로그인 화면. 구글 계정으로 로그인하고, 처음이면 가입 화면으로 넘어간다
-import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '../auth/auth-context';
@@ -42,7 +41,6 @@ export default function SignInScreen() {
           {error}
         </Text>
       )}
-      <StatusBar style="dark" />
     </View>
   );
 }

@@ -1,13 +1,27 @@
-// 로그인·가입·홈 화면이 함께 쓰는 임시 모양. 색·글꼴은 PR ③ 전에 정하는 공통 느낌에서 다시 정한다
+// 앱 화면이 함께 쓰는 밤 바탕 색·글꼴·모양. 색은 역할 이름으로 둬서 밝은 모드를 나중에 더하기 쉽게 한다
 import { StyleSheet } from 'react-native';
 
+// 사이트(apps/web/public/styles.css)의 밤 남보라와 창문 불빛 색에서 가져왔다
 export const colors = {
-  text: '#1f1d2b',
-  muted: '#5d5a6e',
-  accent: '#6d4fd8',
-  danger: '#c0392b',
-  border: '#d7d4e2',
-  background: '#ffffff',
+  background: '#150f3a',
+  surface: 'rgba(255, 255, 255, 0.09)',
+  text: '#ffffff',
+  muted: '#c4bce8',
+  // 창문 불빛 노랑. 체크·진행처럼 켜진 상태에 쓴다
+  accent: '#ffd27a',
+  onAccent: '#231a4a',
+  primary: '#ffffff',
+  onPrimary: '#231a4a',
+  outline: 'rgba(255, 255, 255, 0.55)',
+  danger: '#ff8a80',
+};
+
+// 글꼴 가족 이름. iOS·Android는 app.json의 expo-font가 빌드에 넣고, 웹은 fonts.web.ts가 불러온다
+export const fonts = {
+  // 굵기 400·700만 넣었다
+  body: 'Pretendard',
+  // 굵기 700 하나. 「」 같은 빠진 글자가 있어 정해진 문구의 제목에만 쓰고 사용자가 쓴 글에는 쓰지 않는다
+  display: 'Cafe24 Ssurround',
 };
 
 export const styles = StyleSheet.create({
@@ -19,49 +33,57 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '600',
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 36,
     color: colors.text,
   },
   body: {
+    fontFamily: fonts.body,
     fontSize: 16,
     lineHeight: 24,
     color: colors.text,
   },
   note: {
+    fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
     color: colors.muted,
   },
   error: {
+    fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
     color: colors.danger,
   },
   button: {
-    minHeight: 48,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    backgroundColor: colors.accent,
+    paddingHorizontal: 24,
+    backgroundColor: colors.primary,
   },
   buttonText: {
+    fontFamily: fonts.body,
     fontSize: 16,
-    fontWeight: '600',
-    color: '#ffffff',
+    fontWeight: '700',
+    color: colors.onPrimary,
   },
   quietButton: {
-    minHeight: 48,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: 24,
+    borderWidth: 2,
+    borderColor: colors.outline,
+    backgroundColor: colors.surface,
   },
   quietButtonText: {
+    fontFamily: fonts.body,
     fontSize: 16,
+    fontWeight: '700',
     color: colors.text,
   },
   disabled: {
