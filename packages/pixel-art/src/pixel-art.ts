@@ -210,14 +210,6 @@ const TOPS = {
     '......ssTTTTTTTTss',
     '........tttttttt',
   ]),
-  dress: layer(19, [
-    '........TTTTTTTT',
-    '.......TTTTyyTTTT',
-    '......ssTTTTTTTTss',
-    '......ssTTTTTTTTss',
-    '......ssttTTTTttss',
-    '........TTTTTTTT',
-  ]),
   hoodieF: layer(19, [
     '........TTTTTTTT',
     '.......tTTtTTtTTt',
@@ -257,69 +249,74 @@ const BOTTOMS = {
     '........PPPpPPPP',
     '........PPP..PPP',
     '........PPP..PPP',
-    '.......FFFF..FFFF',
-    '.......ffff..ffff',
   ]),
   shorts: layer(24, [
     '........PPPPPPPP',
     '........PPPpPPPP',
     '........ss....ss',
     '........ss....ss',
-    '.......FFFF..FFFF',
-    '.......ffff..ffff',
   ]),
   cargo: layer(24, [
     '........PPPPPPPP',
     '.......yyPPpPPPyy',
     '.......ppPP..PPpp',
     '........PPP..PPP',
-    '.......FFFF..FFFF',
-    '.......ffff..ffff',
   ]),
   jogger: layer(24, [
     '........PPPPPPPP',
     '........yPPpPPPy',
     '........yPP..PPy',
     '.........yy..yy',
-    '.......FFFF..FFFF',
-    '.......ffff..ffff',
   ]),
   skirt: layer(25, [
     '........PPPPPPPP',
     '.......PpPPppPPpP',
     '.........ss..ss',
-    '........FFF..FFF',
-    '........fff..fff',
   ]),
   shortsF: layer(25, [
     '........PPPPPPPP',
     '.........ss..ss',
     '.........ss..ss',
-    '........FFF..FFF',
-    '........fff..fff',
   ]),
   pantsF: layer(25, [
     '........PPPPPPPP',
     '........PPP..PPP',
     '.......PPPP..PPPP',
-    '........FFF..FFF',
-    '........fff..fff',
-  ]),
-  flare: layer(25, [
-    '.......PPPPPPPPPP',
-    '.....PPpPPpPPpPPpPP',
-    '....pppppppppppppppp',
-    '.........ss..ss',
-    '........FFF..FFF',
   ]),
   longSkirt: layer(25, [
     '........PPPPPPPP',
     '........PPPpPPPP',
     '.......PPPPpPPPPP',
     '.......PPPPpPPPPP',
-    '........FFF..FFF',
   ]),
 };
+// 신발은 하의와 따로 그려 하의 위에 얹는다. 긴 치마는 천이 신발 윗줄까지 내려와 덮는다(SKIRTS).
+// 구두의 w는 반짝이는 칸이다
+const SHOES = {
+  m: {
+    sneakers: layer(28, ['.......FFFF..FFFF', '.......ffff..ffff']),
+    loafers: layer(28, ['.......FwFF..FFwF', '.......ffff..ffff']),
+    slippers: layer(28, ['.......FFFF..FFFF', '.......ssss..ssss']),
+  },
+  f: {
+    sneakers: layer(28, ['........FFF..FFF', '........fff..fff']),
+    loafers: layer(28, ['........FwF..FwF', '........fff..fff']),
+    slippers: layer(28, ['........FFF..FFF', '........sss..sss']),
+  },
+} satisfies Record<'m' | 'f', Record<string, Layer>>;
+const SKIRTS: readonly string[] = ['skirt', 'longSkirt'];
+// 신발 칸 중 치마 천(빈칸과 피부가 아닌 칸) 아래에 들어가는 칸을 지운다
+const underSkirt = (shoes: Layer, skirt: Layer): Layer => ({
+  y: shoes.y,
+  rows: shoes.rows.map((row, i) => {
+    const cloth = skirt.rows[shoes.y + i - skirt.y] ?? '';
+    return [...row]
+      .map((c, x) =>
+        cloth[x] && cloth[x] !== '.' && cloth[x] !== 's' ? '.' : c,
+      )
+      .join('');
+  }),
+});
 const LONG_BACK = layer(5, [
   '....hhhhhhhhhhhhhhhh',
   '...hhhhhhhhhhhhhhhhhh',
@@ -609,7 +606,15 @@ const HAIRS = {
     ]),
   },
   afro: { front: layer(1, AFRO) },
+  // 위로 묶은 머리에 뒤로 묶은 꽁지(머리끈 y)가 오른쪽으로 보인다
   manbun: {
+    back: layer(5, [
+      '....................yy',
+      '....................hhh',
+      '.....................hh',
+      '.....................hh',
+      '....................hh',
+    ]),
     front: layer(1, [
       '..........hhhh',
       '.......hhhhhhhhhh',
@@ -718,6 +723,7 @@ export type Sex = 'm' | 'f';
 export type HairName = keyof typeof HAIRS;
 export type TopName = keyof typeof TOPS;
 export type BottomName = keyof typeof BOTTOMS;
+export type ShoesName = keyof typeof SHOES.m;
 export type Expression = keyof typeof FACES;
 // 사람 한 명의 모습. pal은 칸 데이터의 글자를 색으로 바꾼다
 export interface Look {
@@ -726,6 +732,8 @@ export interface Look {
   hair: HairName;
   top: TopName;
   bottom: BottomName;
+  // 없으면 운동화다
+  shoes?: ShoesName;
   pet: PetKind;
   pal: Palette;
 }
@@ -888,8 +896,8 @@ export const LOOKS = {
     name: '여자 4',
     sex: 'f',
     hair: 'bun',
-    top: 'dress',
-    bottom: 'flare',
+    top: 'blouse',
+    bottom: 'longSkirt',
     pet: 'bear',
     pal: {
       s: '#f7cda8',
@@ -1029,17 +1037,8 @@ export const WARDROBE = {
       'halfup',
       'afroF',
     ],
-    top: [
-      'knit',
-      'blouse',
-      'teeF',
-      'dress',
-      'hoodieF',
-      'cardigan',
-      'sailor',
-      'overall',
-    ],
-    bottom: ['skirt', 'shortsF', 'pantsF', 'flare', 'longSkirt'],
+    top: ['knit', 'blouse', 'teeF', 'hoodieF', 'cardigan', 'sailor', 'overall'],
+    bottom: ['skirt', 'shortsF', 'pantsF', 'longSkirt'],
   },
 } satisfies Record<
   Sex,
@@ -1051,18 +1050,26 @@ const PERSON_FACE_PAL = {
   m: '#b4564f',
   M: '#e8857e',
 };
-export function personOf(l: Look, e: Expression = 'default'): Grid {
+// personOf가 쓰는 모습의 부분. 앱 회원의 모습(avatar.ts)도 이 모양으로 바꿔 그린다
+export type Outfit = Pick<
+  Look,
+  'sex' | 'hair' | 'top' | 'bottom' | 'shoes' | 'pal'
+>;
+export function personOf(l: Outfit, e: Expression = 'default'): Grid {
   const h: Hair = HAIRS[l.hair],
     pal = { b: '#ffa893', ...l.pal, ...PERSON_FACE_PAL };
   const down = (part: Layer): Layer =>
     l.sex === 'f' ? { ...part, y: part.y + 2 } : part; // 여자는 발끝을 맞추려고 머리와 얼굴을 2줄 내린다
+  const bottom = BOTTOMS[l.bottom],
+    shoes = SHOES[l.sex][l.shoes ?? 'sneakers'];
   return sprite(
     24,
     32,
     [
       ...(h.back ? [down(h.back)] : []),
       down(HEAD),
-      BOTTOMS[l.bottom],
+      bottom,
+      SKIRTS.includes(l.bottom) ? underSkirt(shoes, bottom) : shoes,
       TOPS[l.top],
       down(FACES[e]),
       ...(l.sex === 'f' ? [down(LASHES[e])] : []),
@@ -1074,12 +1081,14 @@ export function personOf(l: Look, e: Expression = 'default'): Grid {
 export type LookKey = keyof typeof LOOKS;
 export const person = (key: LookKey, e?: Expression) => personOf(LOOKS[key], e);
 // 사람 옆에 펫을 세운다. 펫 그림의 맨 아랫줄을 사람 발끝 줄(30)에 맞춘다
-export function withPet(key: LookKey, petGrid: Grid, e?: Expression): Grid {
+export function besidePet(personGrid: Grid, petGrid: Grid): Grid {
   const g = blank(42, 32);
-  place(g, person(key, e), 0, 0);
+  place(g, personGrid, 0, 0);
   place(g, petGrid, 23, 30 - (petGrid.length - 1));
   return g;
 }
+export const withPet = (key: LookKey, petGrid: Grid, e?: Expression) =>
+  besidePet(person(key, e), petGrid);
 
 // ── 도트 방: 정면 시점. 창문, 별 유리병, 화분, 책장, 스탠드, 액자, 러그 ─────
 export function room(key: LookKey, petGrid: Grid): Grid {
@@ -1569,7 +1578,7 @@ interface PetKindData {
 }
 export const PET_KINDS = {
   cat: {
-    name: '고양이',
+    name: '치즈',
     eyeL: 2,
     eyeR: 10,
     eyeY: 5,
@@ -1605,7 +1614,7 @@ export const PET_KINDS = {
     ],
   },
   dog: {
-    name: '강아지',
+    name: '콩이',
     eyeL: 2,
     eyeR: 10,
     eyeY: 5,
@@ -1640,7 +1649,7 @@ export const PET_KINDS = {
     ],
   },
   bear: {
-    name: '달곰',
+    name: '달곰이',
     eyeL: 2,
     eyeR: 12,
     eyeY: 6,
@@ -1685,7 +1694,7 @@ export const PET_KINDS = {
     ],
   },
   rabbit: {
-    name: '토끼',
+    name: '당근이',
     eyeL: 2,
     eyeR: 10,
     eyeY: 7,
@@ -1696,6 +1705,8 @@ export const PET_KINDS = {
       [0, 9],
       [11, 9],
     ],
+    // 오른쪽 귀에 당근 머리핀(c 주황, C 그늘, g 잎)을 비스듬히 꽂았다. 귀 밖으로 튀어나오게 해서 윤곽선이 둘러지고,
+    // 분홍 귀와 밝기가 비슷한 연한 주황 대신 진한 주황을 쓴다
     pal: {
       u: '#ffd3dc',
       U: '#f5a9ba',
@@ -1703,13 +1714,16 @@ export const PET_KINDS = {
       p: '#f0727a',
       b: '#ff8fa6',
       W: '#fff7f2',
+      c: '#f2711c',
+      C: '#c2501a',
+      g: '#4fa35a',
     },
     rows: [
       '..uu.....uu....',
-      '..uP.....Pu....',
-      '..uP.....Pu....',
-      '..uP.....Pu....',
-      '..uuuuuuuuu....',
+      '..uP.....Pu..g.',
+      '..uP.....Puccg.',
+      '..uP.....PcC...',
+      '..uuuuuuucC....',
       '.uuuuuuuuuuu...',
       'uuuuuuuuuuuuu..',
       'uuuuuuuuuuuuuWW',
@@ -2332,8 +2346,8 @@ export function tower() {
   return g;
 }
 
-// 칸을 색별 경로 하나로 묶어 파일을 줄인다. 페이지에 넣는 그림에 쓴다
-export function paths(g: Grid): string {
+// 칸을 색별 경로 하나로 묶는다. 앱은 이것을 react-native-svg의 Path로 그린다
+export function colorPaths(g: Grid): { fill: string; d: string }[] {
   const byColor = new Map<string, string>();
   g.forEach((r, y) => {
     for (let x = 0; x < r.length;) {
@@ -2351,5 +2365,11 @@ export function paths(g: Grid): string {
       x = e + 1;
     }
   });
-  return [...byColor].map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join('');
+  return [...byColor].map(([fill, d]) => ({ fill, d }));
 }
+
+// 색별 경로를 SVG 글로 만들어 파일을 줄인다. 페이지에 넣는 그림에 쓴다
+export const paths = (g: Grid): string =>
+  colorPaths(g)
+    .map(({ fill, d }) => `<path fill="${fill}" d="${d}"/>`)
+    .join('');

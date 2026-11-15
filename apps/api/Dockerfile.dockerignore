@@ -5,6 +5,7 @@
 !pnpm-workspace.yaml
 !apps/api
 !packages/shared
+!packages/pixel-art
 **/node_modules
 **/dist
 **/.env*

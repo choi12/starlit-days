@@ -26,6 +26,7 @@
     "@nestjs/throttler": "6.7.1",
     "@nestjs/typeorm": "12.0.3",
     "@simplewebauthn/server": "14.1.0",
+    "@starlit-days/pixel-art": "workspace:*",
     "@starlit-days/shared": "workspace:*",
     "google-auth-library": "11.3.4",
     "isbot": "5.2.3",

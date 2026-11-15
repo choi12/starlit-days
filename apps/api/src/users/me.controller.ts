@@ -1,13 +1,17 @@
-// 로그인한 회원의 내 정보와 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
+// 로그인한 회원의 내 정보, 나·펫 모습 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
 import {
+  BadRequestException,
+  Body,
   Controller,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Put,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { parseAvatar } from '@starlit-days/pixel-art';
 import { CurrentUserId, UserSessionGuard } from './user-session.guard.js';
 import { type Me, UsersService } from './users.service.js';
 
@@ -21,6 +25,18 @@ export class MeController {
     const me = await this.users.findMe(userId);
     if (!me) throw new UnauthorizedException({ error: 'unauthenticated' });
     return me;
+  }
+
+  // 꾸미기 화면에서 고른 모습. 처음 고를 때와 바꿀 때 같은 요청이다
+  @Put('avatar')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async saveAvatar(
+    @CurrentUserId() userId: number,
+    @Body() body: unknown,
+  ): Promise<void> {
+    const avatar = parseAvatar(body);
+    if (!avatar) throw new BadRequestException({ error: 'invalid-body' });
+    await this.users.saveAvatar(userId, avatar);
   }
 
   // 확인 창은 앱이 띄운다. 지운 뒤에는 이 토큰도 쓸 수 없다

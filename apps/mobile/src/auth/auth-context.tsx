@@ -1,9 +1,11 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기)를 들고 로그인·가입·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습 저장·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+import type { Avatar } from '@starlit-days/pixel-art';
 import {
   createContext,
   type ReactNode,
   use,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from 'react';
@@ -15,12 +17,15 @@ import {
   saveSessionToken,
 } from './session-store';
 
-// loading은 기기에 저장한 토큰을 읽는 동안이다(시작 화면이 가린다)
+// loading은 기기에 저장한 토큰과 내 정보를 읽는 동안이다(시작 화면이 가린다).
+// needs-avatar는 가입했지만 나·펫 모습을 아직 고르지 않은 회원이라 꾸미기 화면에만 들어간다
 export type AuthStatus =
-  'loading' | 'signed-out' | 'needs-signup' | 'signed-in';
+  'loading' | 'signed-out' | 'needs-signup' | 'needs-avatar' | 'signed-in';
 
 type Auth = {
   status: AuthStatus;
+  // 로그인한 회원의 내 정보. signed-in인데 null이면 서버에 닿지 못해 받지 못한 것이라 홈이 다시 불러오기를 보인다
+  me: api.Me | null;
   // 로그인 화면에 한 번 보일 안내(세션이 끝나 다시 로그인해야 할 때 등)
   notice: string | null;
   // 구글 계정 창을 띄워 로그인한다. 회원이 아니면 needs-signup이 된다. 창을 닫으면 그대로다
@@ -28,6 +33,10 @@ type Auth = {
   // 가입 화면에서 「만 14세 이상」을 체크한 뒤 부른다
   completeSignup: () => Promise<void>;
   cancelSignup: () => Promise<void>;
+  // 내 정보를 다시 받는다. 모습이 없으면 needs-avatar가 된다. 실패하면 던진다
+  reloadMe: () => Promise<void>;
+  // 꾸미기 화면에서 고른 모습을 저장하고 signed-in이 된다
+  saveAvatar: (avatar: Avatar) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   // 세션 토큰으로 api를 부른다. 401이면 구글로 조용히 다시 로그인해 한 번 더 부르고, 그것도 안 되면 로그아웃한다
@@ -41,20 +50,26 @@ const SESSION_ENDED = '로그인이 끝났어요. 다시 로그인해 주세요.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [notice, setNotice] = useState<string | null>(null);
+  const [me, setMe] = useState<api.Me | null>(null);
   const token = useRef<string | null>(null);
   // 가입 화면에서 쓸 ID 토큰. 서버는 가입 전까지 아무것도 저장하지 않아서 앱이 들고 있는다
   const pendingIdToken = useRef<string | null>(null);
   // 여러 요청이 한꺼번에 401을 받아도 다시 로그인은 한 번만 한다
   const refreshing = useRef<Promise<string | null> | null>(null);
 
-  useEffect(() => {
+  // 앱을 켤 때 한 번, 기기에 저장한 토큰을 읽고 내 정보를 받는다
+  const restoreSession = useEffectEvent(() =>
     loadSessionToken().then(
-      (saved) => {
+      async (saved) => {
         token.current = saved;
-        setStatus(saved ? 'signed-in' : 'signed-out');
+        if (saved) await enter();
+        else setStatus('signed-out');
       },
       () => setStatus('signed-out'),
-    );
+    ),
+  );
+  useEffect(() => {
+    restoreSession();
   }, []);
 
   async function startSession(next: string): Promise<void> {
@@ -62,6 +77,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     token.current = next;
     pendingIdToken.current = null;
     setNotice(null);
+    await enter();
+  }
+
+  // 세션을 얻은 뒤 내 정보를 받아 홈과 꾸미기 화면 중 어디로 갈지 정한다.
+  // 서버에 닿지 못하면 홈으로 보내 다시 불러오게 한다. 세션이 끝났으면 withSession이 이미 로그아웃했다
+  async function enter(): Promise<void> {
+    try {
+      await reloadMe();
+    } catch (error) {
+      if (!api.isUnauthenticated(error)) setStatus('signed-in');
+    }
+  }
+
+  async function reloadMe(): Promise<void> {
+    const next = await withSession(api.fetchMe);
+    setMe(next);
+    setStatus(next.avatar ? 'signed-in' : 'needs-avatar');
+  }
+
+  async function saveAvatar(avatar: Avatar): Promise<void> {
+    await withSession((current) => api.saveAvatar(current, avatar));
+    setMe((prev) => prev && { ...prev, avatar });
     setStatus('signed-in');
   }
 
@@ -69,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     token.current = null;
     pendingIdToken.current = null;
     await clearSessionToken();
+    setMe(null);
     setNotice(message);
     setStatus('signed-out');
   }
@@ -168,9 +206,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         status,
         notice,
+        me,
         signIn,
         completeSignup,
         cancelSignup,
+        reloadMe,
+        saveAvatar,
         signOut,
         deleteAccount,
         withSession,

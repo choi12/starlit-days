@@ -1,4 +1,5 @@
-// 앱 로그인·내 정보·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+// 앱 로그인·내 정보·나와 펫 모습·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+import type { Avatar } from '@starlit-days/pixel-art';
 import { API_URL } from '../config';
 
 export class ApiError extends Error {
@@ -18,10 +19,11 @@ export function isUnauthenticated(error: unknown): boolean {
 export type AuthResult =
   { status: 'signed-in'; token: string } | { status: 'signup-required' };
 
-export type Me = { id: number; createdAt: string };
+// avatar가 null이면 아직 나·펫 모습을 고르지 않았다
+export type Me = { id: number; createdAt: string; avatar: Avatar | null };
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   { token, body }: { token?: string; body?: unknown } = {},
 ): Promise<T> {
@@ -64,6 +66,11 @@ export function logout(token: string): Promise<void> {
 
 export function fetchMe(token: string): Promise<Me> {
   return request('GET', '/me', { token });
+}
+
+// 처음 고를 때와 바꿀 때 같은 요청이다
+export function saveAvatar(token: string, avatar: Avatar): Promise<void> {
+  return request('PUT', '/me/avatar', { token, body: avatar });
 }
 
 export function deleteAccount(token: string): Promise<void> {

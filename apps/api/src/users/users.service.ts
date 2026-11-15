@@ -1,13 +1,16 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보와 계정 삭제를 맡는다
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·계정 삭제를 맡는다
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
+import { UserAvatar } from './user-avatar.entity.js';
 import { User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
-export type Me = { id: number; createdAt: string };
+// avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다
+export type Me = { id: number; createdAt: string; avatar: Avatar | null };
 
 @Injectable()
 export class UsersService {
@@ -17,6 +20,8 @@ export class UsersService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(UserIdentity)
     private readonly identities: Repository<UserIdentity>,
+    @InjectRepository(UserAvatar)
+    private readonly avatars: Repository<UserAvatar>,
     private readonly sessions: UserSessionsService,
     private readonly dataSource: DataSource,
   ) {}
@@ -74,8 +79,28 @@ export class UsersService {
 
   // 지운 직후의 요청처럼 회원이 없으면 null
   async findMe(userId: number): Promise<Me | null> {
-    const user = await this.users.findOneBy({ id: userId });
-    return user && { id: user.id, createdAt: user.createdAt.toISOString() };
+    const [user, avatar] = await Promise.all([
+      this.users.findOneBy({ id: userId }),
+      this.avatars.findOneBy({ userId }),
+    ]);
+    return (
+      user && {
+        id: user.id,
+        createdAt: user.createdAt.toISOString(),
+        avatar: avatar && toAvatar(avatar),
+      }
+    );
+  }
+
+  // 처음 고르면 만들고, 다시 고르면 처음 고른 때는 두고 바꾼다
+  async saveAvatar(userId: number, avatar: Avatar): Promise<void> {
+    const now = new Date();
+    await this.avatars
+      .createQueryBuilder()
+      .insert()
+      .values({ userId, ...avatar, createdAt: now, updatedAt: now })
+      .orUpdate([...AVATAR_COLUMNS, 'updated_at'], ['user_id'])
+      .execute();
   }
 
   // 회원을 지우면 외래 키(ON DELETE CASCADE)로 로그인 수단·세션이 같은 문장 안에서 지워진다.
@@ -85,3 +110,32 @@ export class UsersService {
     if (affected) this.logger.log(`회원 삭제(회원 ${userId})`);
   }
 }
+
+// 모습 칸의 DB 이름. 다시 고를 때 이 칸들과 updated_at을 바꾼다
+const AVATAR_COLUMNS = [
+  'sex',
+  'skin',
+  'hair',
+  'hair_color',
+  'top',
+  'top_color',
+  'bottom',
+  'bottom_color',
+  'shoes',
+  'shoes_color',
+  'pet',
+];
+
+const toAvatar = (row: UserAvatar): Avatar => ({
+  sex: row.sex,
+  skin: row.skin,
+  hair: row.hair,
+  hairColor: row.hairColor,
+  top: row.top,
+  topColor: row.topColor,
+  bottom: row.bottom,
+  bottomColor: row.bottomColor,
+  shoes: row.shoes,
+  shoesColor: row.shoesColor,
+  pet: row.pet,
+});
