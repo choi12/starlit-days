@@ -1,4 +1,4 @@
-// 앱 로그인·내 정보·나와 펫 모습·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+// 앱 로그인·내 정보·나와 펫 모습·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
 import type { Avatar } from '@starlit-days/pixel-art';
 import { API_URL } from '../config';
 
@@ -19,8 +19,16 @@ export function isUnauthenticated(error: unknown): boolean {
 export type AuthResult =
   { status: 'signed-in'; token: string } | { status: 'signup-required' };
 
-// avatar가 null이면 아직 나·펫 모습을 고르지 않았다
-export type Me = { id: number; createdAt: string; avatar: Avatar | null };
+// avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다
+export type Me = {
+  id: number;
+  createdAt: string;
+  avatar: Avatar | null;
+  dayStartHour: number | null;
+  timeZone: string | null;
+};
+
+export type DaySettings = { dayStartHour: number; timeZone: string };
 
 async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -71,6 +79,14 @@ export function fetchMe(token: string): Promise<Me> {
 // 처음 고를 때와 바꿀 때 같은 요청이다
 export function saveAvatar(token: string, avatar: Avatar): Promise<void> {
   return request('PUT', '/me/avatar', { token, body: avatar });
+}
+
+// 처음 고를 때, 설정에서 바꿀 때, 기기 시간대가 바뀌었을 때 같은 요청이다
+export function saveDaySettings(
+  token: string,
+  settings: DaySettings,
+): Promise<void> {
+  return request('PUT', '/me/day-settings', { token, body: settings });
 }
 
 export function deleteAccount(token: string): Promise<void> {
