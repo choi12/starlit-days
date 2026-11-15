@@ -1,7 +1,6 @@
-// 기기의 구글 계정으로 ID 토큰을 받고, 구글이 그리는 로그인 버튼을 보인다(iOS·Android)
+// 기기의 구글 계정으로 ID 토큰을 받는다(iOS·Android). 로그인 버튼은 google-button.tsx가 그린다
 import {
   GoogleOneTapSignIn,
-  GoogleSignInButton,
   isErrorWithCode,
   isSuccessResponse,
   statusCodes,
@@ -75,26 +74,4 @@ export function googleErrorMessage(error: unknown): string | null {
     return '구글 Play 서비스를 쓸 수 없어 로그인할 수 없어요. 업데이트한 뒤 다시 해 주세요.';
   }
   return null;
-}
-
-// 구글 브랜드 지침이 권하는 구글이 그리는 버튼(iOS GIDSignInButton, Android 구글 Play 서비스의 버튼 그림)
-export function GoogleButton({
-  onPress,
-  disabled,
-}: {
-  onPress: () => void;
-  disabled: boolean;
-}) {
-  return (
-    <GoogleSignInButton
-      // 밤 바탕에서 앱의 흰 버튼과 맞춰 밝은 버튼을 쓴다
-      colorScheme="light"
-      size="wide"
-      signInBehavior="none"
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityLabel="구글 계정으로 계속하기"
-      testID="google-sign-in"
-    />
-  );
 }

@@ -2171,7 +2171,15 @@ export function wallTile() {
 }
 
 // ── 이웃 건물: 창문 16개 중 9개가 켜져 있다. 칸마다 손으로 다르게 놓는다 ─────
-export function tower() {
+// 창문 칸의 크기와 열(XS)·층(YS) 자리
+const TW = 11,
+  TH = 12,
+  TXS = [20, 38, 56, 74],
+  TYS = [25, 41, 57, 73];
+// lit에 [층, 열]을 주면 그 꺼진 창문에 불을 켠다(앱 로그인 화면이 창문을 켰다 끈다)
+export function tower(
+  lit: readonly (readonly [row: number, col: number])[] = [],
+) {
   const S = 104,
     g = blank(S, S),
     fill = box(g),
@@ -2245,10 +2253,10 @@ export function tower() {
   // 층 나누는 띠
   fill(16, 86, 71, 2, '#3f3977');
   // 창문 16개: [켜짐 종류, 안쪽 모습, 안쪽 모습의 x]
-  const W = 11,
-    H = 12,
-    XS = [20, 38, 56, 74],
-    YS = [25, 41, 57, 73];
+  const W = TW,
+    H = TH,
+    XS = TXS,
+    YS = TYS;
   const GRID: [WindowKind, (WindowView | 'closed')?, number?][][] = [
     [['on', 'person', 2], ['off', 'closed'], ['cream', 'plant', 5], ['off']],
     [['off'], ['lamp'], ['off', 'closed'], ['on', 'cat', 1]],
@@ -2256,7 +2264,11 @@ export function tower() {
     [['off', 'closed'], ['on', 'plant', 1], ['lamp'], ['off']],
   ];
   GRID.forEach((row, r) =>
-    row.forEach(([kind, view, vx], c) => {
+    row.forEach(([drawn, view, vx], c) => {
+      const kind =
+        drawn === 'off' && lit.some(([lr, lc]) => lr === r && lc === c)
+          ? 'on'
+          : drawn;
       const x = XS[c],
         y = YS[r];
       if (kind === 'mine') {
@@ -2344,6 +2356,16 @@ export function tower() {
   fill(5, 82, 5, 1, '#8a84c4');
   fill(5, 86, 5, 1, '#8a84c4');
   return g;
+}
+
+// 불을 켠 창문 하나(틀·창턱 포함)와 건물 안 자리. 꺼진 건물 위에 겹쳐 창문이 켜지는 것을 보인다
+export function towerWindow(row: number, col: number) {
+  const x = TXS[col] - 1,
+    y = TYS[row] - 1;
+  const grid = tower([[row, col]])
+    .slice(y, y + TH + 2)
+    .map((r) => r.slice(x, x + TW + 2));
+  return { x, y, grid };
 }
 
 // 칸을 색별 경로 하나로 묶는다. 앱은 이것을 react-native-svg의 Path로 그린다

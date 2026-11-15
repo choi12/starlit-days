@@ -16,7 +16,3 @@ export async function revokeGoogleAccess(): Promise<void> {}
 export function googleErrorMessage(): string | null {
   return null;
 }
-
-export function GoogleButton() {
-  return null;
-}
