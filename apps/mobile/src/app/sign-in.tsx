@@ -1,10 +1,11 @@
 // 로그인 화면. 구글 계정으로 로그인하고, 처음이면 가입 화면으로 넘어간다
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useAuth } from '../auth/auth-context';
 import { GoogleButton, googleSignInAvailable } from '../auth/google';
 import { errorMessage } from '../auth/messages';
 import { styles } from '../ui/styles';
+import { Text } from '../ui/text';
 
 export default function SignInScreen() {
   const { signIn, notice } = useAuth();

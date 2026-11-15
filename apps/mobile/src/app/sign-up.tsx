@@ -1,9 +1,10 @@
 // 가입 화면. 「만 14세 이상」을 체크해야 가입하고, 체크하기 전에는 서버에 아무것도 남지 않는다
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { colors, fonts, styles } from '../ui/styles';
+import { Text } from '../ui/text';
 
 export default function SignUpScreen() {
   const { completeSignup, cancelSignup } = useAuth();
