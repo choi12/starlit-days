@@ -18,4 +18,24 @@ export class User {
   // 마지막으로 세션을 만든 때(가입, 로그인, 세션이 끝나 다시 로그인)
   @Column({ name: 'last_login_at', type: 'datetime', precision: 3 })
   lastLoginAt!: Date;
+
+  // 할 일의 하루가 바뀌는 시각(0이면 자정, 6이면 새벽 6시). 비어 있으면 아직 고르지 않은 회원이다
+  @Column({
+    name: 'day_start_hour',
+    type: 'tinyint',
+    unsigned: true,
+    nullable: true,
+  })
+  dayStartHour!: number | null;
+
+  // 하루를 세는 기기 시간대(IANA 이름, 예: Asia/Seoul). 하루 시각과 같이 저장한다
+  @Column({
+    name: 'time_zone',
+    type: 'varchar',
+    length: 64,
+    charset: 'ascii',
+    collation: 'ascii_bin',
+    nullable: true,
+  })
+  timeZone!: string | null;
 }

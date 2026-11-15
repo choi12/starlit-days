@@ -1,4 +1,4 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습 저장·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 하루 시각 저장·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
 import type { Avatar } from '@starlit-days/pixel-art';
 import {
   createContext,
@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { deviceTimeZone } from '../day-settings';
 import * as api from './api';
 import * as google from './google';
 import {
@@ -18,9 +19,15 @@ import {
 } from './session-store';
 
 // loading은 기기에 저장한 토큰과 내 정보를 읽는 동안이다(시작 화면이 가린다).
-// needs-avatar는 가입했지만 나·펫 모습을 아직 고르지 않은 회원이라 꾸미기 화면에만 들어간다
+// needs-avatar는 가입했지만 나·펫 모습을 아직 고르지 않은 회원이라 꾸미기 화면에만 들어간다.
+// needs-day-start는 모습 다음 단계인 하루가 바뀌는 시각을 아직 고르지 않은 회원이다
 export type AuthStatus =
-  'loading' | 'signed-out' | 'needs-signup' | 'needs-avatar' | 'signed-in';
+  | 'loading'
+  | 'signed-out'
+  | 'needs-signup'
+  | 'needs-avatar'
+  | 'needs-day-start'
+  | 'signed-in';
 
 type Auth = {
   status: AuthStatus;
@@ -33,10 +40,12 @@ type Auth = {
   // 가입 화면에서 「만 14세 이상」을 체크한 뒤 부른다
   completeSignup: () => Promise<void>;
   cancelSignup: () => Promise<void>;
-  // 내 정보를 다시 받는다. 모습이 없으면 needs-avatar가 된다. 실패하면 던진다
+  // 내 정보를 다시 받는다. 모습이나 하루 시각이 없으면 그것을 고르는 상태가 된다. 실패하면 던진다
   reloadMe: () => Promise<void>;
-  // 꾸미기 화면에서 고른 모습을 저장하고 signed-in이 된다
+  // 꾸미기 화면에서 고른 모습을 저장한다. 하루 시각을 아직 고르지 않았으면 needs-day-start가 된다
   saveAvatar: (avatar: Avatar) => Promise<void>;
+  // 고른 하루가 바뀌는 시각을 지금 기기 시간대와 함께 저장하고 signed-in이 된다
+  saveDaySettings: (dayStartHour: number) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   // 세션 토큰으로 api를 부른다. 401이면 구글로 조용히 다시 로그인해 한 번 더 부르고, 그것도 안 되면 로그아웃한다
@@ -80,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await enter();
   }
 
-  // 세션을 얻은 뒤 내 정보를 받아 홈과 꾸미기 화면 중 어디로 갈지 정한다.
+  // 세션을 얻은 뒤 내 정보를 받아 홈·꾸미기·하루 시각 화면 중 어디로 갈지 정한다.
   // 서버에 닿지 못하면 홈으로 보내 다시 불러오게 한다. 세션이 끝났으면 withSession이 이미 로그아웃했다
   async function enter(): Promise<void> {
     try {
@@ -91,14 +100,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function reloadMe(): Promise<void> {
-    const next = await withSession(api.fetchMe);
+    const next = await syncTimeZone(await withSession(api.fetchMe));
     setMe(next);
-    setStatus(next.avatar ? 'signed-in' : 'needs-avatar');
+    setStatus(statusFor(next));
+  }
+
+  // 하루 시각을 고른 회원의 기기 시간대가 저장한 것과 다르면(여행, 이사) 서버에 알린다.
+  // 서버에 닿지 못하면 그대로 들어가고 다음에 내 정보를 받을 때 다시 알린다
+  async function syncTimeZone(current: api.Me): Promise<api.Me> {
+    const timeZone = deviceTimeZone();
+    const { dayStartHour } = current;
+    if (dayStartHour === null || current.timeZone === timeZone) return current;
+    try {
+      await withSession((token) =>
+        api.saveDaySettings(token, { dayStartHour, timeZone }),
+      );
+      return { ...current, timeZone };
+    } catch (error) {
+      // 세션이 끝났으면 withSession이 이미 로그아웃했다
+      if (api.isUnauthenticated(error)) throw error;
+      return current;
+    }
   }
 
   async function saveAvatar(avatar: Avatar): Promise<void> {
     await withSession((current) => api.saveAvatar(current, avatar));
     setMe((prev) => prev && { ...prev, avatar });
+    setStatus(me?.dayStartHour === null ? 'needs-day-start' : 'signed-in');
+  }
+
+  async function saveDaySettings(dayStartHour: number): Promise<void> {
+    const settings = { dayStartHour, timeZone: deviceTimeZone() };
+    await withSession((current) => api.saveDaySettings(current, settings));
+    setMe((prev) => prev && { ...prev, ...settings });
     setStatus('signed-in');
   }
 
@@ -212,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cancelSignup,
         reloadMe,
         saveAvatar,
+        saveDaySettings,
         signOut,
         deleteAccount,
         withSession,
@@ -220,6 +255,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext>
   );
+}
+
+// 내 정보에서 아직 고르지 않은 것(모습 → 하루 시각 순서)이 있으면 그것을 고르는 상태
+function statusFor(me: api.Me): AuthStatus {
+  if (!me.avatar) return 'needs-avatar';
+  if (me.dayStartHour === null) return 'needs-day-start';
+  return 'signed-in';
 }
 
 export function useAuth(): Auth {

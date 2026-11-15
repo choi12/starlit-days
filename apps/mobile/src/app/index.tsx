@@ -1,13 +1,13 @@
-// 로그인한 회원의 첫 화면. 지금은 내 캐릭터·가입일·캐릭터 꾸미기와 로그아웃·계정 삭제만 있고, 내 방은 PR ④에서 들어온다
+// 로그인한 회원의 첫 화면. 지금은 내 캐릭터·가입일과 설정 버튼만 있고, 할 일 목록과 내 방은 PR ④에서 들어온다
 import { avatarWithPet } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { PixelArt } from '../ui/pixel-art';
-import { colors, styles } from '../ui/styles';
+import { styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
 const joinedDate = new Intl.DateTimeFormat('ko-KR', {
@@ -17,9 +17,8 @@ const joinedDate = new Intl.DateTimeFormat('ko-KR', {
 
 export default function HomeScreen() {
   // 내 정보는 로그인할 때 받아 둔다. 서버에 닿지 못해 없으면 다시 불러오기를 보인다
-  const { me, reloadMe, signOut, deleteAccount } = useAuth();
+  const { me, reloadMe } = useAuth();
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   async function retry() {
     setError(null);
@@ -29,28 +28,6 @@ export default function HomeScreen() {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
     }
-  }
-
-  async function onDelete() {
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteAccount();
-    } catch (caught) {
-      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
-      setBusy(false);
-    }
-  }
-
-  function confirmDelete() {
-    Alert.alert(
-      '계정을 지울까요?',
-      '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
-      [
-        { text: '취소', style: 'cancel' },
-        { text: '지우기', style: 'destructive', onPress: onDelete },
-      ],
-    );
   }
 
   return (
@@ -92,33 +69,13 @@ export default function HomeScreen() {
           {error}
         </Text>
       )}
-      {me?.avatar && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => router.push('/avatar')}
-          style={styles.quietButton}
-        >
-          <Text style={styles.quietButtonText}>캐릭터 꾸미기</Text>
-        </Pressable>
-      )}
+      {/* 내 정보를 받지 못했어도 설정에서 로그아웃할 수 있다 */}
       <Pressable
         accessibilityRole="button"
-        disabled={busy}
-        onPress={signOut}
+        onPress={() => router.push('/settings')}
         style={styles.quietButton}
       >
-        <Text style={styles.quietButtonText}>로그아웃</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={confirmDelete}
-        style={[styles.quietButton, busy && styles.disabled]}
-      >
-        <Text style={[styles.quietButtonText, { color: colors.danger }]}>
-          계정 삭제
-        </Text>
+        <Text style={styles.quietButtonText}>설정</Text>
       </Pressable>
     </View>
   );

@@ -1,4 +1,4 @@
-// 로그인 상태 흐름(가입, 모습 고르기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
+// 로그인 상태 흐름(가입, 모습·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
@@ -30,14 +30,23 @@ jest.mock('expo-secure-store', () => ({
   },
 }));
 
+// 기기 시간대. 테스트마다 서울로 돌려 둔다
+let mockDeviceTimeZone = 'Asia/Seoul';
+jest.mock('../src/day-settings', () => ({
+  ...jest.requireActual('../src/day-settings'),
+  deviceTimeZone: () => mockDeviceTimeZone,
+}));
+
 const mocked = jest.mocked(google);
-// 모습을 고른 회원과 아직 고르지 않은 회원의 내 정보
+// 모습과 하루 시각을 고른 회원과 막 가입한 회원의 내 정보
 const ME = {
   id: 7,
   createdAt: '2026-11-15T03:00:00.000Z',
   avatar: DEFAULT_AVATARS.m,
+  dayStartHour: 0,
+  timeZone: 'Asia/Seoul',
 };
-const NEW_ME = { ...ME, avatar: null };
+const NEW_ME = { ...ME, avatar: null, dayStartHour: null, timeZone: null };
 // 테스트가 Context의 함수를 직접 부른다
 const authRef = createRef<ReturnType<typeof useAuth>>();
 
@@ -68,6 +77,7 @@ function savedToken() {
 beforeEach(() => {
   mockStore.clear();
   jest.clearAllMocks();
+  mockDeviceTimeZone = 'Asia/Seoul';
 });
 
 test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입해 세션을 저장하고 꾸미기로 간다', async () => {
@@ -94,21 +104,93 @@ test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입
   ]);
 });
 
-test('모습을 고르지 않은 회원은 시작할 때 꾸미기로 가고, 모습을 저장하면 홈으로 간다', async () => {
+test('막 가입한 회원은 시작할 때 꾸미기로 가고, 모습 다음에 하루 시각을 기기 시간대와 저장하면 홈으로 간다', async () => {
   mockStore.set('session-token', 'session-1');
   const calls = mockApi((method) => (method === 'GET' ? [200, NEW_ME] : [204]));
   await renderAuth();
   expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
 
   await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
-  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
-  expect(authRef.current!.me).toEqual({ ...ME, avatar: DEFAULT_AVATARS.f });
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-day-start');
   expect(calls.at(-1)).toEqual({
     method: 'PUT',
     path: '/me/avatar',
     authorization: 'Bearer session-1',
     body: DEFAULT_AVATARS.f,
   });
+
+  await act(() => authRef.current!.saveDaySettings(4));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(authRef.current!.me).toEqual({
+    ...ME,
+    avatar: DEFAULT_AVATARS.f,
+    dayStartHour: 4,
+  });
+  expect(calls.at(-1)).toEqual({
+    method: 'PUT',
+    path: '/me/day-settings',
+    authorization: 'Bearer session-1',
+    body: { dayStartHour: 4, timeZone: 'Asia/Seoul' },
+  });
+});
+
+test('모습은 있고 하루 시각을 고르지 않은 회원은 시작할 때 하루 시각 화면으로 간다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi(() => [200, { ...ME, dayStartHour: null, timeZone: null }]);
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-day-start');
+});
+
+test('설정에서 모습을 바꾸면 하루 시각을 다시 묻지 않는다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
+  await renderAuth();
+
+  await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+});
+
+test('기기 시간대가 저장한 것과 다르면 시작할 때 고른 하루 시각과 함께 서버에 알린다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockDeviceTimeZone = 'America/New_York';
+  const calls = mockApi((method) =>
+    method === 'GET' ? [200, { ...ME, dayStartHour: 3 }] : [204],
+  );
+  await renderAuth();
+
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(calls.map(({ method, path, body }) => [method, path, body])).toEqual([
+    ['GET', '/me', undefined],
+    [
+      'PUT',
+      '/me/day-settings',
+      { dayStartHour: 3, timeZone: 'America/New_York' },
+    ],
+  ]);
+  expect(authRef.current!.me).toMatchObject({
+    dayStartHour: 3,
+    timeZone: 'America/New_York',
+  });
+});
+
+test('기기 시간대를 알리지 못해도 그대로 들어가고 저장한 시간대를 둔다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockDeviceTimeZone = 'America/New_York';
+  mockApi((method) => (method === 'GET' ? [200, ME] : [500]));
+  await renderAuth();
+
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(authRef.current!.me).toMatchObject({ timeZone: 'Asia/Seoul' });
+});
+
+test('하루 시각을 고르지 않은 회원은 기기 시간대를 따로 알리지 않는다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockDeviceTimeZone = 'America/New_York';
+  const calls = mockApi(() => [200, NEW_ME]);
+  await renderAuth();
+
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
+  expect(calls).toHaveLength(1);
 });
 
 test('시작할 때 서버에 닿지 못하면 홈에서 다시 불러오기를 보이고, 다시 불러오면 내 정보를 보인다', async () => {
@@ -124,9 +206,7 @@ test('시작할 때 서버에 닿지 못하면 홈에서 다시 불러오기를 
   expect(
     await screen.findByText('2026년 11월 15일에 가입했어요.'),
   ).toBeOnTheScreen();
-  expect(
-    screen.getByRole('button', { name: '캐릭터 꾸미기' }),
-  ).toBeOnTheScreen();
+  expect(screen.getByLabelText('내 캐릭터와 펫')).toBeOnTheScreen();
 });
 
 test('회원이면 바로 로그인하고, 구글 창을 닫으면 그대로다', async () => {

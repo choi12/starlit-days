@@ -1,0 +1,103 @@
+// 설정 화면이 캐릭터 꾸미기·하루 시각으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
+
+import SettingsScreen from '../src/app/settings';
+import { ApiError, type Me } from '../src/auth/api';
+
+const mockSignOut = jest.fn();
+const mockDeleteAccount = jest.fn();
+let mockMe: Me | null = null;
+jest.mock('../src/auth/auth-context', () => ({
+  useAuth: () => ({
+    me: mockMe,
+    signOut: mockSignOut,
+    deleteAccount: mockDeleteAccount,
+  }),
+}));
+jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+}));
+const { router: mockRouter } = jest.requireMock<{
+  router: { push: jest.Mock; back: jest.Mock };
+}>('expo-router');
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+// 확인 창에서 「지우기」를 누른다
+async function confirmDelete() {
+  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as
+    AlertButton[] | undefined;
+  const destructive = buttons?.find(({ style }) => style === 'destructive');
+  await act(async () => destructive?.onPress?.());
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  mockDeleteAccount.mockResolvedValue(undefined);
+  mockMe = {
+    id: 7,
+    createdAt: '2026-11-15T03:00:00.000Z',
+    avatar: DEFAULT_AVATARS.m,
+    dayStartHour: 0,
+    timeZone: 'Asia/Seoul',
+  };
+});
+
+test('캐릭터 꾸미기와 지금 고른 하루 시각을 보이고 그 화면으로 간다', async () => {
+  await render(<SettingsScreen />);
+  expect(screen.getByRole('header')).toHaveTextContent('설정');
+
+  await fireEvent.press(button('캐릭터 꾸미기'));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/avatar');
+
+  const dayStart = button(/하루가 바뀌는 시각/);
+  expect(dayStart).toHaveTextContent('하루가 바뀌는 시각자정');
+  await fireEvent.press(dayStart);
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/day-start');
+
+  await fireEvent.press(button('돌아가기'));
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+test('내 정보를 받지 못했으면 로그아웃·계정 삭제만 보인다', async () => {
+  mockMe = null;
+  await render(<SettingsScreen />);
+  expect(screen.queryByRole('button', { name: '캐릭터 꾸미기' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: /하루가 바뀌는 시각/ }),
+  ).toBeNull();
+
+  await fireEvent.press(button('로그아웃'));
+  expect(mockSignOut).toHaveBeenCalled();
+});
+
+test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다', async () => {
+  await render(<SettingsScreen />);
+
+  await fireEvent.press(button('계정 삭제'));
+  expect(Alert.alert).toHaveBeenCalledWith(
+    '계정을 지울까요?',
+    '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
+    expect.any(Array),
+  );
+  expect(mockDeleteAccount).not.toHaveBeenCalled();
+
+  await confirmDelete();
+  expect(mockDeleteAccount).toHaveBeenCalled();
+});
+
+test('계정을 지우지 못하면 문구를 보이고 버튼을 다시 쓸 수 있다', async () => {
+  mockDeleteAccount.mockRejectedValue(new ApiError(500, undefined));
+  await render(<SettingsScreen />);
+
+  await fireEvent.press(button('계정 삭제'));
+  await confirmDelete();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+  );
+  expect(button('계정 삭제')).toBeEnabled();
+});

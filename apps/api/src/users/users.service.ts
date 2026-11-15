@@ -1,16 +1,24 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·계정 삭제를 맡는다
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·하루 시각·계정 삭제를 맡는다
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
+import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
 import { User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
-// avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다
-export type Me = { id: number; createdAt: string; avatar: Avatar | null };
+// avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다.
+// dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 모습 다음에 그 화면으로 보낸다
+export type Me = {
+  id: number;
+  createdAt: string;
+  avatar: Avatar | null;
+  dayStartHour: number | null;
+  timeZone: string | null;
+};
 
 @Injectable()
 export class UsersService {
@@ -88,8 +96,15 @@ export class UsersService {
         id: user.id,
         createdAt: user.createdAt.toISOString(),
         avatar: avatar && toAvatar(avatar),
+        dayStartHour: user.dayStartHour,
+        timeZone: user.timeZone,
       }
     );
+  }
+
+  // 처음 고를 때, 설정에서 바꿀 때, 앱이 기기 시간대가 바뀐 것을 알릴 때 같은 요청이다
+  async saveDaySettings(userId: number, settings: DaySettings): Promise<void> {
+    await this.users.update({ id: userId }, settings);
   }
 
   // 처음 고르면 만들고, 다시 고르면 처음 고른 때는 두고 바꾼다

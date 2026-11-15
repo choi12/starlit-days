@@ -1,4 +1,4 @@
-// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·계정 삭제를 확인한다
+// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·하루 시각·계정 삭제를 확인한다
 import { ConfigService } from '@nestjs/config';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -151,11 +151,13 @@ describe('앱 구글 로그인', () => {
     const me = await call('GET', '/me', { token });
     expect(me.statusCode).toBe(200);
     expect(me.headers['cache-control']).toBe('no-store');
-    // 아직 나·펫 모습을 고르지 않았다
+    // 아직 나·펫 모습과 하루가 바뀌는 시각을 고르지 않았다
     expect(me.json()).toEqual({
       id: user.id,
       createdAt: user.createdAt.toISOString(),
       avatar: null,
+      dayStartHour: null,
+      timeZone: null,
     });
   });
 
@@ -231,6 +233,66 @@ describe('앱 구글 로그인', () => {
       expect(res.statusCode).toBe(401);
     }
     expect(await avatars.count()).toBe(0);
+  });
+
+  it('하루가 바뀌는 시각과 시간대를 저장하면 내 정보에 담고, 다시 보내면 바꾼다', async () => {
+    const token = await signedUp('google-1');
+    const res = await call('PUT', '/me/day-settings', {
+      token,
+      body: { dayStartHour: 0, timeZone: 'Asia/Seoul', extra: 'ignored' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      dayStartHour: 0,
+      timeZone: 'Asia/Seoul',
+    });
+
+    // 설정에서 시각을 바꾸거나 기기 시간대가 바뀌었을 때. 시간대 이름은 대소문자를 맞춰 저장한다
+    await call('PUT', '/me/day-settings', {
+      token,
+      body: { dayStartHour: 4, timeZone: 'america/new_york' },
+    });
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      dayStartHour: 4,
+      timeZone: 'America/New_York',
+    });
+  });
+
+  it('틀린 하루 시각이나 모르는 시간대는 400이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    for (const body of [
+      undefined,
+      {},
+      { dayStartHour: 7, timeZone: 'Asia/Seoul' },
+      { dayStartHour: -1, timeZone: 'Asia/Seoul' },
+      { dayStartHour: 1.5, timeZone: 'Asia/Seoul' },
+      { dayStartHour: '4', timeZone: 'Asia/Seoul' },
+      { dayStartHour: 4 },
+      { dayStartHour: 4, timeZone: 'Mars/Olympus_Mons' },
+      { dayStartHour: 4, timeZone: '' },
+    ]) {
+      const res = await call('PUT', '/me/day-settings', { token, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      dayStartHour: null,
+      timeZone: null,
+    });
+  });
+
+  it('토큰이 없거나 모르는 토큰이면 하루 시각을 저장하지 않는다', async () => {
+    await signedUp('google-1');
+    for (const token of [undefined, 'unknown-token']) {
+      const res = await call('PUT', '/me/day-settings', {
+        token,
+        body: { dayStartHour: 4, timeZone: 'Asia/Seoul' },
+      });
+      expect(res.statusCode).toBe(401);
+    }
+    const [user] = await users.find();
+    expect(user.dayStartHour).toBeNull();
   });
 
   it('회원이 다시 로그인하면 새 세션을 주고 마지막 로그인을 고친다', async () => {

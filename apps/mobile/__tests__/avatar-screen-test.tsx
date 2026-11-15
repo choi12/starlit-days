@@ -1,4 +1,4 @@
-// 꾸미기 화면이 몸에 맞는 머리·옷만 보이고, 고른 모습을 저장한 뒤 처음이면 홈으로, 바꾸기면 뒤로 가는지 확인하는 테스트
+// 꾸미기 화면이 몸에 맞는 머리·옷만 보이고, 고른 모습을 저장한 뒤 처음이면 하루 시각 화면으로, 바꾸기면 뒤로 가는지 확인하는 테스트
 import { DEFAULT_AVATARS, withSex } from '@starlit-days/pixel-art';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -44,12 +44,18 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSaveAvatar.mockResolvedValue(undefined);
   mockStatus = 'needs-avatar';
-  mockMe = { id: 7, createdAt: '2026-11-15T03:00:00.000Z', avatar: null };
+  mockMe = {
+    id: 7,
+    createdAt: '2026-11-15T03:00:00.000Z',
+    avatar: null,
+    dayStartHour: null,
+    timeZone: null,
+  };
   // 처음 고를 때 골라 두는 모습을 남자 기본 모습으로 정한다
   jest.spyOn(Math, 'random').mockReturnValue(0);
 });
 
-test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 홈으로 간다', async () => {
+test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 하루 시각 화면으로 간다', async () => {
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 만들기');
   expect(radio('남자')).toBeChecked();
@@ -79,7 +85,7 @@ test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고�
     shoes: 'slippers',
     pet: 'rabbit',
   });
-  expect(mockRouter.replace).toHaveBeenCalledWith('/');
+  expect(mockRouter.replace).toHaveBeenCalledWith('/day-start');
 });
 
 test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하거나 취소하면 뒤로 간다', async () => {
