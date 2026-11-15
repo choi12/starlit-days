@@ -33,10 +33,10 @@ export default defineConfig([
       'expo/use-dom-exports': 'error',
       'expo/no-env-var-destructuring': 'error',
       'expo/no-dynamic-env-var': 'error',
-      // Metro는 글꼴 파일을 require로 불러온다(Expo 글꼴 문서의 방식)
+      // Metro는 글꼴·그림 파일을 require로 불러온다(Expo 글꼴·그림 문서의 방식)
       '@typescript-eslint/no-require-imports': [
         'error',
-        { allow: ['\\.(otf|ttf)$'] },
+        { allow: ['\\.(otf|ttf|png)$'] },
       ],
     },
   },

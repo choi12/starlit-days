@@ -24,6 +24,8 @@ export const fonts = {
   body: 'Pretendard',
   // 굵기 700 하나. 「」 같은 빠진 글자가 있어 정해진 문구의 제목에만 쓰고 사용자가 쓴 글에는 쓰지 않는다
   display: 'Cafe24 Ssurround',
+  // 도트 글꼴, 굵기 400 하나. 15px용이라 크기는 15의 배수로만 쓴다(정수 배율 화면에서 칸이 또렷하다)
+  pixel: 'Galmuri14',
 };
 
 export const styles = StyleSheet.create({

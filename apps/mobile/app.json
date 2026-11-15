@@ -29,7 +29,8 @@
             "fonts": [
               "./assets/fonts/Pretendard-Regular.otf",
               "./assets/fonts/Pretendard-Bold.otf",
-              "./assets/fonts/Cafe24Ssurround.ttf"
+              "./assets/fonts/Cafe24Ssurround.ttf",
+              "./assets/fonts/Galmuri14.ttf"
             ]
           },
           "android": {
@@ -53,6 +54,15 @@
                   {
                     "path": "./assets/fonts/Cafe24Ssurround.ttf",
                     "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Galmuri14",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/Galmuri14.ttf",
+                    "weight": 400
                   }
                 ]
               }

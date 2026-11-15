@@ -20,6 +20,7 @@ import {
   sprite,
   star,
   tower,
+  towerWindow,
   visit,
   wallTile,
   windowPane,
@@ -152,4 +153,26 @@ test('방·방문·건물·물건 그림을 빠진 색 없이 그린다', () => 
   for (const kind of kinds) assertDrawn(windowPane(kind, 11, 12), kind);
   const views: WindowView[] = ['curtain', 'person', 'cat', 'plant', 'mine'];
   for (const view of views) assertDrawn(windowView(view, 11, 12, 0), view);
+});
+
+test('건물에 불 켤 창문을 주면 그 창문 자리만 바뀌고, 잘라 낸 창문과 같다', () => {
+  const base = tower();
+  const lit = tower([[1, 0]]);
+  const { x, y, grid } = towerWindow(1, 0);
+  assertDrawn(lit, 'tower lit');
+  let changed = 0;
+  base.forEach((r, j) =>
+    r.forEach((c, i) => {
+      const inside =
+        i >= x && i < x + grid[0].length && j >= y && j < y + grid.length;
+      if (c !== lit[j][i]) {
+        changed++;
+        assert.ok(inside, `창문 밖 (${i}, ${j})이 바뀌었다`);
+      }
+      if (inside) assert.equal(grid[j - y][i - x], lit[j][i]);
+    }),
+  );
+  assert.ok(changed > 0, '꺼진 창문이 켜지지 않았다');
+  // 이미 켜진 창문은 그대로다
+  assert.deepEqual(tower([[0, 0]]), base);
 });

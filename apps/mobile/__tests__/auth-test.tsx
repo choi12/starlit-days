@@ -16,7 +16,6 @@ jest.mock('../src/auth/google', () => ({
   signOutOfGoogle: jest.fn(),
   revokeGoogleAccess: jest.fn(),
   googleErrorMessage: () => null,
-  GoogleButton: () => null,
 }));
 
 // 기기 보안 저장소 대신 메모리
