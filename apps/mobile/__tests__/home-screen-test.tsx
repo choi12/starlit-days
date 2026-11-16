@@ -249,6 +249,48 @@ test('앱이 다시 앞으로 오면 기기 시간대를 알린 뒤 목록을 �
   expect(requests(calls)).toEqual(['GET /todos', 'GET /todos']);
 });
 
+test('목록을 다시 받는 중에 체크하면 늦게 온 목록은 버리고, 저장한 뒤 다시 받는다', async () => {
+  let onChange: ((state: AppStateStatus) => void) | undefined;
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementation((_type, listener) => {
+      onChange = listener;
+      return { remove: jest.fn() };
+    });
+  // 두 번째 목록(체크 전 서버 상태)은 붙잡아 두었다가 체크를 저장하는 동안 보낸다.
+  // 저장한 뒤 다시 받기는 실패하게 해서, 늦게 온 목록을 버리지 않으면 체크가 풀린 채 남는 것을 본다
+  let releaseList = () => {};
+  const calls: string[] = [];
+  globalThis.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push(`${method} ${new URL(url).pathname}`);
+    if (method !== 'GET') {
+      releaseList();
+      // 놓은 목록 응답이 화면까지 가도록 마이크로태스크를 넉넉히 넘긴다(타이머를 쓰면 act 밖에서 끝난다)
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      return { ok: true, status: 204, json: async () => undefined };
+    }
+    if (calls.length === 2)
+      await new Promise<void>((resolve) => (releaseList = resolve));
+    if (calls.length > 3)
+      return { ok: false, status: 500, json: async () => ({ error: 'boom' }) };
+    return { ok: true, status: 200, json: async () => TODAY };
+  }) as unknown as typeof fetch;
+  await renderHome();
+  await screen.findByRole('checkbox', { name: '물 마시기' });
+
+  await act(async () => onChange?.('active'));
+  await fireEvent.press(screen.getByRole('checkbox', { name: '물 마시기' }));
+
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).toBeChecked();
+  expect(calls).toEqual([
+    'GET /todos',
+    'GET /todos',
+    'PUT /todos/1/completions/2026-11-18',
+    'GET /todos',
+  ]);
+});
+
 test('목록을 받지 못하면 문구와 다시 불러오기를 보인다', async () => {
   globalThis.fetch = jest
     .fn()
