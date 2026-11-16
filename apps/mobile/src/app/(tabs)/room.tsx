@@ -1,5 +1,13 @@
 // 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 설정 단추를 둔다
-import { JAR_CAPACITY, gear, miniJar, spark } from '@starlit-days/pixel-art';
+import {
+  JAR_CAPACITY,
+  ROOM_ITEM_KINDS,
+  ROOM_ITEM_NAMES,
+  gear,
+  miniJar,
+  spark,
+  type PlacedItem,
+} from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -22,6 +30,8 @@ const HUD_GAP = 8;
 const STAR_ICON = spark(5);
 const JAR_ICON = miniJar();
 const GEAR_ICON = gear();
+// 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
+const NO_ITEMS: PlacedItem[] = [];
 
 export default function RoomScreen() {
   const { me, reloadMe, withSession } = useAuth();
@@ -78,6 +88,10 @@ export default function RoomScreen() {
   // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면 새 병을 채운다
   const full = room ? Math.floor(room.stars / JAR_CAPACITY) : 0;
   const inJar = room ? room.stars % JAR_CAPACITY : 0;
+  // 화면 읽기 프로그램이 읽을 놓인 물건 종류
+  const placed = ROOM_ITEM_KINDS.filter((kind) =>
+    room?.items.some((item) => item.kind === kind),
+  ).map((kind) => ROOM_ITEM_NAMES[kind]);
 
   return (
     <View
@@ -98,13 +112,18 @@ export default function RoomScreen() {
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel="내 캐릭터와 펫이 있는 방"
+            accessibilityLabel={
+              placed.length > 0
+                ? `내 캐릭터와 펫이 있는 방. 놓인 물건은 ${placed.join(', ')}`
+                : '내 캐릭터와 펫이 있는 방'
+            }
             style={StyleSheet.absoluteFill}
           >
             <RoomScene
               {...fit}
               avatar={me?.avatar ?? null}
               stars={room?.stars ?? null}
+              items={room?.items ?? NO_ITEMS}
               // 다른 탭에 있을 때는 멈춘다
               animate={focused && !reduce}
             />

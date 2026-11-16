@@ -38,6 +38,7 @@ const WATER = {
   title: '물 마시기',
   date: '2026-11-18',
   weekdays: [1, 2, 3, 4, 5, 6, 7],
+  item: 'pot' as const,
   done: false,
 };
 const BANK = {
@@ -45,6 +46,7 @@ const BANK = {
   title: '은행 가기',
   date: '2026-11-18',
   weekdays: null,
+  item: null,
   done: true,
 };
 const LEFT = {
@@ -52,6 +54,7 @@ const LEFT = {
   title: '택배 보내기',
   date: '2026-11-16',
   weekdays: null,
+  item: null,
   done: false,
 };
 

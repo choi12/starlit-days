@@ -9,6 +9,7 @@ import {
   sprite,
   type Grid,
 } from './pixel-art.ts';
+import { itemStage, roomItem } from './room-items.ts';
 
 // 화면 폭에 꼭 들어가야 하는 가운데 폭(칸). 화면이 넓으면 양옆 벽·바닥이 늘어난다
 export const ROOM_CORE_W = 120;
@@ -38,6 +39,12 @@ export interface RoomSlot extends Point {
 export interface PetSpot extends Point {
   side: 'left' | 'right';
 }
+// 방에 놓인 키울 물건. slot은 그 종류 칸의 번호, days는 끝낸 날 수다(단계는 itemStage로 정한다)
+export interface PlacedItem {
+  kind: RoomItemKind;
+  slot: number;
+  days: number;
+}
 export interface RoomLayout {
   w: number;
   h: number;
@@ -58,24 +65,25 @@ export interface RoomLayout {
 
 // 물건 칸. x는 가운데 폭의 왼쪽 끝에서, y는 바닥 선에서 잰다(음수는 위)
 const SLOTS = {
-  // 화분 그림(24×32)의 맨 아랫줄이 창턱 바로 위에 온다
+  // 화분 그림의 맨 아랫줄(윤곽선)이 창턱 바로 위에 온다. 창문 가운데(64)를 두고 좌우로 놓는다
   pot: [
-    { x: 40, y: -50, w: 24, h: 32 },
-    { x: 64, y: -50, w: 24, h: 32 },
+    { x: 47, y: -38, w: 13, h: 20 },
+    { x: 68, y: -38, w: 13, h: 20 },
   ],
-  frame: [
-    { x: 91, y: -56, w: 14, h: 16 },
-    { x: 105, y: -56, w: 14, h: 16 },
-  ],
-  // 바닥에 서는 가구라 칸의 맨 아랫줄이 벽의 맨 아랫줄이다
+  // 책장 위 가운데. 못에 거는 줄까지 칸에 든다
+  frame: [{ x: 96, y: -60, w: 16, h: 20 }],
+  // 바닥에 서는 가구라 칸의 맨 아랫줄이 벽의 맨 아랫줄이다. 낮은 책장 위에 트로피가 올라갈 자리를 둔다
   shelf: [{ x: 90, y: -27, w: 28, h: 27 }],
-  // 현관 매트 위
-  shoes: [
-    { x: 2, y: 2, w: 11, h: 6 },
-    { x: 14, y: 2, w: 11, h: 6 },
-  ],
-  mailbox: [{ x: 25, y: -42, w: 12, h: 16 }],
+  // 현관 매트 위에 운동화가 한 켤레씩 늘어선다
+  shoes: [{ x: 0, y: 0, w: 28, h: 10 }],
+  // 문과 커튼 사이 벽
+  mailbox: [{ x: 24, y: -49, w: 14, h: 22 }],
 } as const satisfies Record<RoomItemKind, readonly RoomSlot[]>;
+
+// 종류마다 방에 놓을 수 있는 물건 수
+export const ROOM_ITEM_SLOTS = Object.fromEntries(
+  Object.entries(SLOTS).map(([kind, slots]) => [kind, slots.length]),
+) as Record<RoomItemKind, number>;
 
 // 창문 틀. 위·아래는 바닥 선에서 잰다
 const WIN = { x: 44, w: 38, top: -72, bottom: -18 };
@@ -231,9 +239,14 @@ const GEAR_ROWS = [
 export const gear = (): Grid =>
   sprite(13, 13, [layer(0, GEAR_ROWS)], { g: '#fff4dc' }, null);
 
-// 방 배경: 벽·바닥·문·현관 매트·창문·커튼·창턱·별 선반·러그와 선반의 가득 찬 병.
-// 지금 병·사람·펫·물건은 배치의 자리에 따로 얹는다(움직이거나 자주 바뀐다)
-export function roomBackground(l: RoomLayout, fullJars: number): Grid {
+// 방 배경: 벽·바닥·문·현관 매트·창문·커튼·창턱·별 선반·러그와 선반의 가득 찬 병, 칸에 놓인 물건.
+// 지금 병·사람·펫은 배치의 자리에 따로 얹는다(움직이거나 자주 바뀐다).
+// 이 배치에 없는 종류나 칸의 물건(앱보다 새 서버가 준 것)은 그리지 않는다
+export function roomBackground(
+  l: RoomLayout,
+  fullJars: number,
+  items: readonly PlacedItem[] = [],
+): Grid {
   const { w, h, floorY } = l;
   const ox = Math.floor((w - ROOM_CORE_W) / 2);
   const up = (n: number) => floorY - n;
@@ -323,6 +336,11 @@ export function roomBackground(l: RoomLayout, fullJars: number): Grid {
   for (let y = -4; y <= 4; y++) {
     const rw = Math.round(26 * Math.sqrt(1 - (y * y) / 25));
     fill(ox + 64 - rw, rugY + y, rw * 2, 1, '#a3dbd1');
+  }
+
+  for (const { kind, slot, days } of items) {
+    const at = (l.slots[kind] as RoomSlot[] | undefined)?.[slot];
+    if (at) place(g, roomItem(kind, itemStage(days)), at.x, at.y);
   }
   return g;
 }

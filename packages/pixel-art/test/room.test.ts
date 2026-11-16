@@ -7,9 +7,9 @@ import {
   JAR_H,
   JAR_W,
   PET_KINDS,
-  POT_H,
-  POT_W,
   ROOM_CORE_W,
+  ROOM_ITEM_KINDS,
+  ROOM_ITEM_SLOTS,
   ROOM_MIN_H,
   SHELF_FULL_JARS,
   WARDROBE,
@@ -21,11 +21,16 @@ import {
   pet,
   petTopLeft,
   roomBackground,
+  itemStage,
+  roomItem,
   roomLayout,
   starJar,
   twinkle,
   type Grid,
+  type ItemStage,
   type PetKind,
+  type PlacedItem,
+  type RoomItemKind,
   type RoomLayout,
   type RoomSlot,
   type Sex,
@@ -36,6 +41,7 @@ const MISSING = '#f0f';
 const SKY = '#100c30';
 const SEXES: Sex[] = ['m', 'f'];
 const petKinds = Object.keys(PET_KINDS) as PetKind[];
+const STAGES: ItemStage[] = [0, 1, 2, 3, 4];
 
 // 폭(가운데 120칸 + 남는 칸), 위 덮인 칸, 높이(가장 낮은 방부터 긴 화면까지)
 const SIZES = [120, 121, 125, 128, 160].flatMap((w) =>
@@ -199,17 +205,56 @@ test('물건 칸은 화면 안에 있고, 서로·병·캐릭터·펫 자리와 
   }
 });
 
-test('화분 칸은 화분 그림과 크기가 같고, 가운데 폭이 같으면 칸 자리는 높이만큼만 옮겨진다', () => {
+test('물건 칸은 그 종류 물건 그림과 크기가 같고, 가운데 폭이 같으면 칸 자리는 높이만큼만 옮겨진다', () => {
   const a = roomLayout(ROOM_CORE_W, 238, 32),
     b = roomLayout(ROOM_CORE_W, 260, 32);
-  for (const slot of a.slots.pot)
-    assert.deepEqual([slot.w, slot.h], [POT_W, POT_H]);
+  for (const kind of ROOM_ITEM_KINDS) {
+    assert.equal(a.slots[kind].length, ROOM_ITEM_SLOTS[kind], kind);
+    for (const slot of a.slots[kind])
+      for (const stage of STAGES) {
+        const g = roomItem(kind, stage);
+        assert.deepEqual([slot.w, slot.h], [g[0].length, g.length], kind);
+      }
+  }
   const dy = b.floorY - a.floorY;
   assert.ok(dy > 0);
   for (const kind of Object.keys(a.slots) as (keyof RoomLayout['slots'])[])
     a.slots[kind].forEach((slot, i) =>
       assert.deepEqual(b.slots[kind][i], { ...slot, y: slot.y + dy }, kind),
     );
+});
+
+test('놓인 물건은 그 칸에 끝낸 날 수의 단계 그림으로 그리고, 칸 밖은 물건이 없을 때와 같다', () => {
+  const l = roomLayout(ROOM_CORE_W + 8, 240, 32);
+  const empty = roomBackground(l, 2);
+  for (const kind of ROOM_ITEM_KINDS)
+    l.slots[kind].forEach((at, slot) => {
+      for (const days of [0, 1, 6, 7, 30, 100]) {
+        const g = roomBackground(l, 2, [{ kind, slot, days }]);
+        const art = roomItem(kind, itemStage(days));
+        g.forEach((row, y) =>
+          row.forEach((c, x) => {
+            const ix = x - at.x,
+              iy = y - at.y;
+            const want = art[iy]?.[ix] ?? null;
+            assert.equal(
+              c,
+              want ?? empty[y][x],
+              `${kind} ${slot}번 칸 ${days}일 (${x}, ${y})`,
+            );
+          }),
+        );
+      }
+    });
+});
+
+test('이 배치에 없는 종류나 칸의 물건은 그리지 않는다', () => {
+  const l = roomLayout(ROOM_CORE_W, 240, 32);
+  const items: PlacedItem[] = [
+    { kind: 'lamp' as RoomItemKind, slot: 0, days: 3 },
+    { kind: 'frame', slot: l.slots.frame.length, days: 3 },
+  ];
+  assert.deepEqual(roomBackground(l, 0, items), roomBackground(l, 0));
 });
 
 test('반짝일 별은 둘레 한 칸까지 창밖 하늘이라 반짝임이 창틀·달을 덮지 않는다', () => {

@@ -1,4 +1,4 @@
-// 내 방 세로 장면. 배경은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다
+// 내 방 세로 장면. 배경(놓인 물건 포함)은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다
 import {
   JAR_CAPACITY,
   ROOM_CORE_W,
@@ -13,6 +13,7 @@ import {
   twinkle,
   type Avatar,
   type Grid,
+  type PlacedItem,
   type Point,
   type RoomLayout,
 } from '@starlit-days/pixel-art';
@@ -93,6 +94,8 @@ type Props = SceneFit & {
   avatar: Avatar | null;
   // 끝낸 할 일 수. 받기 전이면 null이고 병을 그리지 않는다
   stars: number | null;
+  // 방의 칸에 놓인 키울 물건. 배경과 함께 그린다
+  items: readonly PlacedItem[];
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
   animate: boolean;
 };
@@ -105,12 +108,13 @@ export function RoomScene({
   left,
   avatar,
   stars,
+  items,
   animate,
 }: Props) {
   const full = stars === null ? 0 : Math.floor(stars / JAR_CAPACITY);
   const background = useMemo(
-    () => roomBackground(layout, full),
-    [layout, full],
+    () => roomBackground(layout, full, items),
+    [layout, full, items],
   );
   const jar = useMemo(
     () => (stars === null ? null : starJar(stars % JAR_CAPACITY)),

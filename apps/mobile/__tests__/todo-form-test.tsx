@@ -1,4 +1,4 @@
-// 할 일 만들기·고치기 입력(제목 검사, 한 번·매일·매주와 요일, 달력, 종류 고정, 끝낸 할 일의 날짜, 지우기)을 확인하는 테스트
+// 할 일 만들기·고치기 입력(제목 검사, 한 번·매일·매주와 요일, 키울 물건, 달력, 종류 고정, 끝낸 할 일의 날짜, 지우기)을 확인하는 테스트
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { Todo } from '../src/todos/api';
@@ -29,6 +29,7 @@ const BANK: Todo = {
   title: '은행 가기',
   date: '2026-11-20',
   weekdays: null,
+  item: null,
   done: false,
 };
 const GYM: Todo = {
@@ -36,8 +37,10 @@ const GYM: Todo = {
   title: '운동',
   date: '2026-11-16',
   weekdays: [1, 3],
+  item: 'shoes',
   done: false,
 };
+const ITEMS = ['화분', '액자', '책장', '운동화', '편지함'];
 
 async function renderForm(todo: Todo | null) {
   await render(
@@ -64,6 +67,7 @@ test('새 한 번짜리는 오늘을 골라 두고, 달력에서 오늘부터 �
   expect(radio('11월 18일 수요일')).toBeChecked();
   expect(radio('11월 17일 화요일')).toBeDisabled();
   expect(screen.getByRole('button', { name: '지난달' })).toBeDisabled();
+  expect(screen.queryByRole('radiogroup', { name: '키울 물건' })).toBeNull();
 
   await fireEvent.changeText(screen.getByLabelText('할 일'), '  은행 가기 ');
   await fireEvent.press(radio('11월 20일 금요일'));
@@ -120,11 +124,34 @@ test('매일은 일곱 요일을 보내고 오늘부터 시작한다', async () 
   await fireEvent.press(radio('매일'));
   expect(screen.getByText('오늘부터 시작해요.')).toBeOnTheScreen();
   expect(screen.queryByRole('radiogroup', { name: '날짜' })).toBeNull();
+  await fireEvent.press(radio('화분'));
   await fireEvent.press(button('더하기'));
   expect(calls.at(-1)?.body).toEqual({
     title: '운동',
     weekdays: [1, 2, 3, 4, 5, 6, 7],
+    item: 'pot',
   });
+});
+
+test('반복은 키울 물건을 꼭 고른다. 처음에는 아무것도 고르지 않았다', async () => {
+  const calls = mockApi(() => [201, GYM]);
+  await renderForm(null);
+  await fireEvent.changeText(screen.getByLabelText('할 일'), '물 마시기');
+
+  await fireEvent.press(radio('매일'));
+  for (const name of ITEMS) expect(radio(name)).not.toBeChecked();
+  await fireEvent.press(button('더하기'));
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '키울 물건을 골라 주세요.',
+  );
+  expect(calls).toHaveLength(0);
+
+  await fireEvent.press(radio('편지함'));
+  expect(radio('편지함')).toBeChecked();
+  await fireEvent.press(radio('책장'));
+  expect(radio('편지함')).not.toBeChecked();
+  await fireEvent.press(button('더하기'));
+  expect(calls[0].body).toMatchObject({ item: 'shelf' });
 });
 
 test('매주는 오늘 요일을 골라 두고, 고른 요일을 보내고, 하나도 없으면 알린다', async () => {
@@ -143,8 +170,13 @@ test('매주는 오늘 요일을 골라 두고, 고른 요일을 보내고, 하�
 
   await fireEvent.press(screen.getByRole('checkbox', { name: '수요일' }));
   await fireEvent.press(screen.getByRole('checkbox', { name: '월요일' }));
+  await fireEvent.press(radio('운동화'));
   await fireEvent.press(button('더하기'));
-  expect(calls[0].body).toEqual({ title: '운동', weekdays: [1, 3] });
+  expect(calls[0].body).toEqual({
+    title: '운동',
+    weekdays: [1, 3],
+    item: 'shoes',
+  });
 });
 
 test('한 번짜리를 고치면 반복으로 바꿀 수 없고, 제목과 날짜를 보낸다', async () => {
@@ -178,7 +210,7 @@ test('끝낸 한 번짜리는 날짜를 바꿀 수 없다', async () => {
   ).toBeOnTheScreen();
 });
 
-test('반복을 고치면 매일과 매주 사이만 바꾸고 요일을 보낸다', async () => {
+test('반복을 고치면 매일과 매주 사이만 바꾸고 요일과 물건을 보낸다', async () => {
   const calls = mockApi(() => [204]);
   await renderForm(GYM);
 
@@ -186,13 +218,50 @@ test('반복을 고치면 매일과 매주 사이만 바꾸고 요일을 보낸�
   expect(radio('한 번')).toBeDisabled();
   expect(screen.getByRole('checkbox', { name: '월요일' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: '수요일' })).toBeChecked();
+  expect(radio('운동화')).toBeChecked();
 
   await fireEvent.press(radio('매일'));
   await fireEvent.press(button('저장하기'));
   expect(calls.at(-1)?.body).toEqual({
     title: '운동',
     weekdays: [1, 2, 3, 4, 5, 6, 7],
+    item: 'shoes',
   });
+});
+
+test('반복을 고칠 때 물건을 바꿔 보낸다', async () => {
+  const calls = mockApi(() => [204]);
+  await renderForm(GYM);
+  await fireEvent.press(radio('액자'));
+  expect(radio('운동화')).not.toBeChecked();
+  await fireEvent.press(button('저장하기'));
+  expect(calls).toEqual([
+    expect.objectContaining({
+      body: { title: '운동', weekdays: [1, 3], item: 'frame' },
+    }),
+  ]);
+});
+
+test('물건을 고르기 전에 만든 반복 할 일은 물건을 골라야 저장한다', async () => {
+  const calls = mockApi(() => [204]);
+  await renderForm({ ...GYM, item: null });
+
+  for (const name of ITEMS) expect(radio(name)).not.toBeChecked();
+  await fireEvent.press(button('저장하기'));
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '키울 물건을 골라 주세요.',
+  );
+  expect(calls).toHaveLength(0);
+
+  await fireEvent.press(radio('화분'));
+  await fireEvent.press(button('저장하기'));
+  expect(calls).toEqual([
+    expect.objectContaining({
+      method: 'PATCH',
+      path: '/todos/3',
+      body: { title: '운동', weekdays: [1, 3], item: 'pot' },
+    }),
+  ]);
 });
 
 test('지우기는 확인한 뒤에만 지우고 돌아간다', async () => {

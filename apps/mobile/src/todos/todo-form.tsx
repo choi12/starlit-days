@@ -1,4 +1,5 @@
 // 할 일 만들기·고치기 화면이 같이 쓰는 입력 칸(제목, 한 번·매일·매주와 요일, 날짜)과 저장·지우기
+import type { RoomItemKind } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -6,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,9 +20,13 @@ import { Text } from '../ui/text';
 import * as api from './api';
 import { Calendar } from './calendar';
 import { ALL_WEEKDAYS, isoWeekday, WEEKDAY_NAMES } from './dates';
+import { ItemPicker } from './item-picker';
 
 // 서버 todos.title 칸 길이. 이모지 하나를 한 글자로 센다
 const MAX_TITLE_LENGTH = 100;
+// 넓은 웹 화면에서 입력 칸이 늘어나지 않게 둔 폭과 양옆 여백(dp)
+const MAX_WIDTH = 640;
+const SIDE_PADDING = 24;
 
 type Kind = 'once' | 'daily' | 'weekly';
 
@@ -55,6 +61,7 @@ type Props = {
 export function TodoForm({ today, todo }: Props) {
   const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const [title, setTitle] = useState(todo?.title ?? '');
   const [kind, setKind] = useState<Kind>(todo ? kindOf(todo) : 'once');
   // 매주는 처음에 오늘 요일을 골라 둔다
@@ -64,6 +71,8 @@ export function TodoForm({ today, todo }: Props) {
       : [isoWeekday(today)],
   );
   const [date, setDate] = useState(todo?.date ?? today);
+  // 처음 값은 없다. 물건을 고르기 전에 만든 반복 할 일도 비어 있어서 골라야 저장된다
+  const [item, setItem] = useState<RoomItemKind | null>(todo?.item ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const once = kind === 'once';
@@ -92,11 +101,16 @@ export function TodoForm({ today, todo }: Props) {
       setError('요일을 하나 이상 골라 주세요.');
       return;
     }
+    if (!once && !item) {
+      setError('키울 물건을 골라 주세요.');
+      return;
+    }
     const fields = once
       ? { title: trimmed, date }
       : {
           title: trimmed,
           weekdays: kind === 'daily' ? ALL_WEEKDAYS : weekdays,
+          item: item!,
         };
     setBusy(true);
     setError(null);
@@ -210,6 +224,22 @@ export function TodoForm({ today, todo }: Props) {
       )}
       {!once && !todo && <Text style={styles.note}>오늘부터 시작해요.</Text>}
 
+      {!once && (
+        <>
+          <Text style={local.label}>키울 물건</Text>
+          <ItemPicker
+            value={item}
+            onChange={setItem}
+            estimatedWidth={
+              Math.min(window.width, MAX_WIDTH) - 2 * SIDE_PADDING
+            }
+          />
+          <Text style={styles.note}>
+            끝낸 날이 쌓이면 내 방에 놓인 물건이 자라요.
+          </Text>
+        </>
+      )}
+
       {once && (
         <>
           <Calendar
@@ -269,9 +299,9 @@ const local = StyleSheet.create({
   },
   content: {
     gap: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: SIDE_PADDING,
     width: '100%',
-    maxWidth: 640,
+    maxWidth: MAX_WIDTH,
     alignSelf: 'center',
   },
   input: {
@@ -283,6 +313,12 @@ const local = StyleSheet.create({
     backgroundColor: colors.surface,
     fontFamily: fonts.body,
     fontSize: 16,
+    color: colors.text,
+  },
+  label: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.text,
   },
   options: {
