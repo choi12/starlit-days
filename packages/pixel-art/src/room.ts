@@ -1,4 +1,4 @@
-// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 배경(벽·바닥·문·창문·별 선반·러그), 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 설정 톱니바퀴
+// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 배경(벽·바닥·문·창문·별 선반·러그), 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 설정 톱니바퀴, 꾸미기 칸 테두리
 import {
   JAR_H,
   JAR_W,
@@ -220,7 +220,7 @@ export const heart = (): Grid =>
     w: '#ffffff',
   });
 
-// 내 방 위 설정 단추의 톱니바퀴 13×13. 로고 글자와 같은 크림색이다
+// 내 방 위 설정 버튼의 톱니바퀴 13×13. 로고 글자와 같은 크림색이다
 const GEAR_ROWS = [
   '.....ggg.....',
   '.gg..ggg..gg.',
@@ -238,6 +238,19 @@ const GEAR_ROWS = [
 ];
 export const gear = (): Grid =>
   sprite(13, 13, [layer(0, GEAR_ROWS)], { g: '#fff4dc' }, null);
+
+// 꾸미기 상태에서 물건 칸 둘레에 두르는 점선. 칸보다 사방 한 칸씩 커서(w+2 × h+2) 칸의 왼쪽 위에서
+// 한 칸 왼쪽 위에 얹는다. 밝은 벽·바닥과 어두운 밤 창문 위에서 모두 보이게 어두운 점과 크림 점을 번갈아 찍는다
+export const SLOT_LINE = ['#231a4a', '#fff4dc'] as const;
+export function slotOutline(w: number, h: number): Grid {
+  const g = blank(w + 2, h + 2);
+  for (let y = 0; y < h + 2; y++)
+    for (let x = 0; x < w + 2; x++) {
+      const edge = x === 0 || y === 0 || x === w + 1 || y === h + 1;
+      if (edge) g[y][x] = SLOT_LINE[(x + y) % 2];
+    }
+  return g;
+}
 
 // 방 배경: 벽·바닥·문·현관 매트·창문·커튼·창턱·별 선반·러그와 선반의 가득 찬 병, 칸에 놓인 물건.
 // 지금 병·사람·펫은 배치의 자리에 따로 얹는다(움직이거나 자주 바뀐다).

@@ -1,5 +1,5 @@
 // 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
-// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이는지 확인하는 테스트
+// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 꾸미기 상태에서 칸에 물건을 놓고 빼는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
@@ -173,11 +173,166 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('설정 단추로 설정 화면을 연다', async () => {
+test('설정 버튼으로 설정 화면을 연다', async () => {
   serve(0);
   await renderRoom();
   await fireEvent.press(await screen.findByRole('button', { name: '설정' }));
   expect(mockRouter.push).toHaveBeenCalledWith('/settings');
+});
+
+describe('꾸미기', () => {
+  // 화분 칸 1에 「물 마시기」가 놓여 있고, 「스트레칭」 화분과 「그림 그리기」 액자는 모아만 두었다
+  const ITEMS = [
+    {
+      id: 11,
+      title: '물 마시기',
+      kind: 'pot',
+      slot: 0,
+      days: 15,
+      deleted: false,
+    },
+    {
+      id: 12,
+      title: '스트레칭',
+      kind: 'pot',
+      slot: null,
+      days: 2,
+      deleted: false,
+    },
+  ];
+
+  // 방·모은 물건·놓기 요청에 답하는 가짜 서버. 놓기는 put 상태 코드로 답한다
+  function serveRoom(put = 204) {
+    return mockApi((method, path) => {
+      if (method === 'PUT') return [put, put === 204 ? undefined : {}];
+      if (path === '/me/items') return [200, { items: ITEMS }];
+      return [200, { stars: 3, items: [{ kind: 'pot', slot: 0, days: 15 }] }];
+    });
+  }
+
+  const requests = (calls: { method: string; path: string }[]) =>
+    calls.map(({ method, path }) => `${method} ${path}`);
+
+  async function startEditing() {
+    await renderRoom();
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '방 꾸미기' }),
+    );
+    await screen.findByRole('button', { name: '화분 칸 1, 물 마시기' });
+  }
+
+  test('꾸미기를 누르면 여섯 칸을 누를 수 있고 위 버튼이 모은 물건·완료로 바뀌며, 완료로 돌아온다', async () => {
+    const calls = serveRoom();
+    await startEditing();
+
+    for (const name of [
+      '화분 칸 2, 빈 칸',
+      '액자 칸, 빈 칸',
+      '책장 칸, 빈 칸',
+      '운동화 칸, 빈 칸',
+      '편지함 칸, 빈 칸',
+    ])
+      expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(stats(3, 0))).toBeNull();
+    expect(screen.queryByRole('button', { name: '설정' })).toBeNull();
+    expect(requests(calls)).toEqual(['GET /me/room', 'GET /me/items']);
+
+    await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+    expect(screen.queryByTestId('slot-pot-0')).toBeNull();
+    expect(screen.getByLabelText(stats(3, 0))).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '방 꾸미기' })).toBeOnTheScreen();
+  });
+
+  test('빈 칸을 누르면 그 종류 물건을 고르는 창이 뜨고, 고르면 그 칸에 놓고 방과 모은 물건을 다시 받는다', async () => {
+    const calls = serveRoom();
+    await startEditing();
+    await fireEvent.press(
+      screen.getByRole('button', { name: '화분 칸 2, 빈 칸' }),
+    );
+
+    expect(screen.getByRole('header', { name: '화분 칸 2' })).toBeOnTheScreen();
+    // 다른 칸에 놓인 물건은 그 칸 이름을 붙인다. 빈 칸이라 비워 두기는 없다
+    expect(
+      screen.getByRole('button', { name: '물 마시기, 화분 칸 1' }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText('끝낸 날 15일 · 15일 더 하면 자라요'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '비워 두기' })).toBeNull();
+
+    await act(() =>
+      fireEvent.press(screen.getByRole('button', { name: '스트레칭' })),
+    );
+    expect(requests(calls).slice(2)).toEqual([
+      'PUT /me/items/12/slot',
+      'GET /me/room',
+      'GET /me/items',
+    ]);
+    expect(calls[2].body).toEqual({ slot: 1 });
+    expect(screen.queryByRole('header', { name: '화분 칸 2' })).toBeNull();
+  });
+
+  test('놓인 칸을 누르면 그 물건은 「이 칸」으로 고를 수 없고, 비워 둘 수 있다', async () => {
+    const calls = serveRoom();
+    await startEditing();
+    await fireEvent.press(
+      screen.getByRole('button', { name: '화분 칸 1, 물 마시기' }),
+    );
+
+    const here = screen.getByRole('button', { name: '물 마시기, 이 칸' });
+    expect(here).toBeDisabled();
+    expect(here).toBeSelected();
+    await act(() =>
+      fireEvent.press(screen.getByRole('button', { name: '비워 두기' })),
+    );
+    expect(requests(calls)[2]).toBe('PUT /me/items/11/slot');
+    expect(calls[2].body).toEqual({ slot: null });
+  });
+
+  test('모은 물건이 없는 종류의 칸은 안내하고, 놓지 못하면 창에 알린다', async () => {
+    serveRoom(500);
+    await startEditing();
+    await fireEvent.press(
+      screen.getByRole('button', { name: '액자 칸, 빈 칸' }),
+    );
+    expect(
+      screen.getByText(
+        '아직 이 칸에 놓을 물건이 없어요. 반복 할 일을 만들 때 키울 물건으로 고르면 여기에 놓을 수 있어요.',
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('header', { name: '액자 칸' })).toBeNull();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: '화분 칸 2, 빈 칸' }),
+    );
+    await act(() =>
+      fireEvent.press(screen.getByRole('button', { name: '스트레칭' })),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+    );
+    expect(screen.getByRole('header', { name: '화분 칸 2' })).toBeOnTheScreen();
+  });
+
+  test('모은 물건 버튼으로 모은 물건 화면을 열고, 돌아오면 꾸미기 상태 그대로 다시 받는다', async () => {
+    const calls = serveRoom();
+    await startEditing();
+    await fireEvent.press(screen.getByRole('button', { name: '모은 물건' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/items');
+
+    mockFocused = false;
+    await screen.rerender(room());
+    mockFocused = true;
+    await screen.rerender(room());
+    await screen.findByRole('button', { name: '완료' });
+    expect(requests(calls)).toEqual([
+      'GET /me/room',
+      'GET /me/items',
+      'GET /me/room',
+      'GET /me/items',
+    ]);
+  });
 });
 
 describe('움직임', () => {

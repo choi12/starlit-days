@@ -5,7 +5,7 @@ import { ListIcon, SproutIcon } from '../../ui/tab-icons';
 import { colors, fonts } from '../../ui/styles';
 
 const TAB_COUNT = 2;
-// iOS는 탭 단추를 button 역할로 두고 위치를 「오늘, tab, 1 of 2」처럼 영어로 읽힌다. 한국어로 바꿔 둔다
+// iOS는 탭 버튼을 button 역할로 두고 위치를 「오늘, tab, 1 of 2」처럼 영어로 읽힌다. 한국어로 바꿔 둔다
 // (Android·웹은 tab 역할이라 화면 읽기 프로그램이 위치를 알아서 읽는다)
 const iosTabLabel = (title: string, position: number) =>
   Platform.OS === 'ios'

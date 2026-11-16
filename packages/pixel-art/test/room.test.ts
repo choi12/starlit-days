@@ -12,6 +12,7 @@ import {
   ROOM_ITEM_SLOTS,
   ROOM_MIN_H,
   SHELF_FULL_JARS,
+  SLOT_LINE,
   WARDROBE,
   avatarPerson,
   gear,
@@ -24,6 +25,7 @@ import {
   itemStage,
   roomItem,
   roomLayout,
+  slotOutline,
   starJar,
   twinkle,
   type Grid,
@@ -344,6 +346,34 @@ test('설정 톱니바퀴는 13×13칸에 위아래·좌우가 대칭이고 가�
     for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
   });
   assert.equal(g[6][6], null);
+});
+
+test('꾸미기 칸 테두리는 칸보다 사방 한 칸 크고, 둘레에만 어두운 점과 밝은 점을 번갈아 찍으며, 칸마다 서로 겹치지 않는다', () => {
+  const l = roomLayout(ROOM_CORE_W, ROOM_MIN_H, 0);
+  const slots = Object.values(l.slots).flat();
+  for (const { w, h } of slots) {
+    const g = slotOutline(w, h);
+    assert.deepEqual([g[0].length, g.length], [w + 2, h + 2]);
+    g.forEach((row, y) =>
+      row.forEach((c, x) => {
+        const edge = x === 0 || y === 0 || x === w + 1 || y === h + 1;
+        if (!edge) assert.equal(c, null, `${w}×${h} 안 ${x},${y}`);
+        else assert.equal(c, SLOT_LINE[(x + y) % 2], `${w}×${h} ${x},${y}`);
+      }),
+    );
+  }
+  assert.notEqual(SLOT_LINE[0], SLOT_LINE[1]);
+  const grown = slots.map((r) => ({
+    x: r.x - 1,
+    y: r.y - 1,
+    w: r.w + 2,
+    h: r.h + 2,
+  }));
+  grown.forEach((a, i) =>
+    grown
+      .slice(i + 1)
+      .forEach((b) => assert.ok(!overlaps(a, b), `${i}번 칸 테두리 겹침`)),
+  );
 });
 
 test('머리 위 하트는 7×7칸에 빠진 색이 없고 빛 칸이 있다', () => {
