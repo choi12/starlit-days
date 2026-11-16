@@ -12,7 +12,9 @@ type Handler = (method: string, path: string) => [number, unknown?];
 export function mockApi(handler: Handler): Call[] {
   const calls: Call[] = [];
   globalThis.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
-    const path = new URL(url).pathname;
+    // 쿼리가 있으면 경로 뒤에 붙인다(/todos?date=2026-11-20)
+    const { pathname, search } = new URL(url);
+    const path = pathname + search;
     const method = init.method ?? 'GET';
     const headers = (init.headers ?? {}) as Record<string, string>;
     calls.push({

@@ -1,4 +1,4 @@
-// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기, 앱 회원, 관리자 로그인·지표·명단·회원·접속기록을 묶는 루트 모듈
+// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기, 앱 회원·할 일, 관리자 로그인·지표·명단·회원·접속기록을 묶는 루트 모듈
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -13,6 +13,7 @@ import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
 import { HealthModule } from './health/health.module.js';
 import { SignupsModule } from './signups/signups.module.js';
+import { TodosModule } from './todos/todos.module.js';
 import { UsersModule } from './users/users.module.js';
 import { VisitsModule } from './visits/visits.module.js';
 
@@ -40,6 +41,7 @@ import { VisitsModule } from './visits/visits.module.js';
     SignupsModule,
     VisitsModule,
     UsersModule,
+    TodosModule,
     AdminAuthModule,
     AdminStatsModule,
     AdminSignupsModule,

@@ -22,6 +22,8 @@ import { UsersService } from './users.service.js';
   ],
   controllers: [AuthController, MeController],
   providers: [GoogleIdTokenVerifier, UserSessionsService, UsersService],
+  // 다른 모듈의 회원 api가 UserSessionGuard를 쓴다
+  exports: [UserSessionsService],
 })
 export class UsersModule implements NestModule {
   // 세션 토큰과 내 정보를 담은 응답
