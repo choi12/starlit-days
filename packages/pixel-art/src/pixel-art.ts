@@ -1566,6 +1566,8 @@ const EYES = {
   open: ['#', '#'],
   blink: ['.', '##'],
   happy: ['.#.', '#.#'],
+  // 반짝 눈: 2칸으로 키운 눈의 왼쪽 위에 흰 반짝임 한 칸
+  sparkle: ['h#', '##'],
 };
 const MOUTHS = {
   cat: ['.p.', '#.#'],
@@ -1573,7 +1575,7 @@ const MOUTHS = {
   open: ['#r#', '.#.'],
   rest: ['.#.'],
 };
-const FACE_PAL = { '#': INK, r: '#f0727a' };
+const FACE_PAL = { '#': INK, r: '#f0727a', h: '#ffffff' };
 const ZZZ = '#9b8fe0';
 
 export type EyeName = keyof typeof EYES;
@@ -1587,6 +1589,9 @@ interface PetKindData {
   mouthAt: [number, number];
   squash: number;
   blush: [number, number][];
+  // 반짝 눈일 때 머리 위 양 모서리에 띄우는 노란 반짝이(spark(3)) 둘의 왼쪽 위. pet() 그림(뛰어오르지 않은 그림)의
+  // 왼쪽 위에서 재고, 펫 칸과 대각선으로도 닿지 않게 띄운다. 그림 밖(음수)일 수 있다
+  sparkles: [[number, number], [number, number]];
   muzzle?: [number, number][];
   pal: Palette;
   rows: string[];
@@ -1603,6 +1608,10 @@ export const PET_KINDS = {
     blush: [
       [0, 7],
       [11, 7],
+    ],
+    sparkles: [
+      [-1, 0],
+      [13, 0],
     ],
     pal: {
       o: '#f7ae62',
@@ -1640,6 +1649,10 @@ export const PET_KINDS = {
       [0, 7],
       [11, 7],
     ],
+    sparkles: [
+      [-1, 1],
+      [13, 1],
+    ],
     pal: {
       c: '#fbeedb',
       C: '#e6cda9',
@@ -1674,6 +1687,10 @@ export const PET_KINDS = {
     blush: [
       [0, 8],
       [13, 8],
+    ],
+    sparkles: [
+      [-1, 0],
+      [15, 0],
     ],
     muzzle: [
       [6, 7],
@@ -1719,6 +1736,10 @@ export const PET_KINDS = {
     blush: [
       [0, 9],
       [11, 9],
+    ],
+    sparkles: [
+      [0, 0],
+      [15, 1],
     ],
     // 오른쪽 귀에 당근 머리핀(c 주황, C 그늘, g 잎)을 비스듬히 꽂았다. 귀 밖으로 튀어나오게 해서 윤곽선이 둘러지고,
     // 분홍 귀와 밝기가 비슷한 연한 주황 대신 진한 주황을 쓴다
@@ -1957,18 +1978,50 @@ const GLASS_PAL = {
 };
 export const glassJar = (): Grid =>
   sprite(JAR_W, JAR_H, [layer(1, GLASS_JAR_ROWS)], GLASS_PAL);
-// 별 count개가 든 앱 유리병. 유리 반짝임(흰 칸)을 별 위에 다시 그려 별이 유리 안에 든 것처럼 보이게 한다
-export function starJar(count: number): Grid {
+const pileStar = (tint: number) =>
+  sprite(5, 5, [layer(0, SPARKS[5])], PILE_TINTS[tint], null);
+// 유리 안 칸의 색(뚜껑·입구 테두리·윤곽선은 뺀다)
+const GLASS_INSIDE = new Set<Cell>([GLASS_PAL.g, GLASS_PAL.d, JAR_PAL.W]);
+// 떨어지는 별은 병목 가운데(별 왼쪽 끝 x)의 입구 테두리에 가려진 줄(y)에서 시작한다
+const FALL_FROM = [8, 1] as const;
+// 떨어지는 별의 왼쪽 위 [x, y](병 그림 안)
+export type JarFall = readonly [x: number, y: number];
+// 별 count개가 든 앱 유리병. 유리 반짝임(흰 칸)을 별 위에 다시 그려 별이 유리 안에 든 것처럼 보이게 한다.
+// fall을 주면 count+1번째 별이 그 자리에서 떨어지는 중이고, 유리 안 칸에만 그린다(병목으로 들어오는 것처럼 보인다)
+export function starJar(count: number, fall?: JarFall): Grid {
   const empty = glassJar();
   const g = empty.map((row) => [...row]);
   for (const [x, y, tint] of JAR_PILE.slice(0, count))
-    place(g, sprite(5, 5, [layer(0, SPARKS[5])], PILE_TINTS[tint], null), x, y);
+    place(g, pileStar(tint), x, y);
+  const next = JAR_PILE[count];
+  if (fall && next)
+    pileStar(next[2]).forEach((row, dy) =>
+      row.forEach((c, dx) => {
+        const x = fall[0] + dx,
+          y = fall[1] + dy;
+        if (c && GLASS_INSIDE.has(empty[y]?.[x] ?? null)) g[y][x] = c;
+      }),
+    );
   empty.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c === JAR_PAL.W) g[y][x] = c;
     }),
   );
   return g;
+}
+// index번째(0부터) 별이 떨어지며 지나는 자리(starJar의 fall). 병목에서 쌓일 자리 바로 위까지 곧게 비스듬히 내려오고,
+// 한 장마다 1·1·2·2·3·3…줄씩 내려가 점점 빨라진다. 다음 장은 별이 쌓인 starJar(index + 1)이다
+export function starFall(index: number): JarFall[] {
+  const to = JAR_PILE[index];
+  if (!to) return [];
+  const [fx, fy] = FALL_FROM,
+    [tx, ty] = to;
+  const path: JarFall[] = [];
+  for (let y = fy, n = 0; y < ty; n++) {
+    path.push([Math.round(fx + ((tx - fx) * (y - fy)) / (ty - fy)), y]);
+    y += Math.floor(n / 2) + 1;
+  }
+  return path;
 }
 
 // ── 화분 4단계: 같은 화분에서 새싹 → 줄기 → 봉오리 → 꽃으로 자란다 ─────────

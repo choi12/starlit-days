@@ -38,6 +38,30 @@ export const ALL_DONE_LINES = [
   '오늘 할 일 끝! 푹 쉬어',
 ] as const;
 
+// 「내 방」에서 그동안 모은 별이 병에 다 떨어진 뒤 하는 말. count는 떨어진 별 수다
+export function starLines(count: number): readonly string[] {
+  return count === 1
+    ? ['별 하나 들어왔어!', '반짝! 별 하나 쏙', '별 하나 더 모였다!']
+    : [
+        `별 ${count}개 들어왔어!`,
+        `반짝반짝, 별 ${count}개!`,
+        `별이 ${count}개나 모였어!`,
+      ];
+}
+
+// 별이 떨어지다 병 하나가 가득 찼을 때 하는 말
+export const FULL_LINES = [
+  '병 하나가 가득 찼어!',
+  '와, 별이 병에 꽉 찼다!',
+  '반짝반짝 별 병 완성!',
+] as const;
+
+// 별이 하나도 없는 회원에게 「내 방」에서 하는 말(빈 병 안내)
+export const EMPTY_LINES = [
+  '할 일을 끝내면 저 병에 별이 들어와!',
+  '할 일 하나에 별 하나! 같이 모아 보자',
+] as const;
+
 // 말이나 동작 가운데 하나를 무작위로 고르되, 둘 이상이면 바로 앞에 고른 것(last)은 고르지 않는다
 export function pickOne<T>(
   choices: readonly T[],

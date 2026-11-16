@@ -1,5 +1,5 @@
 // 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·설정 버튼을 둔다.
-// 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
+// 열 때마다 그동안 모은 별을 병에 떨어뜨린다. 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
   JAR_CAPACITY,
   ROOM_ITEM_KINDS,
@@ -21,6 +21,7 @@ import * as api from '../../room/api';
 import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
 import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
 import { SlotTargets } from '../../room/slot-targets';
+import { useStarDrop } from '../../room/star-drop';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, fonts, styles } from '../../ui/styles';
@@ -143,9 +144,18 @@ export default function RoomScreen() {
     if (focused) loadRoom();
   }, [focused]);
 
-  // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면 새 병을 채운다
-  const full = room ? Math.floor(room.stars / JAR_CAPACITY) : 0;
-  const inJar = room ? room.stars % JAR_CAPACITY : 0;
+  // 그동안 모은 별을 떨어뜨리는 동안은 쌓인 별까지만 센다
+  const drop = useStarDrop({ userId: me?.id ?? null, room, focused, reduce });
+  // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면(가득 찬 병을 잠깐 보인 뒤) 새 병을 채운다
+  const full =
+    drop.stars === null
+      ? 0
+      : Math.floor(drop.stars / JAR_CAPACITY) - (drop.fullJar ? 1 : 0);
+  const inJar = drop.fullJar
+    ? JAR_CAPACITY
+    : drop.stars === null
+      ? 0
+      : drop.stars % JAR_CAPACITY;
   // 화면 읽기 프로그램이 읽을 놓인 물건 종류
   const placed = ROOM_ITEM_KINDS.filter((kind) =>
     room?.items.some((item) => item.kind === kind),
@@ -175,7 +185,12 @@ export default function RoomScreen() {
                 : '내 캐릭터와 펫이 있는 방'
             }
             avatar={me?.avatar ?? null}
-            stars={room?.stars ?? null}
+            stars={drop.stars}
+            fall={drop.fall}
+            fullJar={drop.fullJar}
+            dropping={drop.dropping}
+            cue={drop.cue}
+            onCueShown={drop.cueShown}
             items={room?.items ?? NO_ITEMS}
             // 다른 탭에 있을 때는 멈춘다
             animate={focused && !reduce}
@@ -211,7 +226,7 @@ export default function RoomScreen() {
               </>
             ) : (
               <>
-                {room ? (
+                {drop.stars !== null ? (
                   <View
                     accessible
                     accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}

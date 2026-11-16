@@ -28,6 +28,7 @@ import {
   roomItem,
   roomLayout,
   slotOutline,
+  starFall,
   starJar,
   twinkle,
   type Grid,
@@ -336,6 +337,46 @@ test('유리병은 가득 찬 수보다 많은 별을 주어도 가득 찬 병�
       if (c === '#ffffff') assert.equal(full[y][x], c, `${x},${y}`);
     }),
   );
+});
+
+test('떨어지는 별은 병목에서 쌓일 자리 바로 위까지 점점 빠르게 내려오고, 매 장 유리 안에만 보인다', () => {
+  const empty = glassJar();
+  const glass = new Set(['#e6f4ff38', '#bfe0ff99', '#ffffff']);
+  for (let n = 0; n < JAR_CAPACITY; n++) {
+    const path = starFall(n);
+    const landed = starCells(starJar(n + 1), starJar(n));
+    const landY = Math.min(...[...landed].map((c) => Number(c.split(',')[1])));
+    assert.ok(path.length >= 2, `${n}번째 별의 장 수`);
+    assert.deepEqual(path[0], [8, 1], `${n}번째 별은 병목에서 시작한다`);
+    let step = 0;
+    path.forEach(([, y], i) => {
+      assert.ok(y < landY, `${n}번째 별 ${i}번째 장이 쌓일 자리보다 아래`);
+      if (i === 0) return;
+      const now = y - path[i - 1][1];
+      assert.ok(now >= step && now > 0, `${n}번째 별이 느려졌다`);
+      step = now;
+    });
+    // 네 장 이상 떨어지면 마지막 걸음이 첫 걸음보다 크다
+    if (path.length >= 4)
+      assert.ok(
+        step > path[1][1] - path[0][1],
+        `${n}번째 별이 빨라지지 않는다`,
+      );
+    for (const fall of path) {
+      const drawn = starCells(starJar(n, fall), starJar(n));
+      assert.ok(drawn.size > 0, `${n}번째 별 ${fall} 장에 별이 보이지 않는다`);
+      for (const cell of drawn) {
+        const [x, y] = cell.split(',').map(Number);
+        assert.ok(
+          glass.has(empty[y][x] ?? ''),
+          `${n}번째 별이 유리 밖 ${cell}`,
+        );
+      }
+    }
+  }
+  // 가득 찬 병에는 더 떨어질 별이 없다
+  assert.deepEqual(starFall(JAR_CAPACITY), []);
+  assert.deepEqual(starJar(JAR_CAPACITY, [8, 1]), starJar(JAR_CAPACITY));
 });
 
 test('설정 톱니바퀴는 13×13칸에 위아래·좌우가 대칭이고 가운데가 비어 있다', () => {
