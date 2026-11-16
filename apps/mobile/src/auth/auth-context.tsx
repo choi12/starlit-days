@@ -1,4 +1,4 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 하루 시각 저장·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
 import type { Avatar } from '@starlit-days/pixel-art';
 import {
   createContext,
@@ -42,6 +42,8 @@ type Auth = {
   cancelSignup: () => Promise<void>;
   // 내 정보를 다시 받는다. 모습이나 하루 시각이 없으면 그것을 고르는 상태가 된다. 실패하면 던진다
   reloadMe: () => Promise<void>;
+  // 앱이 다시 앞으로 올 때 부른다. 기기 시간대가 저장한 것과 다르면 서버에 알린다(내 정보는 다시 받지 않는다)
+  refreshTimeZone: () => Promise<void>;
   // 꾸미기 화면에서 고른 모습을 저장한다. 하루 시각을 아직 고르지 않았으면 needs-day-start가 된다
   saveAvatar: (avatar: Avatar) => Promise<void>;
   // 고른 하루가 바뀌는 시각을 지금 기기 시간대와 함께 저장하고 signed-in이 된다
@@ -121,6 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (api.isUnauthenticated(error)) throw error;
       return current;
     }
+  }
+
+  async function refreshTimeZone(): Promise<void> {
+    if (!me) return;
+    const next = await syncTimeZone(me);
+    if (next !== me) setMe(next);
   }
 
   async function saveAvatar(avatar: Avatar): Promise<void> {
@@ -245,6 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         completeSignup,
         cancelSignup,
         reloadMe,
+        refreshTimeZone,
         saveAvatar,
         saveDaySettings,
         signOut,

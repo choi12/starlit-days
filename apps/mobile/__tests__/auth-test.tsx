@@ -7,7 +7,9 @@ import { Text } from 'react-native';
 import HomeScreen from '../src/app/index';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
+import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { mockApi } from '../test-support/mock-api';
+import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/google', () => ({
   googleSignInAvailable: true,
@@ -30,6 +32,11 @@ jest.mock('expo-secure-store', () => ({
   },
 }));
 
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  useIsFocused: () => true,
+}));
+
 // 기기 시간대. 테스트마다 서울로 돌려 둔다
 let mockDeviceTimeZone = 'Asia/Seoul';
 jest.mock('../src/day-settings', () => ({
@@ -47,6 +54,21 @@ const ME = {
   timeZone: 'Asia/Seoul',
 };
 const NEW_ME = { ...ME, avatar: null, dayStartHour: null, timeZone: null };
+// 홈이 받는 오늘 할 일
+const TODAY = {
+  today: '2026-11-18',
+  date: '2026-11-18',
+  todos: [
+    {
+      id: 1,
+      title: '물 마시기',
+      date: '2026-11-18',
+      weekdays: null,
+      done: false,
+    },
+  ],
+  overdue: [],
+};
 // 테스트가 Context의 함수를 직접 부른다
 const authRef = createRef<ReturnType<typeof useAuth>>();
 
@@ -63,7 +85,13 @@ function Probe() {
 
 // 루트 레이아웃처럼 로그인 상태일 때만 홈을 연다
 function SignedInHome() {
-  return useAuth().status === 'signed-in' ? <HomeScreen /> : null;
+  return useAuth().status === 'signed-in' ? (
+    <SafeArea>
+      <TodoDayProvider>
+        <HomeScreen />
+      </TodoDayProvider>
+    </SafeArea>
+  ) : null;
 }
 
 async function renderAuth(children = <Probe />) {
@@ -193,20 +221,30 @@ test('하루 시각을 고르지 않은 회원은 기기 시간대를 따로 알
   expect(calls).toHaveLength(1);
 });
 
-test('시작할 때 서버에 닿지 못하면 홈에서 다시 불러오기를 보이고, 다시 불러오면 내 정보를 보인다', async () => {
+test('시작할 때 서버에 닿지 못하면 홈에서 다시 불러오기를 보이고, 다시 불러오면 내 정보와 오늘 할 일을 받는다', async () => {
   mockStore.set('session-token', 'session-1');
   globalThis.fetch = jest
     .fn()
     .mockRejectedValue(new TypeError('Network request failed'));
-  await renderAuth(<SignedInHome />);
-  expect(screen.getByText('내 정보를 불러오지 못했어요.')).toBeOnTheScreen();
+  await renderAuth(
+    <>
+      <Probe />
+      <SignedInHome />
+    </>,
+  );
+  expect(
+    await screen.findByText('인터넷 연결을 확인하고 다시 해 주세요.'),
+  ).toBeOnTheScreen();
 
-  mockApi(() => [200, ME]);
+  const calls = mockApi((method, path) =>
+    path === '/me' ? [200, ME] : [200, TODAY],
+  );
   await fireEvent.press(screen.getByRole('button', { name: '다시 불러오기' }));
   expect(
-    await screen.findByText('2026년 11월 15일에 가입했어요.'),
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
   ).toBeOnTheScreen();
-  expect(screen.getByLabelText('내 캐릭터와 펫')).toBeOnTheScreen();
+  expect(authRef.current!.me).toEqual(ME);
+  expect(calls.map(({ path }) => path)).toEqual(['/me', '/todos']);
 });
 
 test('회원이면 바로 로그인하고, 구글 창을 닫으면 그대로다', async () => {
@@ -253,14 +291,15 @@ test('저장한 세션이 끝났으면 구글로 조용히 다시 로그인해 �
       return [200, { status: 'signed-in', token: 'new' }];
     }
     const authorization = calls.at(-1)?.authorization;
-    return authorization === 'Bearer new'
-      ? [200, ME]
-      : [401, { error: 'unauthenticated' }];
+    if (authorization !== 'Bearer new') {
+      return [401, { error: 'unauthenticated' }];
+    }
+    return path === '/me' ? [200, ME] : [200, TODAY];
   });
   await renderAuth(<SignedInHome />);
 
   expect(
-    await screen.findByText('2026년 11월 15일에 가입했어요.'),
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
   ).toBeOnTheScreen();
   expect(savedToken()).toBe('new');
   expect(
@@ -273,6 +312,7 @@ test('저장한 세션이 끝났으면 구글로 조용히 다시 로그인해 �
     ['GET', '/me', 'Bearer old'],
     ['POST', '/auth/google', undefined],
     ['GET', '/me', 'Bearer new'],
+    ['GET', '/todos', 'Bearer new'],
   ]);
 });
 

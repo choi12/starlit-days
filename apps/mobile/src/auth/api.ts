@@ -30,8 +30,9 @@ export type Me = {
 
 export type DaySettings = { dayStartHour: number; timeZone: string };
 
-async function request<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+// 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다
+export async function request<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   { token, body }: { token?: string; body?: unknown } = {},
 ): Promise<T> {

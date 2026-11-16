@@ -1,0 +1,267 @@
+// 홈(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하는지 확인하는 테스트
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
+
+import HomeScreen from '../src/app/index';
+import type { TodoDay } from '../src/todos/api';
+import { TodoDayProvider } from '../src/todos/todo-day-context';
+import { mockApi } from '../test-support/mock-api';
+import { SafeArea } from '../test-support/safe-area';
+
+const mockRefreshTimeZone = jest.fn();
+jest.mock('../src/auth/auth-context', () => ({
+  useAuth: () => ({
+    status: 'signed-in',
+    me: { id: 7 },
+    reloadMe: jest.fn(),
+    refreshTimeZone: mockRefreshTimeZone,
+    withSession: (call: (token: string) => Promise<unknown>) =>
+      call('session-1'),
+  }),
+}));
+jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  useIsFocused: () => true,
+}));
+const { router: mockRouter } = jest.requireMock<{
+  router: { push: jest.Mock };
+}>('expo-router');
+const mockConfirm = jest.fn();
+jest.mock('../src/ui/confirm', () => ({
+  confirm: (...args: unknown[]) => mockConfirm(...args),
+}));
+
+// 2026-11-18(수)이 오늘이다
+const WATER = {
+  id: 1,
+  title: '물 마시기',
+  date: '2026-11-18',
+  weekdays: [1, 2, 3, 4, 5, 6, 7],
+  done: false,
+};
+const BANK = {
+  id: 2,
+  title: '은행 가기',
+  date: '2026-11-18',
+  weekdays: null,
+  done: true,
+};
+const LEFT = {
+  id: 3,
+  title: '택배 보내기',
+  date: '2026-11-16',
+  weekdays: null,
+  done: false,
+};
+
+function dayOf(date: string, overrides: Partial<TodoDay> = {}): TodoDay {
+  return { today: '2026-11-18', date, todos: [], overdue: [], ...overrides };
+}
+
+// 날짜 쿼리를 보고 그날 목록을 돌려주는 가짜 서버
+function serve(days: Record<string, TodoDay>, status = 204) {
+  return mockApi((method, path) => {
+    if (method !== 'GET') return [status, { error: 'boom' }];
+    const date = /date=([\d-]+)/.exec(path)?.[1] ?? '2026-11-18';
+    return [200, days[date] ?? dayOf(date)];
+  });
+}
+
+const TODAY = dayOf('2026-11-18', { todos: [WATER, BANK], overdue: [LEFT] });
+
+async function renderHome() {
+  await render(
+    <SafeArea>
+      <TodoDayProvider>
+        <HomeScreen />
+      </TodoDayProvider>
+    </SafeArea>,
+  );
+}
+
+const requests = (calls: ReturnType<typeof mockApi>) =>
+  calls.map(({ method, path }) => `${method} ${path}`);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockRefreshTimeZone.mockResolvedValue(undefined);
+  mockConfirm.mockResolvedValue(true);
+});
+
+test('오늘 목록을 받아 날짜·할 일·반복·체크 상태를 보인다', async () => {
+  const calls = serve({ '2026-11-18': TODAY });
+  await renderHome();
+
+  expect(await screen.findByText('11월 18일 수요일 · 오늘')).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '은행 가기' })).toBeChecked();
+  expect(screen.getByText('매일')).toBeOnTheScreen();
+  expect(
+    screen.getByRole('radio', { name: '11월 18일 수요일, 오늘' }),
+  ).toBeChecked();
+  expect(requests(calls)).toEqual(['GET /todos']);
+});
+
+test('체크하면 바로 바뀌고 그날 기록을 저장하거나 지운다', async () => {
+  const calls = serve({ '2026-11-18': TODAY });
+  await renderHome();
+
+  await fireEvent.press(
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
+  );
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).toBeChecked();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '은행 가기' }));
+  expect(screen.getByRole('checkbox', { name: '은행 가기' })).not.toBeChecked();
+  expect(requests(calls).slice(1)).toEqual([
+    'PUT /todos/1/completions/2026-11-18',
+    'DELETE /todos/2/completions/2026-11-18',
+  ]);
+});
+
+test('체크를 저장하지 못하면 다시 받아 되돌리고 알린다', async () => {
+  serve({ '2026-11-18': TODAY }, 500);
+  await renderHome();
+
+  await fireEvent.press(
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
+  );
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).not.toBeChecked();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+  );
+});
+
+test('날짜 줄로 다른 날과 앞뒤 주를 보고, 앞으로 올 날은 체크하지 않는다', async () => {
+  const calls = serve({
+    '2026-11-18': TODAY,
+    // 서버는 어느 날을 받아도 지난 할 일을 같이 준다
+    '2026-11-20': dayOf('2026-11-20', { todos: [WATER], overdue: [LEFT] }),
+  });
+  await renderHome();
+
+  await fireEvent.press(
+    await screen.findByRole('radio', { name: '11월 20일 금요일' }),
+  );
+  expect(await screen.findByText('11월 20일 금요일')).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).toBeDisabled();
+  expect(
+    screen.getByText('앞으로 올 날은 그날 체크할 수 있어요.'),
+  ).toBeOnTheScreen();
+  // 지난 할 일은 오늘을 볼 때만 보인다
+  expect(screen.queryByText('지난 할 일 1개')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: '지난주' }));
+  expect(await screen.findByText('11월 13일 금요일')).toBeOnTheScreen();
+  expect(screen.getByText('이날 할 일이 없어요.')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: '오늘' }));
+  expect(await screen.findByText('11월 18일 수요일 · 오늘')).toBeOnTheScreen();
+  expect(requests(calls)).toEqual([
+    'GET /todos',
+    'GET /todos?date=2026-11-20',
+    'GET /todos?date=2026-11-13',
+    'GET /todos',
+  ]);
+});
+
+test('지난 할 일을 오늘로·모두 오늘로 옮기고, 확인한 뒤에만 지운다', async () => {
+  const calls = serve({ '2026-11-18': TODAY });
+  await renderHome();
+  expect(await screen.findByText('지난 할 일 1개')).toBeOnTheScreen();
+  expect(screen.getByText('11월 16일')).toBeOnTheScreen();
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: '택배 보내기 오늘로' }),
+  );
+  expect(calls.at(-2)).toMatchObject({
+    method: 'PATCH',
+    path: '/todos/3',
+    body: { date: '2026-11-18' },
+  });
+  expect(calls.at(-1)?.path).toBe('/todos');
+
+  await fireEvent.press(screen.getByRole('button', { name: '모두 오늘로' }));
+  expect(calls.at(-2)).toMatchObject({
+    method: 'POST',
+    path: '/todos/overdue/move-to-today',
+  });
+
+  mockConfirm.mockResolvedValueOnce(false);
+  const before = calls.length;
+  await fireEvent.press(
+    screen.getByRole('button', { name: '택배 보내기 지우기' }),
+  );
+  expect(calls).toHaveLength(before);
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: '택배 보내기 지우기' }),
+  );
+  expect(mockConfirm).toHaveBeenLastCalledWith(
+    '할 일을 지울까요?',
+    '택배 보내기\n지운 할 일은 목록에서 사라져요.',
+    '지우기',
+  );
+  expect(calls.at(-2)).toMatchObject({ method: 'DELETE', path: '/todos/3' });
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: '택배 보내기 다른 날로' }),
+  );
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/todos/[id]',
+    params: { id: '3' },
+  });
+});
+
+test('할 일을 누르면 고치기, 할 일 더하기는 만들기 화면으로 간다', async () => {
+  serve({ '2026-11-18': TODAY });
+  await renderHome();
+
+  await fireEvent.press(
+    await screen.findByRole('button', { name: '물 마시기 고치기' }),
+  );
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/todos/[id]',
+    params: { id: '1' },
+  });
+  await fireEvent.press(screen.getByRole('button', { name: '할 일 더하기' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/todos/new');
+});
+
+test('앱이 다시 앞으로 오면 기기 시간대를 알린 뒤 목록을 다시 받는다', async () => {
+  let onChange: ((state: AppStateStatus) => void) | undefined;
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementation((_type, listener) => {
+      onChange = listener;
+      return { remove: jest.fn() };
+    });
+  const calls = serve({ '2026-11-18': TODAY });
+  await renderHome();
+  await screen.findByText('11월 18일 수요일 · 오늘');
+
+  mockRefreshTimeZone.mockImplementationOnce(async () => {
+    // 시간대를 알리는 동안에는 아직 다시 받지 않는다
+    expect(calls).toHaveLength(1);
+  });
+  await act(async () => onChange?.('active'));
+  expect(mockRefreshTimeZone).toHaveBeenCalledTimes(1);
+  expect(requests(calls)).toEqual(['GET /todos', 'GET /todos']);
+});
+
+test('목록을 받지 못하면 문구와 다시 불러오기를 보인다', async () => {
+  globalThis.fetch = jest
+    .fn()
+    .mockRejectedValue(new TypeError('Network request failed'));
+  await renderHome();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '인터넷 연결을 확인하고 다시 해 주세요.',
+  );
+
+  serve({ '2026-11-18': TODAY });
+  await fireEvent.press(screen.getByRole('button', { name: '다시 불러오기' }));
+  expect(
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
