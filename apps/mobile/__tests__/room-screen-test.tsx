@@ -1,7 +1,7 @@
 // 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
-// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 꾸미기 상태에서 칸에 물건을 놓고 빼는지 확인하는 테스트
+// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { DEFAULT_AVATARS, avatarPerson } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
 
 import RoomScreen from '../src/app/(tabs)/room';
@@ -224,6 +224,8 @@ describe('꾸미기', () => {
   test('꾸미기를 누르면 여섯 칸을 누를 수 있고 위 버튼이 모은 물건·완료로 바뀌며, 완료로 돌아온다', async () => {
     const calls = serveRoom();
     await startEditing();
+    // 칸 누르기와 섞이지 않게 펫은 누를 수 없다
+    expect(screen.queryByRole('button', { name: '콩이 쓰다듬기' })).toBeNull();
 
     for (const name of [
       '화분 칸 2, 빈 칸',
@@ -241,6 +243,9 @@ describe('꾸미기', () => {
     expect(screen.queryByTestId('slot-pot-0')).toBeNull();
     expect(screen.getByLabelText(stats(3, 0))).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: '방 꾸미기' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: '콩이 쓰다듬기' }),
+    ).toBeOnTheScreen();
   });
 
   test('빈 칸을 누르면 그 종류 물건을 고르는 창이 뜨고, 고르면 그 칸에 놓고 방과 모은 물건을 다시 받는다', async () => {
@@ -455,6 +460,139 @@ describe('움직임', () => {
     expect(levels()).toEqual([0, 0.5, 0, 0, 0, 0]);
     await wait(9500 - 2000);
     expect(levels()).toEqual([0.5, 0, 0, 0, 0, 0]);
+  });
+
+  describe('펫 누르기', () => {
+    // 동작·말은 Math.random으로 고른다. 동작은 폴짝·하트·같이 콩콩·졸기 차례다
+    let random: jest.SpyInstance<number, []>;
+    beforeEach(() => {
+      random = jest.spyOn(Math, 'random').mockReturnValue(0);
+    });
+    afterEach(() => random.mockRestore());
+    const petButton = () =>
+      screen.getByRole('button', { name: '콩이 쓰다듬기' });
+
+    // 펫 장 번호: 0~3 쉬는 장, 4 뛰어오른 장, 5 웃는 얼굴, 6 웃으며 뛰어오른 장, 7 조는 얼굴(zzz)
+    test('펫을 누르면 말풍선으로 한마디 하며 두 번 폴짝 뛰고, 사람은 펫을 보고, 반응하는 동안 누른 것은 무시한다', async () => {
+      await lively();
+      await fireEvent.press(petButton());
+
+      expect(screen.getByLabelText('콩이, 불렀어?')).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(6);
+      expect(shown('room-person')).toBe(4);
+      await wait(175);
+      expect(shown('room-pet')).toBe(5);
+      await wait(175);
+      expect(shown('room-pet')).toBe(6);
+      await wait(175);
+      expect(shown('room-pet')).toBe(5);
+
+      await fireEvent.press(petButton());
+      expect(screen.getByLabelText('콩이, 불렀어?')).toBeOnTheScreen();
+      expect(random).toHaveBeenCalledTimes(2);
+      // 말풍선은 2.6초 떠 있다
+      await wait(2600 - 525 - 1);
+      expect(screen.getByTestId('pet-bubble')).toBeOnTheScreen();
+      await wait(1);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      expect(shown('room-pet')).toBeLessThan(4);
+    });
+
+    test('말풍선은 잰 뒤 펫 위에서 사람 반대쪽(오른쪽)으로 펼치고, 꼬리가 펫을 가리킨다', async () => {
+      await lively();
+      await fireEvent.press(petButton());
+      const bubble = screen.getByTestId('pet-bubble');
+      // 재기 전에는 숨긴다
+      expect(StyleSheet.flatten(styleOf(bubble))?.opacity).toBe(0);
+      await fireEvent(bubble, 'layout', {
+        nativeEvent: { layout: { width: 120, height: 58 } },
+      });
+
+      const style = StyleSheet.flatten(
+        styleOf(screen.getByTestId('pet-bubble')),
+      );
+      expect(style?.opacity).toBeUndefined();
+      // 390dp 화면은 칸이 3dp다. 사람이 보이는 오른쪽 끝(머리카락)보다 오른쪽에서 시작하고 화면 안에 있다
+      const person = avatarPerson(mockAvatar, 'default', 0);
+      const personRight = Math.max(
+        ...person.map((row) => row.findLastIndex((c) => c !== null) + 1),
+      );
+      expect(style?.left).toBeGreaterThan(
+        left('room-person') + personRight * 3,
+      );
+      expect(style?.left).toBeGreaterThan(left('room-pet'));
+      expect((style?.left as number) + 120).toBeLessThanOrEqual(390);
+      expect((style?.top as number) + 58).toBeLessThan(top('room-pet'));
+    });
+
+    test('반응하는 동안 펫은 걷지 않고, 끝나면 그 자리에서 다시 14초 쉰다', async () => {
+      await lively();
+      const start = left('room-pet');
+      await wait(10000);
+      await fireEvent.press(petButton());
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+
+      await wait(14000 - 1);
+      expect(left('room-pet')).toBe(start);
+      await wait(1);
+      expect(left('room-pet')).toBeLessThan(start);
+      // 걷는 동안에는 눌러도 반응하지 않는다
+      await fireEvent.press(petButton());
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('졸기를 고르면 zzz로 졸다가 1.4초 뒤 깜짝 뛰어 깨면서 말한다', async () => {
+      random.mockReturnValue(0.99);
+      await lively();
+      await fireEvent.press(petButton());
+
+      expect(shown('room-pet')).toBe(7);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      await wait(1400);
+      expect(shown('room-pet')).toBe(4);
+      expect(screen.getByLabelText('콩이, 깜빡 잠들었네')).toBeOnTheScreen();
+      await wait(200);
+      expect(shown('room-pet')).toBe(5);
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('하트를 고르면 펫 머리 위에 하트가 뜨고, 같이 콩콩을 고르면 사람도 웃으며 콩콩 뛰고, 바로 앞 동작·말은 다시 고르지 않는다', async () => {
+      await lively();
+      random.mockReturnValueOnce(0.3).mockReturnValueOnce(0);
+      await fireEvent.press(petButton());
+      expect(screen.getByTestId('pet-heart')).toBeOnTheScreen();
+      expect(screen.queryByTestId('room-heart')).toBeNull();
+      expect(shown('room-pet')).toBe(5);
+      expect(screen.getByLabelText('콩이, 불렀어?')).toBeOnTheScreen();
+      await wait(2600);
+      expect(screen.queryByTestId('pet-heart')).toBeNull();
+
+      // 하트를 빼면 폴짝·같이 콩콩·졸기가 남고, 「불렀어?」를 빼면 「히히, 간지러워!」가 처음이다
+      random.mockReturnValueOnce(0.5).mockReturnValueOnce(0);
+      await fireEvent.press(petButton());
+      expect(screen.getByTestId('room-heart')).toBeOnTheScreen();
+      expect(shown('room-person')).toBe(6);
+      expect(shown('room-pet')).toBe(6);
+      expect(screen.getByLabelText('콩이, 히히, 간지러워!')).toBeOnTheScreen();
+      expect(screen.queryByTestId('pet-heart')).toBeNull();
+    });
+
+    test('동작 줄이기를 켜면 펫을 눌러도 움직이지 않고 웃는 얼굴로 말만 한다', async () => {
+      random.mockReturnValue(0.99);
+      serve(0);
+      await renderRoom();
+      await screen.findByLabelText(stats(0, 0));
+      await fireEvent.press(petButton());
+
+      // 졸기를 골라도 졸지 않고 펫을 누를 때 하는 말을 한다
+      expect(shown('room-pet')).toBe(5);
+      expect(screen.getByLabelText('콩이, 오늘도 고마워')).toBeOnTheScreen();
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      expect(shown('room-pet')).toBe(0);
+    });
   });
 
   test('동작 줄이기를 켰거나 다른 탭에 있으면 움직이지 않는다', async () => {
