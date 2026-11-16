@@ -15,6 +15,12 @@ export const colors = {
   outline: 'rgba(255, 255, 255, 0.55)',
   // 도트 캐릭터를 올리는 상자. 중간 밝기라 어두운 머리와 밝은 옷이 모두 보인다(흰 작은 글자는 대비가 모자라 올리지 않는다)
   artBackdrop: '#7a70c2',
+  // 하단 탭 바. 사이트 앱 화면 시안의 탭 바(rgba(8, 6, 40, 0.5))를 밤 바탕 위에 섞은 색이다
+  tabBar: '#0f0b31',
+  // 그림 위에 띄우는 상태 표시·단추 바탕. 탭 바 색을 반투명으로
+  overlay: 'rgba(15, 11, 49, 0.82)',
+  // 도트 로고 글자와 같은 크림. 그림 위 도트 글자에 쓴다
+  cream: '#fff4dc',
   danger: '#ff8a80',
 };
 
@@ -87,6 +93,22 @@ export const styles = StyleSheet.create({
   quietButtonText: {
     fontFamily: fonts.body,
     fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  // 화면 위의 설정·작은 동작 단추
+  smallButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.surface,
+  },
+  smallButtonText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.text,
   },

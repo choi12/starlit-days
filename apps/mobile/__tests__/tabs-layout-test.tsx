@@ -1,0 +1,45 @@
+// 하단 탭이 「오늘」·「내 방」 순서로 보이고, 누르면 그 화면으로 바뀌는지 확인하는 테스트
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
+
+import TabsLayout from '../src/app/(tabs)/_layout';
+import { Text } from '../src/ui/text';
+
+// 탭 묶음 레이아웃만 보려고 두 화면은 글자 하나로 바꿔 끼운다
+async function renderTabs() {
+  await renderRouter({
+    '(tabs)/_layout': TabsLayout,
+    '(tabs)/index': () => <Text>할 일 화면</Text>,
+    '(tabs)/room': () => <Text>방 화면</Text>,
+  });
+}
+
+// 테스트는 iOS로 돈다. iOS 탭 단추는 button 역할이고 이름에 위치를 한국어로 담는다
+const tab = (name: string) => screen.getByRole('button', { name });
+
+test('테스트는 iOS 탭 단추로 확인한다', () => {
+  expect(Platform.OS).toBe('ios');
+});
+
+test('첫 화면은 「오늘」이고 탭은 「오늘」·「내 방」 순서다', async () => {
+  await renderTabs();
+
+  expect(screen.getByText('할 일 화면')).toBeOnTheScreen();
+  expect(screen).toHavePathname('/');
+  expect(
+    screen
+      .getAllByRole('button', { name: /, 탭, / })
+      .map((button) => button.props.accessibilityLabel),
+  ).toEqual(['오늘, 탭, 2개 중 1번째', '내 방, 탭, 2개 중 2번째']);
+  expect(tab('오늘, 탭, 2개 중 1번째')).toBeSelected();
+  expect(tab('내 방, 탭, 2개 중 2번째')).not.toBeSelected();
+});
+
+test('「내 방」 탭을 누르면 방 화면이 /room으로 열린다', async () => {
+  await renderTabs();
+
+  await fireEvent.press(tab('내 방, 탭, 2개 중 2번째'));
+  expect(await screen.findByText('방 화면')).toBeOnTheScreen();
+  expect(screen).toHavePathname('/room');
+  expect(tab('내 방, 탭, 2개 중 2번째')).toBeSelected();
+});

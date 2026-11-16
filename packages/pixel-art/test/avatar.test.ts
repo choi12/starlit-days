@@ -18,8 +18,10 @@ import {
   withPet,
   withSex,
   type Avatar,
+  type Expression,
   type Sex,
   type ShoesName,
+  type SkinTone,
 } from '../src/index.ts';
 
 const MISSING = '#f0f';
@@ -89,6 +91,78 @@ test('몸마다 고를 수 있는 머리·상의·하의·신발의 모든 조�
             );
           }
   }
+});
+
+test('고개를 돌리면 얼굴 줄의 눈·볼·입만 옮겨지고 머리 모양·윤곽·옷은 그대로다', () => {
+  const expressions: Expression[] = ['default', 'happy', 'calm', 'blink'];
+  // 눈·입 색(PERSON_FACE_PAL)
+  const marks = new Set([INK, '#ffffff', '#b4564f', '#e8857e']);
+  const inkAt = (g: (string | null)[][], y: number) =>
+    g[y].flatMap((c, x) => (c === INK && x >= 6 && x <= 17 ? [x] : []));
+  for (const sex of SEXES)
+    for (const hair of WARDROBE[sex].hair)
+      for (const skin of Object.keys(SKINS) as SkinTone[])
+        for (const e of expressions) {
+          const a: Avatar = { ...DEFAULT_AVATARS[sex], hair, skin };
+          const { s, b } = SKINS[skin].pal;
+          const g = avatarPerson(a, e);
+          // 속눈썹 윗줄부터 입 줄까지(여자는 머리와 얼굴이 2줄 아래다)
+          const [top, bottom] = sex === 'f' ? [11, 15] : [9, 13];
+          for (const turn of [-1, 1] as const) {
+            const t = avatarPerson(a, e, turn);
+            const at = `${sex} ${hair} ${skin} ${e} ${turn}`;
+            t.forEach((row, y) =>
+              row.forEach((c, x) => {
+                if (c === g[y][x]) return;
+                assert.ok(
+                  y >= top && y <= bottom,
+                  `${at} ${x},${y}: 얼굴 줄 밖`,
+                );
+                for (const v of [c, g[y][x]])
+                  assert.ok(
+                    v === s || v === b || marks.has(v ?? ''),
+                    `${at} ${x},${y}: 피부·생김새가 아닌 ${v}`,
+                  );
+              }),
+            );
+            // 기본 눈의 아랫줄은 turn칸 옆으로 옮겨진다
+            if (e === 'default') {
+              const eyeRow = sex === 'f' ? 13 : 11;
+              assert.deepEqual(
+                inkAt(t, eyeRow),
+                inkAt(g, eyeRow).map((x) => x + turn),
+                `${at}: 눈`,
+              );
+            }
+          }
+        }
+});
+
+test('고개를 돌리면 여자의 속눈썹도 눈과 같이 옮겨진다', () => {
+  // 앞머리가 속눈썹을 가리지 않는 처음 모습의 머리로 본다
+  const a = DEFAULT_AVATARS.f;
+  const inkAt = (g: (string | null)[][], y: number) =>
+    g[y].flatMap((c, x) => (c === INK && x >= 6 && x <= 17 ? [x] : []));
+  const g = avatarPerson(a);
+  for (const turn of [-1, 1] as const) {
+    const t = avatarPerson(a, 'default', turn);
+    for (const y of [11, 12, 13])
+      assert.deepEqual(
+        inkAt(t, y),
+        inkAt(g, y).map((x) => x + turn),
+        `${turn} ${y}줄`,
+      );
+  }
+});
+
+test('여자 웃는 눈에는 바깥 속눈썹이 없고, 기본 눈에는 있다', () => {
+  // 얼굴을 2줄 내린 여자 눈의 바깥 끝 칸
+  const happy = avatarPerson(DEFAULT_AVATARS.f, 'happy');
+  assert.notEqual(happy[13][6], INK);
+  assert.notEqual(happy[13][17], INK);
+  const plain = avatarPerson(DEFAULT_AVATARS.f);
+  assert.equal(plain[12][7], INK);
+  assert.equal(plain[12][16], INK);
 });
 
 test('하의 색에는 윤곽선과 거의 같은 색이 없다', () => {

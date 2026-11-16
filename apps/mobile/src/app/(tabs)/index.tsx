@@ -1,4 +1,4 @@
-// 로그인한 회원의 첫 화면. 날짜 줄로 고른 날의 할 일을 보이고, 체크·지난 할 일 정리·할 일 더하기를 한다
+// 「오늘」 탭(로그인한 회원의 첫 화면). 날짜 줄로 고른 날의 할 일을 보이고, 체크·지난 할 일 정리·할 일 더하기를 한다
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
@@ -9,16 +9,16 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
-import { errorMessage } from '../auth/messages';
-import * as api from '../todos/api';
-import { dateLabel, repeatLabel, shortDateLabel } from '../todos/dates';
-import { useTodoDay } from '../todos/todo-day-context';
-import { WeekStrip } from '../todos/week-strip';
-import { confirm } from '../ui/confirm';
-import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { isUnauthenticated } from '../../auth/api';
+import { useAuth } from '../../auth/auth-context';
+import { errorMessage } from '../../auth/messages';
+import * as api from '../../todos/api';
+import { dateLabel, repeatLabel, shortDateLabel } from '../../todos/dates';
+import { useTodoDay } from '../../todos/todo-day-context';
+import { WeekStrip } from '../../todos/week-strip';
+import { confirm } from '../../ui/confirm';
+import { colors, fonts, styles } from '../../ui/styles';
+import { Text } from '../../ui/text';
 
 export default function HomeScreen() {
   const { me, reloadMe, withSession, refreshTimeZone } = useAuth();
@@ -148,21 +148,13 @@ export default function HomeScreen() {
       style={local.scroll}
       contentContainerStyle={[
         local.content,
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        // 아래 안전 영역은 탭 바가 맡는다
+        { paddingTop: insets.top + 16 },
       ]}
     >
-      <View style={local.header}>
-        <Text style={styles.title} accessibilityRole="header">
-          할 일
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/settings')}
-          style={local.smallButton}
-        >
-          <Text style={local.smallButtonText}>설정</Text>
-        </Pressable>
-      </View>
+      <Text style={styles.title} accessibilityRole="header">
+        할 일
+      </Text>
 
       {day && (
         <>
@@ -186,9 +178,9 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   disabled={busy}
                   onPress={() => act(api.moveOverdueToToday)}
-                  style={[local.smallButton, busy && styles.disabled]}
+                  style={[styles.smallButton, busy && styles.disabled]}
                 >
-                  <Text style={local.smallButtonText}>모두 오늘로</Text>
+                  <Text style={styles.smallButtonText}>모두 오늘로</Text>
                 </Pressable>
               </View>
               {day.overdue.map((todo) => (
@@ -205,29 +197,29 @@ export default function HomeScreen() {
                           api.updateTodo(token, todo.id, { date: day.today }),
                         )
                       }
-                      style={[local.smallButton, busy && styles.disabled]}
+                      style={[styles.smallButton, busy && styles.disabled]}
                     >
-                      <Text style={local.smallButtonText}>오늘로</Text>
+                      <Text style={styles.smallButtonText}>오늘로</Text>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${todo.title} 다른 날로`}
                       disabled={busy}
                       onPress={() => edit(todo)}
-                      style={[local.smallButton, busy && styles.disabled]}
+                      style={[styles.smallButton, busy && styles.disabled]}
                     >
-                      <Text style={local.smallButtonText}>다른 날로</Text>
+                      <Text style={styles.smallButtonText}>다른 날로</Text>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${todo.title} 지우기`}
                       disabled={busy}
                       onPress={() => remove(todo)}
-                      style={[local.smallButton, busy && styles.disabled]}
+                      style={[styles.smallButton, busy && styles.disabled]}
                     >
                       <Text
                         style={[
-                          local.smallButtonText,
+                          styles.smallButtonText,
                           { color: colors.danger },
                         ]}
                       >
@@ -330,29 +322,10 @@ const local = StyleSheet.create({
   content: {
     gap: 16,
     paddingHorizontal: 24,
+    paddingBottom: 24,
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  smallButton: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    backgroundColor: colors.surface,
-  },
-  smallButtonText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
   },
   dateTitle: {
     fontFamily: fonts.body,

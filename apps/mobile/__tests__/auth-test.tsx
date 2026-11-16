@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
 
-import HomeScreen from '../src/app/index';
+import HomeScreen from '../src/app/(tabs)/index';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
 import { TodoDayProvider } from '../src/todos/todo-day-context';

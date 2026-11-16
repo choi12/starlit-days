@@ -1,0 +1,24 @@
+// 앱 회원의 내 방(유리병의 별)
+import {
+  type MiddlewareConsumer,
+  Module,
+  type NestModule,
+} from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { noStore } from '../common/no-store.js';
+import { TodoCompletion } from '../todos/todo-completion.entity.js';
+import { UsersModule } from '../users/users.module.js';
+import { RoomController } from './room.controller.js';
+import { RoomsService } from './rooms.service.js';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([TodoCompletion]), UsersModule],
+  controllers: [RoomController],
+  providers: [RoomsService],
+})
+export class RoomsModule implements NestModule {
+  // 회원마다 다른 응답이라 저장하지 않게 한다
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(noStore).forRoutes(RoomController);
+  }
+}
