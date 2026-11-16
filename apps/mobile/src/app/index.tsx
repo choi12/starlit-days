@@ -31,6 +31,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   // 날을 빨리 바꾸면 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
+  // 받는 중인 목록 요청의 번호. 없으면 0이다
+  const loading = useRef(0);
 
   async function fetchDay(): Promise<api.TodoDay> {
     // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다. 아직 고르지 않은 단계가 있으면 그 화면으로 간다
@@ -41,19 +43,24 @@ export default function HomeScreen() {
   // 받은 뒤에만 상태를 바꾼다(effect에서 불러도 렌더링이 바로 이어지지 않는다)
   function load(): Promise<void> {
     const request = ++latest.current;
-    return fetchDay().then(
-      (next) => {
-        if (request !== latest.current) return;
-        setDay(next);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (request === latest.current && !isUnauthenticated(caught)) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
+    loading.current = request;
+    return fetchDay()
+      .then(
+        (next) => {
+          if (request !== latest.current) return;
+          setDay(next);
+          setError(null);
+        },
+        (caught: unknown) => {
+          // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+          if (request === latest.current && !isUnauthenticated(caught)) {
+            setError(errorMessage(caught));
+          }
+        },
+      )
+      .finally(() => {
+        if (loading.current === request) loading.current = 0;
+      });
   }
 
   // 처음 열 때, 날을 바꿀 때, 만들기·고치기 화면에서 돌아올 때 받는다
@@ -82,6 +89,9 @@ export default function HomeScreen() {
     if (!day) return;
     const { date } = day;
     const done = !todo.done;
+    // 받는 중인 목록은 이 체크 전의 서버 상태라 늦게 오면 체크를 되돌린다. 버리고 저장한 뒤 다시 받는다
+    const stale = loading.current !== 0;
+    if (stale) latest.current++;
     setDay((current) =>
       current?.date === date
         ? {
@@ -94,6 +104,7 @@ export default function HomeScreen() {
     );
     try {
       await withSession((token) => api.setTodoDone(token, todo.id, date, done));
+      if (stale) await load();
     } catch (caught) {
       if (isUnauthenticated(caught)) return;
       await load();
