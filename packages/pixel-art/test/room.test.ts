@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUBBLE,
   DEFAULT_AVATARS,
   JAR_CAPACITY,
   JAR_H,
@@ -15,6 +16,7 @@ import {
   SLOT_LINE,
   WARDROBE,
   avatarPerson,
+  bubbleTail,
   gear,
   glassJar,
   heart,
@@ -381,4 +383,25 @@ test('머리 위 하트는 7×7칸에 빠진 색이 없고 빛 칸이 있다', (
   assert.deepEqual([g[0].length, g.length], [7, 7]);
   assert.ok(g.flat().every((c) => c !== MISSING));
   assert.ok(g.flat().includes('#ffffff'));
+});
+
+test('말풍선 꼬리는 상자 안쪽 줄과 테두리 줄의 가운데 세 칸을 흰색으로 열고 양끝은 비우며, 왼쪽 꼬리는 아래 꼬리를 돌린 모양이다', () => {
+  const down = bubbleTail('down'),
+    left = bubbleTail('left');
+  assert.deepEqual([down[0].length, down.length], [5, 4]);
+  assert.deepEqual([left[0].length, left.length], [4, 5]);
+  const open = [null, BUBBLE.fill, BUBBLE.fill, BUBBLE.fill, null];
+  assert.deepEqual(down[0], open);
+  assert.deepEqual(down[1], open);
+  // 왼쪽 꼬리의 (x, y)는 아래 꼬리의 (y, 거꾸로 센 x)다
+  left.forEach((row, y) =>
+    row.forEach((c, x) => assert.equal(c, down[3 - x][y], `${x},${y}`)),
+  );
+  // 상자 밖으로 나오는 흰 칸은 한 칸이다
+  assert.deepEqual(
+    down.slice(2).map((row) => row.filter((c) => c === BUBBLE.fill).length),
+    [1, 0],
+  );
+  for (const c of [...down.flat(), ...left.flat()])
+    assert.ok(c === null || c === BUBBLE.ink || c === BUBBLE.fill);
 });

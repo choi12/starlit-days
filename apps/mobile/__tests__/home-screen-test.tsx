@@ -1,6 +1,14 @@
-// 홈(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하는지 확인하는 테스트
+// 홈(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하고,
+// 체크하면 펫이 잠깐 나와 한마디 하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { DEFAULT_AVATARS, type Avatar } from '@starlit-days/pixel-art';
+import {
+  AccessibilityInfo,
+  AppState,
+  StyleSheet,
+  type AppStateStatus,
+  type ViewStyle,
+} from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/index';
 import type { TodoDay } from '../src/todos/api';
@@ -9,10 +17,12 @@ import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 
 const mockRefreshTimeZone = jest.fn();
+// 모습이 없으면 펫이 나오지 않는다. 펫 테스트가 모습을 넣는다
+let mockMe: { id: number; avatar?: Avatar } = { id: 7 };
 jest.mock('../src/auth/auth-context', () => ({
   useAuth: () => ({
     status: 'signed-in',
-    me: { id: 7 },
+    me: mockMe,
     reloadMe: jest.fn(),
     refreshTimeZone: mockRefreshTimeZone,
     withSession: (call: (token: string) => Promise<unknown>) =>
@@ -30,6 +40,12 @@ const { router: mockRouter } = jest.requireMock<{
 const mockConfirm = jest.fn();
 jest.mock('../src/ui/confirm', () => ({
   confirm: (...args: unknown[]) => mockConfirm(...args),
+}));
+// 기기의 동작 줄이기는 테스트가 바꾼다
+let mockReduce = true;
+jest.mock('../src/ui/motion', () => ({
+  nativeDriver: false,
+  useReduceMotion: () => mockReduce,
 }));
 
 // 2026-11-18(수)이 오늘이다
@@ -309,4 +325,109 @@ test('목록을 받지 못하면 문구와 다시 불러오기를 보인다', as
     await screen.findByRole('checkbox', { name: '물 마시기' }),
   ).toBeOnTheScreen();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+describe('체크할 때 펫 반응', () => {
+  const RUN = {
+    id: 4,
+    title: '산책하기',
+    date: '2026-11-18',
+    weekdays: null,
+    item: null,
+    done: false,
+  };
+  const READ = { ...RUN, id: 5, title: '책 읽기' };
+  // 물 마시기·산책하기·책 읽기는 아직이고 은행 가기는 끝냈다
+  const BUSY = dayOf('2026-11-18', { todos: [WATER, RUN, READ, BANK] });
+  let random: jest.SpyInstance<number, []>;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockMe = { id: 7, avatar: { ...DEFAULT_AVATARS.f, pet: 'cat' } };
+    mockReduce = true;
+    random = jest.spyOn(Math, 'random').mockReturnValue(0);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    mockMe = { id: 7 };
+    random.mockRestore();
+  });
+  const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+  const check = async (name: string) =>
+    fireEvent.press(await screen.findByRole('checkbox', { name }));
+
+  test('체크하면 화면 아래에 펫이 나와 한마디 하고 2.6초 뒤 사라지며, 체크를 풀 때는 나오지 않는다', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    serve({ '2026-11-18': BUSY });
+    await renderHome();
+    expect(screen.queryByTestId('check-cheer')).toBeNull();
+
+    await check('물 마시기');
+    expect(screen.getByLabelText('치즈, 잘했어!')).toBeOnTheScreen();
+    // iOS는 화면 읽기 프로그램에 말을 알린다
+    expect(announce).toHaveBeenLastCalledWith('치즈, 잘했어!');
+    await wait(2600 - 1);
+    expect(screen.getByTestId('check-cheer')).toBeOnTheScreen();
+    await wait(1);
+    expect(screen.queryByTestId('check-cheer')).toBeNull();
+
+    await check('은행 가기');
+    expect(
+      screen.getByRole('checkbox', { name: '은행 가기' }),
+    ).not.toBeChecked();
+    expect(screen.queryByTestId('check-cheer')).toBeNull();
+    announce.mockRestore();
+  });
+
+  test('새로 체크하면 2.6초를 다시 세고 바로 앞에 한 말은 하지 않으며, 오늘 할 일을 다 끝낸 체크에는 다 끝낸 말을 한다', async () => {
+    serve({ '2026-11-18': BUSY });
+    await renderHome();
+
+    await check('물 마시기');
+    await wait(2000);
+    await check('산책하기');
+    // 「잘했어!」를 빼면 「별 하나 들어왔어!」가 처음이다
+    expect(screen.getByLabelText('치즈, 별 하나 들어왔어!')).toBeOnTheScreen();
+    await wait(2600 - 1);
+    expect(screen.getByTestId('check-cheer')).toBeOnTheScreen();
+
+    // 은행 가기는 끝냈으니 책 읽기가 오늘의 마지막이다
+    await check('책 읽기');
+    expect(
+      screen.getByLabelText('치즈, 오늘 할 일 다 끝냈어!'),
+    ).toBeOnTheScreen();
+  });
+
+  test('동작 줄이기를 끄면 펫이 두 번 폴짝 뛰고, 켜면 뛰지 않는다', async () => {
+    serve({ '2026-11-18': BUSY });
+    await renderHome();
+    // 겹쳐 둔 두 장(웃는 얼굴, 뛰어오른 웃는 얼굴) 가운데 보이는 장
+    const lifted = () => {
+      const frame = screen.getByTestId('check-cheer-pet').children[1];
+      return (
+        typeof frame !== 'string' &&
+        StyleSheet.flatten(frame.props.style as ViewStyle)?.opacity !== 0
+      );
+    };
+
+    await check('물 마시기');
+    expect(lifted()).toBe(false);
+    await wait(2600);
+
+    mockReduce = false;
+    await check('산책하기');
+    const hops = [lifted()];
+    for (let n = 0; n < 3; n++) {
+      await wait(175);
+      hops.push(lifted());
+    }
+    expect(hops).toEqual([true, false, true, false]);
+  });
+
+  test('모습을 아직 받지 못했으면 펫이 나오지 않는다', async () => {
+    mockMe = { id: 7 };
+    serve({ '2026-11-18': BUSY });
+    await renderHome();
+    await check('물 마시기');
+    expect(screen.queryByTestId('check-cheer')).toBeNull();
+  });
 });

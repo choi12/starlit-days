@@ -32,6 +32,8 @@ export const fonts = {
   display: 'Cafe24 Ssurround',
   // 도트 글꼴, 굵기 400 하나. 15px용이라 크기는 15의 배수로만 쓴다(정수 배율 화면에서 칸이 또렷하다)
   pixel: 'Galmuri14',
+  // 작은 도트 글꼴, 굵기 400 하나. 12px용이라 크기는 12의 배수로만 쓴다(펫 말풍선)
+  pixelSmall: 'Galmuri11',
 };
 
 export const styles = StyleSheet.create({

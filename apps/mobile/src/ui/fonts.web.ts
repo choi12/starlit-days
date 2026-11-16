@@ -35,6 +35,15 @@ export function useAppFonts(): boolean {
         },
       ],
     },
+    {
+      fontFamily: fonts.pixelSmall,
+      fontDefinitions: [
+        {
+          path: require('../../assets/fonts/Galmuri11.ttf'),
+          weight: 400,
+        },
+      ],
+    },
   ]);
   // 글꼴을 받지 못해도 화면은 브라우저 글꼴로 보인다
   return loaded || error !== null;

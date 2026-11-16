@@ -1,4 +1,5 @@
-// 「오늘」 탭(로그인한 회원의 첫 화면). 날짜 줄로 고른 날의 할 일을 보이고, 체크·지난 할 일 정리·할 일 더하기를 한다
+// 「오늘」 탭(로그인한 회원의 첫 화면). 날짜 줄로 고른 날의 할 일을 보이고, 체크·지난 할 일 정리·할 일 더하기를 한다.
+// 체크하면 화면 아래에 펫이 잠깐 나와 한마디 한다
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
@@ -12,11 +13,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import { CheckCheer, type CheerCue } from '../../pet/check-cheer';
+import { ALL_DONE_LINES, CHECK_LINES, petName, pickOne } from '../../pet/lines';
 import * as api from '../../todos/api';
 import { dateLabel, repeatLabel, shortDateLabel } from '../../todos/dates';
 import { useTodoDay } from '../../todos/todo-day-context';
 import { WeekStrip } from '../../todos/week-strip';
 import { confirm } from '../../ui/confirm';
+import { useReduceMotion } from '../../ui/motion';
 import { colors, fonts, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
@@ -28,7 +32,11 @@ export default function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const focused = useIsFocused();
+  const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
+  // 체크할 때 펫이 하는 말. 바로 앞에 한 말은 다시 고르지 않는다
+  const [cheer, setCheer] = useState<CheerCue | null>(null);
+  const lastLine = useRef<string | null>(null);
   // 날을 빨리 바꾸면 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
   // 받는 중인 목록 요청의 번호. 없으면 0이다
@@ -89,6 +97,18 @@ export default function HomeScreen() {
     if (!day) return;
     const { date } = day;
     const done = !todo.done;
+    if (done) {
+      // 오늘 할 일을 이 체크로 모두 끝냈으면 다 끝낸 말을 한다
+      const allDone =
+        date === day.today &&
+        day.todos.every((item) => item.id === todo.id || item.done);
+      const line = pickOne(
+        allDone ? ALL_DONE_LINES : CHECK_LINES,
+        lastLine.current,
+      );
+      lastLine.current = line;
+      setCheer((now) => ({ id: (now?.id ?? 0) + 1, line }));
+    }
     // 받는 중인 목록은 이 체크 전의 서버 상태라 늦게 오면 체크를 되돌린다. 버리고 저장한 뒤 다시 받는다
     const stale = loading.current !== 0;
     if (stale) latest.current++;
@@ -143,177 +163,191 @@ export default function HomeScreen() {
   // 앞으로 올 날은 그날이 되어야 체크한다
   const canCheck = !!day && day.date <= day.today;
 
+  const kind = me?.avatar?.pet;
   return (
-    <ScrollView
-      style={local.scroll}
-      contentContainerStyle={[
-        local.content,
-        // 아래 안전 영역은 탭 바가 맡는다
-        { paddingTop: insets.top + 16 },
-      ]}
-    >
-      <Text style={styles.title} accessibilityRole="header">
-        할 일
-      </Text>
+    <View style={local.screen}>
+      <ScrollView
+        style={local.scroll}
+        contentContainerStyle={[
+          local.content,
+          // 아래 안전 영역은 탭 바가 맡는다
+          { paddingTop: insets.top + 16 },
+        ]}
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          할 일
+        </Text>
 
-      {day && (
-        <>
-          <WeekStrip
-            date={picked ?? day.today}
-            today={day.today}
-            onSelect={(date) => setPicked(date === day.today ? null : date)}
-          />
-          <Text style={local.dateTitle}>
-            {dateLabel(day.date)}
-            {isToday && ' · 오늘'}
-          </Text>
+        {day && (
+          <>
+            <WeekStrip
+              date={picked ?? day.today}
+              today={day.today}
+              onSelect={(date) => setPicked(date === day.today ? null : date)}
+            />
+            <Text style={local.dateTitle}>
+              {dateLabel(day.date)}
+              {isToday && ' · 오늘'}
+            </Text>
 
-          {isToday && day.overdue.length > 0 && (
-            <View style={local.card}>
-              <View style={local.cardHeader}>
-                <Text style={local.cardTitle} accessibilityRole="header">
-                  지난 할 일 {day.overdue.length}개
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => act(api.moveOverdueToToday)}
-                  style={[styles.smallButton, busy && styles.disabled]}
-                >
-                  <Text style={styles.smallButtonText}>모두 오늘로</Text>
-                </Pressable>
-              </View>
-              {day.overdue.map((todo) => (
-                <View key={todo.id} style={local.overdueItem}>
-                  <Text style={local.todoTitle}>{todo.title}</Text>
-                  <Text style={styles.note}>{shortDateLabel(todo.date)}</Text>
-                  <View style={local.actions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${todo.title} 오늘로`}
-                      disabled={busy}
-                      onPress={() =>
-                        act((token) =>
-                          api.updateTodo(token, todo.id, { date: day.today }),
-                        )
-                      }
-                      style={[styles.smallButton, busy && styles.disabled]}
-                    >
-                      <Text style={styles.smallButtonText}>오늘로</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${todo.title} 다른 날로`}
-                      disabled={busy}
-                      onPress={() => edit(todo)}
-                      style={[styles.smallButton, busy && styles.disabled]}
-                    >
-                      <Text style={styles.smallButtonText}>다른 날로</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${todo.title} 지우기`}
-                      disabled={busy}
-                      onPress={() => remove(todo)}
-                      style={[styles.smallButton, busy && styles.disabled]}
-                    >
-                      <Text
-                        style={[
-                          styles.smallButtonText,
-                          { color: colors.danger },
-                        ]}
+            {isToday && day.overdue.length > 0 && (
+              <View style={local.card}>
+                <View style={local.cardHeader}>
+                  <Text style={local.cardTitle} accessibilityRole="header">
+                    지난 할 일 {day.overdue.length}개
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => act(api.moveOverdueToToday)}
+                    style={[styles.smallButton, busy && styles.disabled]}
+                  >
+                    <Text style={styles.smallButtonText}>모두 오늘로</Text>
+                  </Pressable>
+                </View>
+                {day.overdue.map((todo) => (
+                  <View key={todo.id} style={local.overdueItem}>
+                    <Text style={local.todoTitle}>{todo.title}</Text>
+                    <Text style={styles.note}>{shortDateLabel(todo.date)}</Text>
+                    <View style={local.actions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${todo.title} 오늘로`}
+                        disabled={busy}
+                        onPress={() =>
+                          act((token) =>
+                            api.updateTodo(token, todo.id, { date: day.today }),
+                          )
+                        }
+                        style={[styles.smallButton, busy && styles.disabled]}
                       >
-                        지우기
-                      </Text>
-                    </Pressable>
+                        <Text style={styles.smallButtonText}>오늘로</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${todo.title} 다른 날로`}
+                        disabled={busy}
+                        onPress={() => edit(todo)}
+                        style={[styles.smallButton, busy && styles.disabled]}
+                      >
+                        <Text style={styles.smallButtonText}>다른 날로</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${todo.title} 지우기`}
+                        disabled={busy}
+                        onPress={() => remove(todo)}
+                        style={[styles.smallButton, busy && styles.disabled]}
+                      >
+                        <Text
+                          style={[
+                            styles.smallButtonText,
+                            { color: colors.danger },
+                          ]}
+                        >
+                          지우기
+                        </Text>
+                      </Pressable>
+                    </View>
                   </View>
+                ))}
+              </View>
+            )}
+
+            {!canCheck && day.todos.length > 0 && (
+              <Text style={styles.note}>
+                앞으로 올 날은 그날 체크할 수 있어요.
+              </Text>
+            )}
+            {day.todos.length === 0 && (
+              <Text style={styles.note}>
+                {isToday ? '오늘 할 일이 없어요.' : '이날 할 일이 없어요.'}
+              </Text>
+            )}
+            <View style={local.list}>
+              {day.todos.map((todo) => (
+                <View key={todo.id} style={local.row}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={todo.title}
+                    aria-checked={todo.done}
+                    aria-disabled={!canCheck}
+                    disabled={!canCheck}
+                    onPress={() => toggle(todo)}
+                    style={local.checkTarget}
+                  >
+                    <View
+                      style={[
+                        local.box,
+                        todo.done && local.boxDone,
+                        !canCheck && styles.disabled,
+                      ]}
+                    >
+                      {todo.done && <View style={local.checkMark} />}
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${todo.title} 고치기`}
+                    onPress={() => edit(todo)}
+                    style={local.rowText}
+                  >
+                    <Text style={[local.todoTitle, todo.done && local.done]}>
+                      {todo.title}
+                    </Text>
+                    {todo.weekdays && (
+                      <Text style={styles.note}>
+                        {repeatLabel(todo.weekdays)}
+                      </Text>
+                    )}
+                  </Pressable>
                 </View>
               ))}
             </View>
-          )}
+          </>
+        )}
 
-          {!canCheck && day.todos.length > 0 && (
-            <Text style={styles.note}>
-              앞으로 올 날은 그날 체크할 수 있어요.
-            </Text>
-          )}
-          {day.todos.length === 0 && (
-            <Text style={styles.note}>
-              {isToday ? '오늘 할 일이 없어요.' : '이날 할 일이 없어요.'}
-            </Text>
-          )}
-          <View style={local.list}>
-            {day.todos.map((todo) => (
-              <View key={todo.id} style={local.row}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={todo.title}
-                  aria-checked={todo.done}
-                  aria-disabled={!canCheck}
-                  disabled={!canCheck}
-                  onPress={() => toggle(todo)}
-                  style={local.checkTarget}
-                >
-                  <View
-                    style={[
-                      local.box,
-                      todo.done && local.boxDone,
-                      !canCheck && styles.disabled,
-                    ]}
-                  >
-                    {todo.done && <View style={local.checkMark} />}
-                  </View>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${todo.title} 고치기`}
-                  onPress={() => edit(todo)}
-                  style={local.rowText}
-                >
-                  <Text style={[local.todoTitle, todo.done && local.done]}>
-                    {todo.title}
-                  </Text>
-                  {todo.weekdays && (
-                    <Text style={styles.note}>
-                      {repeatLabel(todo.weekdays)}
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        </>
+        {!day && !error && <Text style={styles.note}>불러오는 중이에요.</Text>}
+        {error && (
+          <Text style={styles.error} accessibilityRole="alert">
+            {error}
+          </Text>
+        )}
+        {!day && error && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={load}
+            style={styles.quietButton}
+          >
+            <Text style={styles.quietButtonText}>다시 불러오기</Text>
+          </Pressable>
+        )}
+        {day && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/todos/new')}
+            style={styles.button}
+          >
+            <Text style={styles.buttonText}>할 일 더하기</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+      {kind && (
+        <CheckCheer
+          kind={kind}
+          name={petName(kind)}
+          cue={cheer}
+          animate={focused && !reduce}
+        />
       )}
-
-      {!day && !error && <Text style={styles.note}>불러오는 중이에요.</Text>}
-      {error && (
-        <Text style={styles.error} accessibilityRole="alert">
-          {error}
-        </Text>
-      )}
-      {!day && error && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={load}
-          style={styles.quietButton}
-        >
-          <Text style={styles.quietButtonText}>다시 불러오기</Text>
-        </Pressable>
-      )}
-      {day && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/todos/new')}
-          style={styles.button}
-        >
-          <Text style={styles.buttonText}>할 일 더하기</Text>
-        </Pressable>
-      )}
-    </ScrollView>
+    </View>
   );
 }
 
 const local = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   scroll: {
     flex: 1,
     backgroundColor: colors.background,

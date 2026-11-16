@@ -1,4 +1,5 @@
-// 내 방 세로 장면. 배경(놓인 물건 포함)은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다
+// 내 방 세로 장면. 배경(놓인 물건 포함)은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다.
+// 펫을 누르면 말풍선으로 한마디 하며 반응한다
 import {
   JAR_CAPACITY,
   ROOM_CORE_W,
@@ -17,8 +18,16 @@ import {
   type Point,
   type RoomLayout,
 } from '@starlit-days/pixel-art';
-import { useEffect, useMemo, useState } from 'react';
-import { PixelRatio, StyleSheet, View, type ViewStyle } from 'react-native';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  PixelRatio,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import { DOZE_LINES, TAP_LINES, petName, pickOne } from '../pet/lines';
+import { SpeechBubble, TAIL_INSET, TAIL_OUT } from '../pet/speech-bubble';
 import { PixelArt, fitCell } from '../ui/pixel-art';
 
 // 넓은 웹 화면에서도 방이 휴대폰 화면처럼 보이게 둔 폭(dp)
@@ -56,6 +65,38 @@ const PET_BLINK = [
 const PET_REST = 14000;
 const PET_STEP = 2;
 const PET_STEP_MS = 130;
+// 펫 장 번호
+const POSE = {
+  open: 0,
+  blink: 1,
+  out: 2,
+  outBlink: 3,
+  lift: 4,
+  happy: 5,
+  happyLift: 6,
+  doze: 7,
+} as const;
+// 펫을 누르면 하는 동작. 무작위로 고르되 바로 앞 동작은 고르지 않는다
+const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
+type ReactionKind = (typeof REACTIONS)[number];
+// 말풍선이 떠 있는 시간(ms)
+const BUBBLE_MS = 2600;
+// 동작마다 마디의 길이(ms). 마지막 마디가 끝나면 반응이 끝나고, 펫은 그 자리에서 다시 14초 쉰다
+const TIMELINES: Record<ReactionKind, readonly number[]> = {
+  // 위·아래·위로 두 번 폴짝 뛰고 말이 끝날 때까지 웃는다
+  hop: [175, 175, 175, BUBBLE_MS - 525],
+  // 웃는 얼굴로 머리 위에 하트를 띄운다
+  heart: [BUBBLE_MS],
+  // 두 번 폴짝 뛰고 사람도 같이 콩콩 뛴다
+  cheer: [175, 175, 175, BUBBLE_MS - 525],
+  // 졸다가(zzz) 깜짝 뛰어올라 깨고 말한다
+  doze: [1400, 200, BUBBLE_MS],
+};
+// 동작 줄이기를 켰으면 웃는 얼굴로 말만 한다
+const STILL = [BUBBLE_MS];
+// 말풍선이 화면 가장자리와 띄우는 거리(dp)와 가장 넓은 폭(dp)
+const BUBBLE_MARGIN = 8;
+const BUBBLE_MAX_W = 240;
 // 창밖 별은 1.5초마다 하나씩 차례로 반짝인다. 도트 그림처럼 밝기를 0.5 → 1 → 0.5로 끊어 바꿔서
 // 반짝임 한 번에 화면을 네 번만 다시 그린다(투명도를 매 프레임 바꾸면 Android에서 큰 배경 위 합성이 버벅였다)
 const TWINKLE_GAP = 1500;
@@ -91,6 +132,8 @@ export function fitScene(
 }
 
 type Props = SceneFit & {
+  // 화면 읽기 프로그램이 읽을 방 설명
+  label: string;
   avatar: Avatar | null;
   // 끝낸 할 일 수. 받기 전이면 null이고 병을 그리지 않는다
   stars: number | null;
@@ -98,6 +141,8 @@ type Props = SceneFit & {
   items: readonly PlacedItem[];
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
   animate: boolean;
+  // 펫을 누를 수 있는지. 꾸미기 상태에서는 칸 누르기와 섞이지 않게 끈다
+  petActive: boolean;
 };
 
 type Place = (p: Point) => ViewStyle;
@@ -106,10 +151,12 @@ export function RoomScene({
   cell,
   layout,
   left,
+  label,
   avatar,
   stars,
   items,
   animate,
+  petActive,
 }: Props) {
   const full = stars === null ? 0 : Math.floor(stars / JAR_CAPACITY);
   const background = useMemo(
@@ -128,7 +175,13 @@ export function RoomScene({
   return (
     <View style={local.scene}>
       {/* Android는 배경을 텍스처로 한 번 그려 두고, 위의 작은 그림이 바뀔 때 배경의 칸들을 다시 그리지 않는다 */}
-      <View style={at({ x: 0, y: 0 })} renderToHardwareTextureAndroid>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        style={at({ x: 0, y: 0 })}
+        renderToHardwareTextureAndroid
+      >
         <PixelArt grid={background} cell={cell} />
       </View>
       {jar && (
@@ -155,7 +208,9 @@ export function RoomScene({
           layout={layout}
           at={at}
           cell={cell}
+          left={left}
           animate={animate}
+          petActive={petActive}
         />
       )}
     </View>
@@ -184,7 +239,7 @@ function useCycle<T>(
 }
 
 // 같은 크기의 그림 여러 장을 겹쳐 두고 shown번째만 보인다. 장을 바꿀 때 그림을 다시 만들지 않는다
-function Frames({
+export function Frames({
   frames,
   shown,
   cell,
@@ -194,7 +249,7 @@ function Frames({
   frames: readonly Grid[];
   shown: number;
   cell: number;
-  style: ViewStyle;
+  style?: ViewStyle;
   testID: string;
 }) {
   return (
@@ -211,20 +266,36 @@ function Frames({
   );
 }
 
-// 펫이 한 자리에 쉬다가 다른 자리로 걸어가고, 닿으면 사람이 콩콩 뛴다.
-// spot은 지금 쉬는(또는 떠난) 자리, step은 걸어온 걸음 수(0이면 쉬는 중), cheer는 콩콩의 몇째 마디(0이면 아님)
-function useResidents(animate: boolean, steps: number) {
-  const [walk, setWalk] = useState({ spot: 0, step: 0 });
+// 사람이 웃으며 위·아래·위·아래 콩콩 뛰는 마디(0이면 아님)와 그것을 시작하는 함수
+function useCheer() {
   const [cheer, setCheer] = useState(0);
-  useEffect(() => {
-    if (!animate) return;
-    let step = 0;
-    let cheerTimer: ReturnType<typeof setTimeout> | undefined;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function start() {
+    clearTimeout(timer.current);
     const hop = (part: number) => {
       setCheer(part > CHEER.length ? 0 : part);
       if (part <= CHEER.length)
-        cheerTimer = setTimeout(() => hop(part + 1), CHEER[part - 1]);
+        timer.current = setTimeout(() => hop(part + 1), CHEER[part - 1]);
     };
+    hop(1);
+  }
+  return [cheer, start] as const;
+}
+
+// 펫이 한 자리에 쉬다가 다른 자리로 걸어가고, 닿으면 onArrive를 부른다. paused 동안은 쉬고, 풀리면 다시 14초 쉰다.
+// spot은 지금 쉬는(또는 떠난) 자리, step은 걸어온 걸음 수(0이면 쉬는 중)
+function useWalk(
+  animate: boolean,
+  steps: number,
+  paused: boolean,
+  onArrive: () => void,
+) {
+  const [walk, setWalk] = useState({ spot: 0, step: 0 });
+  const arrive = useEffectEvent(onArrive);
+  useEffect(() => {
+    if (!animate || paused) return;
+    let step = 0;
     let timer = setTimeout(function next() {
       step = step < steps ? step + 1 : 0;
       // 갱신 함수는 나중에 돌 수 있어서 지금 걸음 수를 잡아 둔다
@@ -232,15 +303,38 @@ function useResidents(animate: boolean, steps: number) {
       setWalk(({ spot }) =>
         now === 0 ? { spot: 1 - spot, step: now } : { spot, step: now },
       );
-      if (step === 0) hop(1);
+      if (step === 0) arrive();
       timer = setTimeout(next, step === 0 ? PET_REST : PET_STEP_MS);
     }, PET_REST);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(cheerTimer);
+    return () => clearTimeout(timer);
+  }, [animate, steps, paused]);
+  return walk;
+}
+
+// 펫을 누른 반응. still이면 동작 줄이기라 움직이지 않는다
+type Reaction = {
+  id: number;
+  kind: ReactionKind;
+  line: string;
+  still: boolean;
+};
+
+// 반응의 마디(1부터)에서 펫 장 번호와 말풍선이 보이는지
+function reactionFrame(
+  { kind, still }: Reaction,
+  part: number,
+): { pose: number; talking: boolean } {
+  if (still) return { pose: POSE.happy, talking: true };
+  if (kind === 'doze')
+    return {
+      pose: part === 1 ? POSE.doze : part === 2 ? POSE.lift : POSE.happy,
+      talking: part > 1,
     };
-  }, [animate, steps]);
-  return { ...walk, cheer };
+  if (kind === 'heart') return { pose: POSE.happy, talking: true };
+  return {
+    pose: part === 1 || part === 3 ? POSE.happyLift : POSE.happy,
+    talking: true,
+  };
 }
 
 function Residents({
@@ -248,14 +342,19 @@ function Residents({
   layout,
   at,
   cell,
+  left,
   animate,
+  petActive,
 }: {
   avatar: Avatar;
   layout: RoomLayout;
   at: Place;
   cell: number;
+  left: number;
   animate: boolean;
+  petActive: boolean;
 }) {
+  const name = petName(avatar.pet);
   const petFrames = useMemo(() => {
     const kind = avatar.pet;
     return [
@@ -264,23 +363,80 @@ function Residents({
       pet(kind, { squash: true }),
       pet(kind, { squash: true, eyes: 'blink' }),
       pet(kind, { lift: 1 }),
+      // 웃을 때도 입은 펫마다 원래 입이다(벌린 입보다 귀엽다)
+      pet(kind, { eyes: 'happy' }),
+      pet(kind, { eyes: 'happy', lift: 1 }),
+      pet(kind, { eyes: 'blink', zzz: true }),
     ];
   }, [avatar.pet]);
   // 펫 그림은 자세가 달라도 크기가 같아서 첫 장으로 자리를 잡는다
+  const petW = petFrames[0][0].length,
+    petH = petFrames[0].length;
   const spots = layout.petSpots.map((spot) => petTopLeft(spot, petFrames[0]));
   const distance = Math.abs(spots[1].x - spots[0].x);
-  const { spot, step, cheer } = useResidents(
+  const [reaction, setReaction] = useState<Reaction | null>(null);
+  const [part, setPart] = useState({ id: 0, part: 1 });
+  const [cheer, startCheer] = useCheer();
+  const { spot, step } = useWalk(
     animate,
     Math.ceil(distance / PET_STEP),
+    reaction !== null,
+    startCheer,
   );
+  // 바로 앞 반응의 동작·말과 반응 번호
+  const last = useRef<{
+    kind: ReactionKind | null;
+    line: string | null;
+    id: number;
+  }>({ kind: null, line: null, id: 0 });
+  // 말풍선을 잰 크기. 반응마다 다시 잰다
+  const [bubbleSize, setBubbleSize] = useState({ id: 0, w: 0, h: 0 });
+
+  // 반응의 마디를 넘기고, 마지막 마디가 끝나면 반응을 끝낸다
+  useEffect(() => {
+    if (!reaction) return;
+    const marks = reaction.still ? STILL : TIMELINES[reaction.kind];
+    let elapsed = 0;
+    const timers = marks.map((ms, n) => {
+      elapsed += ms;
+      return setTimeout(
+        () =>
+          n + 1 < marks.length
+            ? setPart({ id: reaction.id, part: n + 2 })
+            : setReaction(null),
+        elapsed,
+      );
+    });
+    return () => timers.forEach(clearTimeout);
+  }, [reaction]);
+
+  // 쉬는 펫만 반응한다(걷는 중이나 반응하는 중에 누른 것은 무시한다)
+  function react() {
+    if (reaction || step > 0) return;
+    const still = !animate;
+    const kind = pickOne(REACTIONS, last.current.kind);
+    const line = pickOne(
+      kind === 'doze' && !still ? DOZE_LINES : TAP_LINES,
+      last.current.line,
+    );
+    const id = last.current.id + 1;
+    last.current = { kind, line, id };
+    if (kind === 'cheer' && !still) startCheer();
+    setReaction({ id, kind, line, still });
+  }
+
   const from = spots[spot],
     to = spots[1 - spot];
   const petX =
     from.x + Math.sign(to.x - from.x) * Math.min(step * PET_STEP, distance);
   // 펫이 사람의 어느 쪽에 있는지(-1 왼쪽, 1 오른쪽)
-  const petSide = Math.sign(
-    petX + petFrames[0][0].length / 2 - (layout.person.x + PERSON_W / 2),
-  );
+  const petSide = Math.sign(petX + petW / 2 - (layout.person.x + PERSON_W / 2));
+  const frame = reaction
+    ? reactionFrame(reaction, part.id === reaction.id ? part.part : 1)
+    : null;
+  // 펫 몸(윤곽선 포함)의 가운데(칸). 그림 오른쪽 끝 한 열은 z를 띄우는 자리라 몸이 없다
+  const petMid = petX + (petW - 1) / 2;
+  const showHeart = reaction?.kind === 'heart';
   return (
     <>
       <Person
@@ -294,7 +450,7 @@ function Residents({
         animate={animate}
         cheering={cheer > 0}
         petSide={petSide}
-        petWalking={step > 0}
+        watching={step > 0 || reaction !== null}
       />
       <Pet
         frames={petFrames}
@@ -302,7 +458,22 @@ function Residents({
         cell={cell}
         animate={animate}
         step={step}
+        pose={frame?.pose}
       />
+      {petActive && (
+        // 펫 그림 위에 투명한 버튼을 얹는다
+        <Pressable
+          testID="room-pet-button"
+          accessibilityRole="button"
+          accessibilityLabel={`${name} 쓰다듬기`}
+          onPress={react}
+          hitSlop={8}
+          style={[
+            at({ x: petX, y: from.y }),
+            { width: petW * cell, height: petH * cell },
+          ]}
+        />
+      )}
       {cheer > 0 && (
         // 콩콩 뛰는 동안 머리 위 가운데에 하트(7칸)가 뜬다
         <View
@@ -315,12 +486,100 @@ function Residents({
           <PixelArt grid={HEART} cell={cell} />
         </View>
       )}
+      {showHeart && (
+        // 펫 머리 위(z를 띄우는 자리 위)에 하트가 뜬다
+        <View
+          testID="pet-heart"
+          style={at({ x: Math.round(petMid - 3.5), y: from.y - 5 })}
+        >
+          <PixelArt grid={HEART} cell={cell} />
+        </View>
+      )}
+      {reaction && frame?.talking && (
+        <PetBubble
+          key={reaction.id}
+          name={name}
+          text={reaction.line}
+          cell={cell}
+          left={left}
+          sceneW={layout.w * cell + 2 * left}
+          // 펫에서 사람 반대쪽으로 펼친다
+          side={petSide}
+          // 꼬리 끝이 펫(하트가 뜨면 하트) 위 한 칸에 온다
+          anchorY={(from.y + (showHeart ? -6 : 1)) * cell}
+          pointX={left + petMid * cell}
+          size={bubbleSize.id === reaction.id ? bubbleSize : null}
+          onSize={(w, h) => setBubbleSize({ id: reaction.id, w, h })}
+        />
+      )}
     </>
   );
 }
 
+// 펫 위의 말풍선. 사람을 가리지 않게 펫에서 사람 반대쪽(side)으로 펼치고, 꼬리는 펫 쪽 끝에서 펫을 가리킨다.
+// 처음에는 숨긴 채 크기를 재고, 잰 뒤 꼬리 끝이 (pointX, anchorY)에 오게 놓는다. 폭이 모자라면 말이 두 줄이 된다
+function PetBubble({
+  name,
+  text,
+  cell,
+  left,
+  sceneW,
+  side,
+  anchorY,
+  pointX,
+  size,
+  onSize,
+}: {
+  name: string;
+  text: string;
+  cell: number;
+  left: number;
+  sceneW: number;
+  // 펼치는 쪽(-1 왼쪽, 그 밖에는 오른쪽)
+  side: number;
+  anchorY: number;
+  pointX: number;
+  size: { w: number; h: number } | null;
+  onSize: (w: number, h: number) => void;
+}) {
+  const inset = TAIL_INSET * cell;
+  // 펫 쪽 끝에서 펼치는 쪽 화면 가장자리까지가 쓸 수 있는 폭이다
+  const room =
+    side < 0
+      ? pointX + inset - BUBBLE_MARGIN
+      : sceneW - BUBBLE_MARGIN - (pointX - inset);
+  const maxWidth = Math.min(BUBBLE_MAX_W, room);
+  let style: ViewStyle = { ...local.bubble, maxWidth, opacity: 0 };
+  let tailAt = 0;
+  if (size) {
+    const free = side < 0 ? pointX + inset - size.w : pointX - inset;
+    // 테두리가 방 그림의 칸 줄에 맞게 왼쪽 끝을 칸 단위로 맞춘다
+    const x = left + Math.round((free - left) / cell) * cell;
+    style = {
+      ...local.bubble,
+      maxWidth,
+      left: x,
+      top: PixelRatio.roundToNearestPixel(anchorY - TAIL_OUT * cell - size.h),
+    };
+    tailAt = Math.min(Math.max(pointX - x, inset), size.w - inset);
+  }
+  return (
+    <SpeechBubble
+      name={name}
+      text={text}
+      unit={cell}
+      tail="down"
+      tailAt={tailAt}
+      style={style}
+      onLayout={({ nativeEvent: { layout } }) =>
+        onSize(layout.width, layout.height)
+      }
+    />
+  );
+}
+
 // 사람: 0~5는 [가운데, 왼쪽, 오른쪽으로 돌린 고개] × [뜬 눈, 감은 눈], 6은 웃는 얼굴.
-// 펫이 걸으면 펫 쪽으로 고개를 돌려 따라보고, 쉬는 펫은 가끔 흘깃 본다
+// 펫이 걷거나 반응하면 펫 쪽으로 고개를 돌려 보고, 쉬는 펫은 가끔 흘깃 본다
 function Person({
   avatar,
   style,
@@ -328,7 +587,7 @@ function Person({
   animate,
   cheering,
   petSide,
-  petWalking,
+  watching,
 }: {
   avatar: Avatar;
   style: ViewStyle;
@@ -336,7 +595,7 @@ function Person({
   animate: boolean;
   cheering: boolean;
   petSide: number;
-  petWalking: boolean;
+  watching: boolean;
 }) {
   const frames = useMemo(
     () => [
@@ -351,7 +610,7 @@ function Person({
   const blink = useCycle(animate, BLINK);
   const smile = useCycle(animate, SMILE);
   const glance = useCycle(animate, GLANCE);
-  const side = petWalking || glance ? petSide : 0;
+  const side = watching || glance ? petSide : 0;
   const shown =
     cheering || smile ? 6 : (side < 0 ? 2 : side > 0 ? 4 : 0) + (blink ? 1 : 0);
   return (
@@ -365,23 +624,32 @@ function Person({
   );
 }
 
-// 펫: 쉴 때는 [뜬 눈, 감은 눈] × [들이쉼, 눌린 숨], 걸을 때는 뛰어오른 장과 내려선 장을 번갈아 보인다
+// 펫: 쉴 때는 [뜬 눈, 감은 눈] × [들이쉼, 눌린 숨], 걸을 때는 뛰어오른 장과 내려선 장을 번갈아 보인다.
+// 반응하는 동안은 pose 장을 보인다
 function Pet({
   frames,
   style,
   cell,
   animate,
   step,
+  pose,
 }: {
   frames: readonly Grid[];
   style: ViewStyle;
   cell: number;
   animate: boolean;
   step: number;
+  pose?: number;
 }) {
   const out = useCycle(animate, PET_BREATH, 1400);
   const blink = useCycle(animate, PET_BLINK, 6400);
-  const shown = step > 0 ? (step % 2 ? 4 : 0) : (out ? 2 : 0) + (blink ? 1 : 0);
+  const shown =
+    pose ??
+    (step > 0
+      ? step % 2
+        ? POSE.lift
+        : POSE.open
+      : (out ? POSE.out : POSE.open) + (blink ? 1 : 0));
   return (
     <Frames
       frames={frames}
@@ -427,4 +695,5 @@ const local = StyleSheet.create({
   scene: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   stacked: { position: 'absolute', left: 0, top: 0 },
   hidden: { opacity: 0 },
+  bubble: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
 });

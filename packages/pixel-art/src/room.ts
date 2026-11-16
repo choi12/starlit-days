@@ -1,5 +1,6 @@
-// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 배경(벽·바닥·문·창문·별 선반·러그), 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 설정 톱니바퀴, 꾸미기 칸 테두리
+// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 배경(벽·바닥·문·창문·별 선반·러그), 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 펫 말풍선 꼬리, 설정 톱니바퀴, 꾸미기 칸 테두리
 import {
+  INK,
   JAR_H,
   JAR_W,
   blank,
@@ -219,6 +220,26 @@ export const heart = (): Grid =>
     k: '#f2457a',
     w: '#ffffff',
   });
+
+// 펫 말풍선의 색. 상자는 앱이 칸 크기로 모서리를 한 칸 깎아 그리고, 꼬리는 아래 그림을 얹는다
+export const BUBBLE = { fill: '#ffffff', ink: INK } as const;
+// 말풍선 꼬리. 'down'(5×4)은 펫이 아래에 있을 때 상자 아래 테두리를 열고 나오고, 'left'(4×5)는 펫이 왼쪽에 있을 때 왼쪽 테두리를 열고 나온다.
+// 테두리 줄(둘째 줄·셋째 열)은 가운데 세 칸만 흰색으로 열고 양끝은 상자 테두리가 그리게 비운다. 그 안쪽 한 줄도 흰색이라,
+// 화면 화소에 맞추다 꼬리가 상자와 1화소쯤 어긋나도 테두리 아래로 선이 삐져나오지 않는다
+const TAILS = {
+  down: ['.www.', '.www.', '.kwk.', '..k..'],
+  left: ['....', '.kww', 'kwww', '.kww', '....'],
+};
+export function bubbleTail(side: keyof typeof TAILS): Grid {
+  const rows = TAILS[side];
+  return sprite(
+    rows[0].length,
+    rows.length,
+    [layer(0, rows)],
+    { k: BUBBLE.ink, w: BUBBLE.fill },
+    null,
+  );
+}
 
 // 내 방 위 설정 버튼의 톱니바퀴 13×13. 로고 글자와 같은 크림색이다
 const GEAR_ROWS = [

@@ -167,25 +167,20 @@ export default function RoomScreen() {
       {focused && <StatusBar style="dark" />}
       {fit && (
         <View style={[local.column, { width, height }]}>
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={
+          <RoomScene
+            {...fit}
+            label={
               placed.length > 0
                 ? `내 캐릭터와 펫이 있는 방. 놓인 물건은 ${placed.join(', ')}`
                 : '내 캐릭터와 펫이 있는 방'
             }
-            style={StyleSheet.absoluteFill}
-          >
-            <RoomScene
-              {...fit}
-              avatar={me?.avatar ?? null}
-              stars={room?.stars ?? null}
-              items={room?.items ?? NO_ITEMS}
-              // 다른 탭에 있을 때는 멈춘다
-              animate={focused && !reduce}
-            />
-          </View>
+            avatar={me?.avatar ?? null}
+            stars={room?.stars ?? null}
+            items={room?.items ?? NO_ITEMS}
+            // 다른 탭에 있을 때는 멈춘다
+            animate={focused && !reduce}
+            petActive={!editing}
+          />
 
           {editing && (
             <SlotTargets
