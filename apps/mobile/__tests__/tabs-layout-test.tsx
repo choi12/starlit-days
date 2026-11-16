@@ -14,10 +14,10 @@ async function renderTabs() {
   });
 }
 
-// 테스트는 iOS로 돈다. iOS 탭 단추는 button 역할이고 이름에 위치를 한국어로 담는다
+// 테스트는 iOS로 돈다. iOS 탭 버튼은 button 역할이고 이름에 위치를 한국어로 담는다
 const tab = (name: string) => screen.getByRole('button', { name });
 
-test('테스트는 iOS 탭 단추로 확인한다', () => {
+test('테스트는 iOS 탭 버튼으로 확인한다', () => {
   expect(Platform.OS).toBe('ios');
 });
 

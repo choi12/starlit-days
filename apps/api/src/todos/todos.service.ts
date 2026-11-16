@@ -7,15 +7,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ROOM_ITEM_SLOTS, type RoomItemKind } from '@starlit-days/pixel-art';
-import {
-  Brackets,
-  DataSource,
-  type EntityManager,
-  IsNull,
-  Not,
-  Repository,
-} from 'typeorm';
+import type { RoomItemKind } from '@starlit-days/pixel-art';
+import { Brackets, DataSource, IsNull, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
 import { User } from '../users/user.entity.js';
 import {
@@ -24,6 +17,7 @@ import {
   toWeekdayBits,
   todayFor,
 } from './days.js';
+import { freeSlot, lockItems } from './item-slots.js';
 import type { CreateTodo, UpdateTodo } from './todo-bodies.js';
 import { TodoCompletion } from './todo-completion.entity.js';
 import { Todo } from './todo.entity.js';
@@ -252,34 +246,6 @@ export class TodosService {
     }
     return todayFor(new Date(), user.timeZone, user.dayStartHour);
   }
-}
-
-// 한 회원의 물건 칸을 정하는 요청이 차례로 돌게 회원 행을 쓰기 잠금으로 읽는다.
-// 트랜잭션은 READ COMMITTED라 잠금을 얻은 뒤의 읽기가 먼저 끝난 요청이 놓은 칸을 본다
-async function lockItems(manager: EntityManager, userId: number) {
-  const user = await manager.findOne(User, {
-    where: { id: userId },
-    lock: { mode: 'pessimistic_write' },
-  });
-  // 세션 검사 뒤 계정이 지워진 요청
-  if (!user) throw new UnauthorizedException({ error: 'unauthenticated' });
-}
-
-// 그 종류의 칸 중 비어 있는 앞 칸. 지운 할 일의 물건도 칸을 차지한다. 모두 차면 null(방에 놓이지 않는다)
-async function freeSlot(
-  manager: EntityManager,
-  userId: number,
-  kind: RoomItemKind,
-): Promise<number | null> {
-  const placed = await manager.find(Todo, {
-    select: { itemSlot: true },
-    where: { userId, itemKind: kind, itemSlot: Not(IsNull()) },
-  });
-  const taken = new Set(placed.map(({ itemSlot }) => itemSlot));
-  for (let slot = 0; slot < ROOM_ITEM_SLOTS[kind]; slot++) {
-    if (!taken.has(slot)) return slot;
-  }
-  return null;
 }
 
 function isScheduled(todo: Todo, date: string): boolean {

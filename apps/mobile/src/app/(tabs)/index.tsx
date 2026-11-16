@@ -112,7 +112,7 @@ export default function HomeScreen() {
     }
   }
 
-  // 지난 할 일 칸의 단추들. 끝나면 목록을 다시 받는다
+  // 지난 할 일 칸의 버튼들. 끝나면 목록을 다시 받는다
   async function act(call: (token: string) => Promise<void>) {
     setBusy(true);
     setError(null);

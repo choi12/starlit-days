@@ -1,4 +1,5 @@
-// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 설정 단추를 둔다
+// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·설정 버튼을 둔다.
+// 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
   JAR_CAPACITY,
   ROOM_ITEM_KINDS,
@@ -18,6 +19,8 @@ import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
 import * as api from '../../room/api';
 import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
+import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
+import { SlotTargets } from '../../room/slot-targets';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, fonts, styles } from '../../ui/styles';
@@ -37,6 +40,12 @@ export default function RoomScreen() {
   const { me, reloadMe, withSession } = useAuth();
   const [room, setRoom] = useState<api.Room | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
+  const [editing, setEditing] = useState(false);
+  const [items, setItems] = useState<api.CollectedItem[] | null>(null);
+  const [target, setTarget] = useState<SlotTarget | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
   // 탭 바를 뺀 화면 크기. 재기 전에는 방을 그리지 않는다
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null,
@@ -46,6 +55,7 @@ export default function RoomScreen() {
   const insets = useSafeAreaInsets();
   // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
+  const latestItems = useRef(0);
   const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
   const height = size?.height ?? 0;
   const inset = insets.top + HUD_TOP + HUD_HEIGHT + HUD_GAP;
@@ -77,9 +87,57 @@ export default function RoomScreen() {
     );
   }
 
-  // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다)
+  function loadItems(): Promise<void> {
+    const request = ++latestItems.current;
+    return withSession(api.fetchItems).then(
+      (next) => {
+        if (request !== latestItems.current) return;
+        setItems(next);
+        setSheetError(null);
+      },
+      (caught: unknown) => {
+        if (request === latestItems.current && !isUnauthenticated(caught)) {
+          setSheetError(errorMessage(caught));
+        }
+      },
+    );
+  }
+
+  function startEditing() {
+    setEditing(true);
+    void loadItems();
+  }
+
+  function finishEditing() {
+    setEditing(false);
+    setTarget(null);
+  }
+
+  function openSlot(next: SlotTarget) {
+    setSheetError(null);
+    setTarget(next);
+  }
+
+  // 놓거나 빼면 창을 닫고 방과 모은 물건을 다시 받는다
+  async function place(item: api.CollectedItem, slot: number | null) {
+    setBusy(true);
+    setSheetError(null);
+    try {
+      await withSession((token) => api.placeItem(token, item.id, slot));
+      setTarget(null);
+      await Promise.all([load(), loadItems()]);
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setSheetError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다).
+  // 꾸미기 상태는 「완료」를 누를 때까지 두고, 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
   const loadRoom = useEffectEvent(() => {
     void load();
+    if (editing) void loadItems();
   });
   useEffect(() => {
     if (focused) loadRoom();
@@ -129,30 +187,72 @@ export default function RoomScreen() {
             />
           </View>
 
+          {editing && (
+            <SlotTargets
+              {...fit}
+              placed={room?.items ?? NO_ITEMS}
+              items={items}
+              onPress={openSlot}
+            />
+          )}
+
           <View style={[local.hud, { top: insets.top + HUD_TOP }]}>
-            {room ? (
-              <View
-                accessible
-                accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}
-                style={local.pill}
-              >
-                <PixelArt grid={STAR_ICON} cell={3} />
-                <Text style={local.count}>{`${inJar}/${JAR_CAPACITY}`}</Text>
-                <View style={local.spacer} />
-                <PixelArt grid={JAR_ICON} cell={2} />
-                <Text style={local.count}>{`×${full}`}</Text>
-              </View>
+            {editing ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/items')}
+                  style={local.pill}
+                >
+                  <Text style={local.count}>모은 물건</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={finishEditing}
+                  style={local.pill}
+                >
+                  <Text style={local.count}>완료</Text>
+                </Pressable>
+              </>
             ) : (
-              <View />
+              <>
+                {room ? (
+                  <View
+                    accessible
+                    accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}
+                    style={local.pill}
+                  >
+                    <PixelArt grid={STAR_ICON} cell={3} />
+                    <Text
+                      style={local.count}
+                    >{`${inJar}/${JAR_CAPACITY}`}</Text>
+                    <View style={local.spacer} />
+                    <PixelArt grid={JAR_ICON} cell={2} />
+                    <Text style={local.count}>{`×${full}`}</Text>
+                  </View>
+                ) : (
+                  <View />
+                )}
+                <View style={local.buttons}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="방 꾸미기"
+                    onPress={startEditing}
+                    style={local.pill}
+                  >
+                    <Text style={local.count}>꾸미기</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="설정"
+                    onPress={() => router.push('/settings')}
+                    style={[local.pill, local.square]}
+                  >
+                    <PixelArt grid={GEAR_ICON} cell={2} />
+                  </Pressable>
+                </View>
+              </>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="설정"
-              onPress={() => router.push('/settings')}
-              style={[local.pill, local.square]}
-            >
-              <PixelArt grid={GEAR_ICON} cell={2} />
-            </Pressable>
           </View>
 
           {error && (
@@ -171,6 +271,15 @@ export default function RoomScreen() {
               )}
             </View>
           )}
+
+          <SlotSheet
+            target={target}
+            items={items}
+            busy={busy}
+            error={sheetError}
+            onPlace={place}
+            onClose={() => setTarget(null)}
+          />
         </View>
       )}
     </View>
@@ -203,6 +312,10 @@ const local = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: colors.overlay,
+  },
+  buttons: {
+    flexDirection: 'row',
+    gap: 8,
   },
   square: {
     width: HUD_HEIGHT,
