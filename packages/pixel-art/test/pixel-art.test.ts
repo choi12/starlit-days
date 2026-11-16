@@ -36,7 +36,7 @@ import {
 
 // 팔레트에 없는 글자는 sprite가 이 색으로 칠한다
 const MISSING = '#f0f';
-const EXPRESSIONS: Expression[] = ['default', 'happy', 'calm'];
+const EXPRESSIONS: Expression[] = ['default', 'happy', 'calm', 'blink'];
 const looks = Object.values(LOOKS) as Look[];
 const petKinds = Object.keys(PET_KINDS) as PetKind[];
 

@@ -1,0 +1,212 @@
+// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 설정 단추를 둔다
+import { JAR_CAPACITY, gear, miniJar, spark } from '@starlit-days/pixel-art';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isUnauthenticated } from '../../auth/api';
+import { useAuth } from '../../auth/auth-context';
+import { errorMessage } from '../../auth/messages';
+import * as api from '../../room/api';
+import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
+import { useReduceMotion } from '../../ui/motion';
+import { PixelArt } from '../../ui/pixel-art';
+import { colors, fonts, styles } from '../../ui/styles';
+import { Text } from '../../ui/text';
+
+// 상태 표시는 안전 영역 아래 8dp에 44dp 높이로 두고, 방은 그 아래 8dp부터 병 선반을 놓는다
+const HUD_TOP = 8;
+const HUD_HEIGHT = 44;
+const HUD_GAP = 8;
+const STAR_ICON = spark(5);
+const JAR_ICON = miniJar();
+const GEAR_ICON = gear();
+
+export default function RoomScreen() {
+  const { me, reloadMe, withSession } = useAuth();
+  const [room, setRoom] = useState<api.Room | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // 탭 바를 뺀 화면 크기. 재기 전에는 방을 그리지 않는다
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  const focused = useIsFocused();
+  const reduce = useReduceMotion();
+  const insets = useSafeAreaInsets();
+  // 늦게 온 앞 응답을 버린다
+  const latest = useRef(0);
+  const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
+  const height = size?.height ?? 0;
+  const inset = insets.top + HUD_TOP + HUD_HEIGHT + HUD_GAP;
+  const fit = useMemo(
+    () => (width > 0 ? fitScene(width, height, inset) : null),
+    [width, height, inset],
+  );
+
+  async function fetchRoom(): Promise<api.Room> {
+    // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다
+    if (!me) await reloadMe();
+    return withSession(api.fetchRoom);
+  }
+
+  function load(): Promise<void> {
+    const request = ++latest.current;
+    return fetchRoom().then(
+      (next) => {
+        if (request !== latest.current) return;
+        setRoom(next);
+        setError(null);
+      },
+      (caught: unknown) => {
+        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+        if (request === latest.current && !isUnauthenticated(caught)) {
+          setError(errorMessage(caught));
+        }
+      },
+    );
+  }
+
+  // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다)
+  const loadRoom = useEffectEvent(() => {
+    void load();
+  });
+  useEffect(() => {
+    if (focused) loadRoom();
+  }, [focused]);
+
+  // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면 새 병을 채운다
+  const full = room ? Math.floor(room.stars / JAR_CAPACITY) : 0;
+  const inJar = room ? room.stars % JAR_CAPACITY : 0;
+
+  return (
+    <View
+      testID="room-screen"
+      style={local.screen}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize((now) =>
+          now?.width === layout.width && now.height === layout.height
+            ? now
+            : { width: layout.width, height: layout.height },
+        )
+      }
+    >
+      {/* 밝은 벽 위라 상태 표시줄 글자를 어둡게 한다. 다른 화면으로 가면 빠지면서 루트의 밝은 글자로 돌아간다 */}
+      {focused && <StatusBar style="dark" />}
+      {fit && (
+        <View style={[local.column, { width, height }]}>
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel="내 캐릭터와 펫이 있는 방"
+            style={StyleSheet.absoluteFill}
+          >
+            <RoomScene
+              {...fit}
+              avatar={me?.avatar ?? null}
+              stars={room?.stars ?? null}
+              // 다른 탭에 있을 때는 멈춘다
+              animate={focused && !reduce}
+            />
+          </View>
+
+          <View style={[local.hud, { top: insets.top + HUD_TOP }]}>
+            {room ? (
+              <View
+                accessible
+                accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}
+                style={local.pill}
+              >
+                <PixelArt grid={STAR_ICON} cell={3} />
+                <Text style={local.count}>{`${inJar}/${JAR_CAPACITY}`}</Text>
+                <View style={local.spacer} />
+                <PixelArt grid={JAR_ICON} cell={2} />
+                <Text style={local.count}>{`×${full}`}</Text>
+              </View>
+            ) : (
+              <View />
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="설정"
+              onPress={() => router.push('/settings')}
+              style={[local.pill, local.square]}
+            >
+              <PixelArt grid={GEAR_ICON} cell={2} />
+            </Pressable>
+          </View>
+
+          {error && (
+            <View style={[local.notice, { top: inset }]}>
+              <Text style={styles.error} accessibilityRole="alert">
+                {error}
+              </Text>
+              {!room && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={load}
+                  style={styles.quietButton}
+                >
+                  <Text style={styles.quietButtonText}>다시 불러오기</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const local = StyleSheet.create({
+  // 넓은 웹 화면에서는 가운데 방 밖을 밤 바탕으로 둔다
+  screen: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: colors.background,
+  },
+  column: {
+    overflow: 'hidden',
+  },
+  hud: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: HUD_HEIGHT,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.overlay,
+  },
+  square: {
+    width: HUD_HEIGHT,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+  },
+  spacer: {
+    width: 4,
+  },
+  // 갈무리14는 15px용 도트 글꼴이다
+  count: {
+    fontFamily: fonts.pixel,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.cream,
+  },
+  notice: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    gap: 12,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: colors.overlay,
+  },
+});

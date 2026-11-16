@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import HomeScreen from '../src/app/index';
+import HomeScreen from '../src/app/(tabs)/index';
 import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { mockApi } from '../test-support/mock-api';

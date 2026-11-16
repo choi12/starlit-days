@@ -113,14 +113,18 @@ const FACES = {
     '......bb........bb',
     '...........mm',
   ]),
+  // 눈을 감은 한 장. 기본 눈의 아랫줄만 남긴다(내 방에서 깜빡일 때)
+  blink: layer(11, ['........rr....rr', '......bb........bb', '...........mm']),
 };
 // 남자 몸은 윗옷 7줄(17~23), 아랫옷 6줄(24~29), 폭 14칸이다
 // 여자 몸은 2줄 짧고 2칸 좁다. 윗옷 6줄(19~24), 아랫옷 5줄(25~29), 폭 12칸이고 머리와 얼굴을 2줄 내린다
 // 여자 속눈썹: 눈 위 한 줄과 바깥쪽 끝 한 칸. 표정마다 눈 모양을 따라간다
 const LASHES = {
   default: layer(9, ['........rr....rr', '.......r........r']),
-  happy: layer(11, ['......r..........r']),
+  // 웃는 눈(^)은 바깥 속눈썹이 아랫줄 바로 옆에 붙어 눈이 넓어 보여서 그리지 않는다
+  happy: layer(11, []),
   calm: layer(10, ['......r..........r']),
+  blink: layer(11, ['.......r........r']),
 };
 const TOPS = {
   hoodie: layer(17, [
@@ -1055,11 +1059,22 @@ export type Outfit = Pick<
   Look,
   'sex' | 'hair' | 'top' | 'bottom' | 'shoes' | 'pal'
 >;
-export function personOf(l: Outfit, e: Expression = 'default'): Grid {
+// 고개를 돌린 칸 수. -1은 왼쪽, 1은 오른쪽이다
+export type Turn = -1 | 0 | 1;
+// turn만큼 고개를 돌리면 눈·볼·입·속눈썹만 옆으로 옮기고 머리 모양과 얼굴 윤곽은 그대로 둔다
+export function personOf(
+  l: Outfit,
+  e: Expression = 'default',
+  turn: Turn = 0,
+): Grid {
   const h: Hair = HAIRS[l.hair],
     pal = { b: '#ffa893', ...l.pal, ...PERSON_FACE_PAL };
   const down = (part: Layer): Layer =>
     l.sex === 'f' ? { ...part, y: part.y + 2 } : part; // 여자는 발끝을 맞추려고 머리와 얼굴을 2줄 내린다
+  const aside = (part: Layer): Layer => ({
+    ...part,
+    rows: part.rows.map((r) => (turn < 0 ? r.slice(1) : '.'.repeat(turn) + r)),
+  });
   const bottom = BOTTOMS[l.bottom],
     shoes = SHOES[l.sex][l.shoes ?? 'sneakers'];
   return sprite(
@@ -1071,8 +1086,8 @@ export function personOf(l: Outfit, e: Expression = 'default'): Grid {
       bottom,
       SKIRTS.includes(l.bottom) ? underSkirt(shoes, bottom) : shoes,
       TOPS[l.top],
-      down(FACES[e]),
-      ...(l.sex === 'f' ? [down(LASHES[e])] : []),
+      aside(down(FACES[e])),
+      ...(l.sex === 'f' ? [aside(down(LASHES[e]))] : []),
       down(h.front),
     ],
     pal,
@@ -1900,6 +1915,59 @@ export function jar(
 ): Grid {
   const g = sprite(JAR_W, JAR_H, [layer(1, JAR_ROWS)], JAR_PAL);
   for (const [size, x, y] of stars) place(g, spark(size), x, y);
+  return g;
+}
+// 앱 유리병에 드는 별 [x, y, 색]. 앞에서부터 차례로 든다(별이 늘어도 먼저 든 별은 그대로다).
+// 별을 위에서 하나씩 떨어뜨려 다른 별에 겹치거나 옆으로 붙기 직전에 멈추게 한 결과를 그대로 적었다
+const JAR_PILE = [
+  [5, 22, 0],
+  [12, 22, 2],
+  [9, 19, 1],
+  [15, 19, 2],
+  [2, 19, 0],
+  [6, 16, 0],
+  [12, 16, 1],
+  [15, 13, 0],
+  [9, 13, 1],
+  [3, 13, 2],
+  [6, 10, 0],
+  [12, 10, 2],
+  [2, 8, 2],
+  [15, 7, 2],
+  [9, 7, 0],
+  [5, 5, 0],
+] as const;
+// 금색, 주황, 연노랑
+const PILE_TINTS = [
+  SPARK_PAL,
+  { a: '#f29a3a', Y: '#ffc65c', W: '#fff1c4' },
+  { a: '#f5c451', Y: '#ffe9a6', W: '#ffffff' },
+];
+export const JAR_CAPACITY = JAR_PILE.length;
+// 앱 내 방의 빈 유리병. 사이트 병(jar)과 같은 모양에서 오른쪽만 한 칸 더 나오던 어깨 줄(8번째)을 왼쪽과 맞추고,
+// 유리 몸통을 반투명으로 칠해 뒤의 벽이 비친다. 사이트 병은 사이트 개편 때 맞춘다
+const GLASS_JAR_ROWS = JAR_ROWS.map((row, y) =>
+  y === 7 ? '...gggggggggggggggg' : row,
+);
+const GLASS_PAL = {
+  ...JAR_PAL,
+  g: '#e6f4ff38',
+  d: '#bfe0ff99',
+  R: '#f2f9ffdd',
+};
+export const glassJar = (): Grid =>
+  sprite(JAR_W, JAR_H, [layer(1, GLASS_JAR_ROWS)], GLASS_PAL);
+// 별 count개가 든 앱 유리병. 유리 반짝임(흰 칸)을 별 위에 다시 그려 별이 유리 안에 든 것처럼 보이게 한다
+export function starJar(count: number): Grid {
+  const empty = glassJar();
+  const g = empty.map((row) => [...row]);
+  for (const [x, y, tint] of JAR_PILE.slice(0, count))
+    place(g, sprite(5, 5, [layer(0, SPARKS[5])], PILE_TINTS[tint], null), x, y);
+  empty.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c === JAR_PAL.W) g[y][x] = c;
+    }),
+  );
   return g;
 }
 

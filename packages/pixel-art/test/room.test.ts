@@ -1,0 +1,309 @@
+// 앱 세로 방이 여러 화면 크기에서 빈칸 없이 그려지고, 병·캐릭터·펫·물건 칸·반짝이는 별이 제자리에 있으며, 유리병 별이 유리 안에 차례로 쌓이는지 확인하는 테스트
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_AVATARS,
+  JAR_CAPACITY,
+  JAR_H,
+  JAR_W,
+  PET_KINDS,
+  POT_H,
+  POT_W,
+  ROOM_CORE_W,
+  ROOM_MIN_H,
+  SHELF_FULL_JARS,
+  WARDROBE,
+  avatarPerson,
+  gear,
+  glassJar,
+  heart,
+  miniJar,
+  pet,
+  petTopLeft,
+  roomBackground,
+  roomLayout,
+  starJar,
+  twinkle,
+  type Grid,
+  type PetKind,
+  type RoomLayout,
+  type RoomSlot,
+  type Sex,
+} from '../src/index.ts';
+
+// 팔레트에 없는 글자는 sprite가 이 색으로 칠한다
+const MISSING = '#f0f';
+const SKY = '#100c30';
+const SEXES: Sex[] = ['m', 'f'];
+const petKinds = Object.keys(PET_KINDS) as PetKind[];
+
+// 폭(가운데 120칸 + 남는 칸), 위 덮인 칸, 높이(가장 낮은 방부터 긴 화면까지)
+const SIZES = [120, 121, 125, 128, 160].flatMap((w) =>
+  [0, 16, 32].flatMap((top) =>
+    [0, 1, 25, 60, 90].map((extra) => ({
+      w,
+      top,
+      h: top + ROOM_MIN_H + extra,
+    })),
+  ),
+);
+const label = ({ w, h, top }: { w: number; h: number; top: number }) =>
+  `${w}×${h} 위 ${top}`;
+
+const overlaps = (a: RoomSlot, b: RoomSlot) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const inside = (l: RoomLayout, r: RoomSlot) =>
+  r.x >= 0 && r.y >= 0 && r.x + r.w <= l.w && r.y + r.h <= l.h;
+const box = (p: { x: number; y: number }, g: Grid): RoomSlot => ({
+  ...p,
+  w: g[0].length,
+  h: g.length,
+});
+// 펫 중 가장 큰 그림이 서는 자리
+const petBoxes = (l: RoomLayout) =>
+  l.petSpots.flatMap((spot) =>
+    petKinds.map((kind) => box(petTopLeft(spot, pet(kind)), pet(kind))),
+  );
+
+test('여러 화면 크기와 가득 찬 병 수로 배경을 w×h칸에 빈칸·빠진 색 없이 그린다', () => {
+  for (const size of SIZES)
+    for (const full of [0, 3, SHELF_FULL_JARS, SHELF_FULL_JARS + 4]) {
+      const g = roomBackground(roomLayout(size.w, size.h, size.top), full);
+      const name = `${label(size)} 병 ${full}`;
+      assert.deepEqual([g[0].length, g.length], [size.w, size.h], name);
+      assert.ok(
+        g.every((row) => row.length === size.w),
+        `${name}: 줄마다 폭이 다르다`,
+      );
+      assert.ok(
+        g.flat().every((c) => c !== null && c !== MISSING),
+        `${name}: 빈칸이나 팔레트에 없는 글자가 있다`,
+      );
+    }
+});
+
+test('지금 병과 가득 찬 병은 위 상태 표시 아래 화면 안에 있고 서로 겹치지 않는다', () => {
+  for (const size of SIZES) {
+    const l = roomLayout(size.w, size.h, size.top);
+    const jars = [
+      box(l.jar, starJar(0)),
+      ...l.fullJars.map((p) => box(p, miniJar())),
+    ];
+    assert.equal(l.fullJars.length, SHELF_FULL_JARS);
+    jars.forEach((a, i) => {
+      assert.ok(inside(l, a) && a.y >= size.top, `${label(size)} 병 ${i}`);
+      jars
+        .slice(i + 1)
+        .forEach((b) => assert.ok(!overlaps(a, b), `${label(size)} 병 ${i}`));
+    });
+  }
+});
+
+test('가득 찬 병은 선반 수까지만 그리고, n번째 병은 제자리에만 그린다', () => {
+  const l = roomLayout(121, 238, 32);
+  assert.deepEqual(
+    roomBackground(l, SHELF_FULL_JARS + 4),
+    roomBackground(l, SHELF_FULL_JARS),
+  );
+  for (let n = 1; n <= SHELF_FULL_JARS; n++) {
+    const before = roomBackground(l, n - 1),
+      now = roomBackground(l, n);
+    const slot = box(l.fullJars[n - 1], miniJar());
+    let changed = 0;
+    now.forEach((row, y) =>
+      row.forEach((c, x) => {
+        if (c === before[y][x]) return;
+        changed++;
+        assert.ok(
+          overlaps(slot, { x, y, w: 1, h: 1 }),
+          `${n}번째 병이 자리 밖 ${x},${y}`,
+        );
+      }),
+    );
+    assert.ok(changed > 0, `${n}번째 병이 보이지 않는다`);
+  }
+});
+
+test('캐릭터와 펫은 바닥 앞 러그에 서고 화면 안에 있다', () => {
+  for (const size of SIZES) {
+    const l = roomLayout(size.w, size.h, size.top);
+    const people = box(l.person, avatarPerson(DEFAULT_AVATARS.m));
+    // 바닥 색(ROOM_FLOOR)이 캐릭터 뒤에 오는 것을 전제로 정한 색이다
+    assert.ok(people.y >= l.floorY, `${label(size)}: 머리가 벽에 걸린다`);
+    for (const r of [people, ...petBoxes(l)])
+      assert.ok(inside(l, r), `${label(size)}: 화면 밖 ${JSON.stringify(r)}`);
+  }
+});
+
+test('펫은 어느 자리에서도 사람과 칸이 겹치지 않고, 처음 자리는 besidePet과 같다', () => {
+  const l = roomLayout(121, 238, 32);
+  const [right] = l.petSpots;
+  assert.equal(right.side, 'right');
+  assert.deepEqual(
+    [right.x - l.person.x, right.y - l.person.y],
+    [23, 30],
+    'besidePet과 같은 자리',
+  );
+  for (const sex of SEXES)
+    for (const hair of WARDROBE[sex].hair) {
+      const person = avatarPerson({ ...DEFAULT_AVATARS[sex], hair });
+      const drawn = new Set<string>();
+      person.forEach((row, y) =>
+        row.forEach((c, x) => {
+          if (c) drawn.add(`${l.person.x + x},${l.person.y + y}`);
+        }),
+      );
+      for (const spot of l.petSpots)
+        for (const kind of petKinds) {
+          const g = pet(kind);
+          const at = petTopLeft(spot, g);
+          g.forEach((row, y) =>
+            row.forEach((c, x) => {
+              if (c)
+                assert.ok(
+                  !drawn.has(`${at.x + x},${at.y + y}`),
+                  `${sex} ${hair} ${kind} ${spot.side}`,
+                );
+            }),
+          );
+          // 펫 그림의 맨 아랫줄이 자리의 줄에 온다
+          assert.equal(at.y + g.length - 1, spot.y);
+        }
+    }
+});
+
+test('물건 칸은 화면 안에 있고, 서로·병·캐릭터·펫 자리와 겹치지 않는다', () => {
+  for (const size of SIZES) {
+    const l = roomLayout(size.w, size.h, size.top);
+    const slots = Object.entries(l.slots).flatMap(([kind, list]) =>
+      list.map((slot, i) => ({ name: `${kind} ${i}`, slot })),
+    );
+    const taken = [
+      box(l.person, avatarPerson(DEFAULT_AVATARS.m)),
+      ...petBoxes(l),
+      { ...l.jar, w: JAR_W, h: JAR_H },
+      ...l.fullJars.map((p) => box(p, miniJar())),
+    ];
+    for (const { name, slot } of slots) {
+      assert.ok(inside(l, slot), `${label(size)} ${name}: 화면 밖`);
+      for (const t of taken)
+        assert.ok(!overlaps(slot, t), `${label(size)} ${name}: 겹친다`);
+    }
+    slots.forEach((a, i) =>
+      slots
+        .slice(i + 1)
+        .forEach((b) =>
+          assert.ok(!overlaps(a.slot, b.slot), `${a.name}·${b.name}`),
+        ),
+    );
+  }
+});
+
+test('화분 칸은 화분 그림과 크기가 같고, 가운데 폭이 같으면 칸 자리는 높이만큼만 옮겨진다', () => {
+  const a = roomLayout(ROOM_CORE_W, 238, 32),
+    b = roomLayout(ROOM_CORE_W, 260, 32);
+  for (const slot of a.slots.pot)
+    assert.deepEqual([slot.w, slot.h], [POT_W, POT_H]);
+  const dy = b.floorY - a.floorY;
+  assert.ok(dy > 0);
+  for (const kind of Object.keys(a.slots) as (keyof RoomLayout['slots'])[])
+    a.slots[kind].forEach((slot, i) =>
+      assert.deepEqual(b.slots[kind][i], { ...slot, y: slot.y + dy }, kind),
+    );
+});
+
+test('반짝일 별은 둘레 한 칸까지 창밖 하늘이라 반짝임이 창틀·달을 덮지 않는다', () => {
+  const t = twinkle();
+  for (const size of SIZES) {
+    const l = roomLayout(size.w, size.h, size.top);
+    const g = roomBackground(l, 0);
+    assert.ok(l.twinkles.length > 0);
+    for (const s of l.twinkles)
+      t.forEach((row, y) =>
+        row.forEach((c, x) => {
+          const cell = g[s.y - 1 + y][s.x - 1 + x];
+          const want = x === 1 && y === 1 ? '#ffffff' : SKY;
+          if (c || (x === 1 && y === 1))
+            assert.equal(cell, want, `${label(size)} 별 ${s.x},${s.y}`);
+        }),
+      );
+  }
+});
+
+// 빈 병과 색이 다른 칸(별이 든 칸)
+const starCells = (g: Grid, empty: Grid) =>
+  new Set(
+    g.flatMap((row, y) =>
+      row.flatMap((c, x) => (c !== empty[y][x] ? [`${x},${y}`] : [])),
+    ),
+  );
+
+test('유리병 별은 하나씩 유리 안에 들고, 먼저 든 별과 겹치거나 옆으로 붙지 않는다', () => {
+  const empty = glassJar();
+  const glass = new Set(['#e6f4ff38', '#bfe0ff99', '#ffffff']);
+  assert.deepEqual(starJar(0), empty);
+  let before = new Set<string>();
+  for (let n = 1; n <= JAR_CAPACITY; n++) {
+    const now = starCells(starJar(n), empty);
+    const added = [...now].filter((cell) => !before.has(cell));
+    // 먼저 든 별과 완전히 겹치면 새 칸이 없고, 조금 겹치면 아래에서 붙은 칸으로 걸린다
+    assert.ok(added.length > 0, `${n}번째 별이 보이지 않는다`);
+    for (const cell of added) {
+      const [x, y] = cell.split(',').map(Number);
+      assert.ok(glass.has(empty[y][x] ?? ''), `${n}번째 별이 유리 밖 ${cell}`);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
+        assert.ok(
+          !before.has(`${x + dx},${y + dy}`),
+          `${n}번째 별이 먼저 든 별에 붙는다 ${cell}`,
+        );
+    }
+    before = now;
+  }
+});
+
+test('앱 유리병은 줄마다 좌우 끝이 가운데에서 같은 거리에 있다', () => {
+  glassJar().forEach((row, y) => {
+    const filled = row.flatMap((c, x) => (c ? [x] : []));
+    if (filled.length === 0) return;
+    assert.equal(
+      filled[0] + filled[filled.length - 1],
+      JAR_W - 1,
+      `${y}줄 ${filled[0]}~${filled[filled.length - 1]}`,
+    );
+  });
+});
+
+test('유리병은 가득 찬 수보다 많은 별을 주어도 가득 찬 병과 같고, 유리 반짝임은 별 위에 남는다', () => {
+  const full = starJar(JAR_CAPACITY);
+  assert.deepEqual(starJar(JAR_CAPACITY + 5), full);
+  const empty = glassJar();
+  empty.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c === '#ffffff') assert.equal(full[y][x], c, `${x},${y}`);
+    }),
+  );
+});
+
+test('설정 톱니바퀴는 13×13칸에 위아래·좌우가 대칭이고 가운데가 비어 있다', () => {
+  const g = gear();
+  assert.equal(g.length, 13);
+  g.forEach((row, y) => {
+    assert.equal(row.length, 13, `${y}줄 폭`);
+    assert.deepEqual(row, [...row].reverse(), `${y}줄 좌우`);
+    assert.deepEqual(row, g[12 - y], `${y}줄 위아래`);
+    for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
+  });
+  assert.equal(g[6][6], null);
+});
+
+test('머리 위 하트는 7×7칸에 빠진 색이 없고 빛 칸이 있다', () => {
+  const g = heart();
+  assert.deepEqual([g[0].length, g.length], [7, 7]);
+  assert.ok(g.flat().every((c) => c !== MISSING));
+  assert.ok(g.flat().includes('#ffffff'));
+});

@@ -7,6 +7,7 @@ import {
   pet,
   type BottomName,
   type Expression,
+  type Turn,
   type Grid,
   type HairName,
   type Palette,
@@ -399,7 +400,7 @@ export function avatarPalette(a: Avatar): Palette {
   };
 }
 
-export const avatarPerson = (a: Avatar, e?: Expression): Grid =>
+export const avatarPerson = (a: Avatar, e?: Expression, turn?: Turn): Grid =>
   personOf(
     {
       sex: a.sex,
@@ -410,6 +411,7 @@ export const avatarPerson = (a: Avatar, e?: Expression): Grid =>
       pal: avatarPalette(a),
     },
     e,
+    turn,
   );
 
 // 내 모습 옆에 펫을 세운 그림. 꾸미기 화면 미리보기와 홈에 쓴다

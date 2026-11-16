@@ -42,7 +42,7 @@ function RootNavigator() {
         }}
       >
         <Stack.Protected guard={status === 'signed-in'}>
-          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
           <Stack.Screen name="todos/new" />
           <Stack.Screen name="todos/[id]" />
           <Stack.Screen name="settings" />
