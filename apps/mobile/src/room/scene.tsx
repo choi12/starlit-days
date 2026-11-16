@@ -1,7 +1,8 @@
 // 내 방 세로 장면. 배경(놓인 물건 포함)은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다.
-// 펫을 누르면 말풍선으로 한마디 하며 반응한다
+// 펫을 누르면 말풍선으로 한마디 하며 반응하고, 그동안 모은 별이 병에 떨어지면 반짝 눈으로 보다가 말한다
 import {
   JAR_CAPACITY,
+  PET_KINDS,
   ROOM_CORE_W,
   ROOM_MIN_H,
   avatarPerson,
@@ -9,11 +10,13 @@ import {
   petTopLeft,
   roomBackground,
   roomLayout,
+  spark,
   starJar,
   heart,
   twinkle,
   type Avatar,
   type Grid,
+  type JarFall,
   type PlacedItem,
   type Point,
   type RoomLayout,
@@ -29,6 +32,7 @@ import {
 import { DOZE_LINES, TAP_LINES, petName, pickOne } from '../pet/lines';
 import { SpeechBubble, TAIL_INSET, TAIL_OUT } from '../pet/speech-bubble';
 import { PixelArt, fitCell } from '../ui/pixel-art';
+import type { PetCue, PetCueKind } from './star-drop';
 
 // 넓은 웹 화면에서도 방이 휴대폰 화면처럼 보이게 둔 폭(dp)
 export const MAX_SCENE_WIDTH = 480;
@@ -75,6 +79,7 @@ const POSE = {
   happy: 5,
   happyLift: 6,
   doze: 7,
+  sparkle: 8,
 } as const;
 // 펫을 누르면 하는 동작. 무작위로 고르되 바로 앞 동작은 고르지 않는다
 const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
@@ -92,8 +97,16 @@ const TIMELINES: Record<ReactionKind, readonly number[]> = {
   // 졸다가(zzz) 깜짝 뛰어올라 깨고 말한다
   doze: [1400, 200, BUBBLE_MS],
 };
-// 동작 줄이기를 켰으면 웃는 얼굴로 말만 한다
+// 동작 줄이기를 켰거나 펫이 별·빈 병을 말하면 그 얼굴로 말만 한다
 const STILL = [BUBBLE_MS];
+// 반짝 눈일 때 머리 위 노란 반짝이 둘은 거의 켜져 있다가 하나씩 잠깐 꺼진다(밝은 바닥에서도 눈에 띄게)
+const SPARKLE_BLINK = [
+  [450, 'both'],
+  [150, 'right'],
+  [450, 'both'],
+  [150, 'left'],
+] as const;
+const SPARK = spark(3);
 // 말풍선이 화면 가장자리와 띄우는 거리(dp)와 가장 넓은 폭(dp)
 const BUBBLE_MARGIN = 8;
 const BUBBLE_MAX_W = 240;
@@ -135,8 +148,17 @@ type Props = SceneFit & {
   // 화면 읽기 프로그램이 읽을 방 설명
   label: string;
   avatar: Avatar | null;
-  // 끝낸 할 일 수. 받기 전이면 null이고 병을 그리지 않는다
+  // 병에 쌓인 별 수(끝낸 할 일 수). 받기 전이면 null이고 병을 그리지 않는다
   stars: number | null;
+  // 다음 별이 떨어지는 자리. 떨어지는 별이 없으면 null이다
+  fall: JarFall | null;
+  // 병이 막 가득 차서 가득 찬 병을 잠깐 보이는 중인지(그동안 선반의 작은 병은 늘지 않는다)
+  fullJar: boolean;
+  // 별을 떨어뜨리는 중인지. 그동안 펫은 반짝 눈으로 보고 사람은 웃는다
+  dropping: boolean;
+  // 펫이 할 말(별이 다 떨어진 뒤, 빈 병 안내). 말하기 시작하면 onCueShown을 부른다
+  cue: PetCue | null;
+  onCueShown: (id: number) => void;
   // 방의 칸에 놓인 키울 물건. 배경과 함께 그린다
   items: readonly PlacedItem[];
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
@@ -154,18 +176,29 @@ export function RoomScene({
   label,
   avatar,
   stars,
+  fall,
+  fullJar,
+  dropping,
+  cue,
+  onCueShown,
   items,
   animate,
   petActive,
 }: Props) {
-  const full = stars === null ? 0 : Math.floor(stars / JAR_CAPACITY);
+  const full =
+    stars === null ? 0 : Math.floor(stars / JAR_CAPACITY) - (fullJar ? 1 : 0);
   const background = useMemo(
     () => roomBackground(layout, full, items),
     [layout, full, items],
   );
   const jar = useMemo(
-    () => (stars === null ? null : starJar(stars % JAR_CAPACITY)),
-    [stars],
+    () =>
+      stars === null
+        ? null
+        : fullJar
+          ? starJar(JAR_CAPACITY)
+          : starJar(stars % JAR_CAPACITY, fall ?? undefined),
+    [stars, fall, fullJar],
   );
   const at: Place = ({ x, y }) => ({
     position: 'absolute',
@@ -185,7 +218,7 @@ export function RoomScene({
         <PixelArt grid={background} cell={cell} />
       </View>
       {jar && (
-        <View style={at(layout.jar)}>
+        <View testID="room-jar" style={at(layout.jar)}>
           <PixelArt grid={jar} cell={cell} />
         </View>
       )}
@@ -211,6 +244,9 @@ export function RoomScene({
           left={left}
           animate={animate}
           petActive={petActive}
+          dropping={dropping}
+          cue={cue}
+          onCueShown={onCueShown}
         />
       )}
     </View>
@@ -311,10 +347,10 @@ function useWalk(
   return walk;
 }
 
-// 펫을 누른 반응. still이면 동작 줄이기라 움직이지 않는다
+// 펫을 누른 반응이나 펫이 하는 말(cue). still이면 동작 줄이기라 움직이지 않는다
 type Reaction = {
   id: number;
-  kind: ReactionKind;
+  kind: ReactionKind | PetCueKind;
   line: string;
   still: boolean;
 };
@@ -324,7 +360,10 @@ function reactionFrame(
   { kind, still }: Reaction,
   part: number,
 ): { pose: number; talking: boolean } {
-  if (still) return { pose: POSE.happy, talking: true };
+  // 별이 떨어진 뒤 하는 말은 반짝 눈으로 한다
+  if (kind === 'stars' || kind === 'full')
+    return { pose: POSE.sparkle, talking: true };
+  if (still || kind === 'empty') return { pose: POSE.happy, talking: true };
   if (kind === 'doze')
     return {
       pose: part === 1 ? POSE.doze : part === 2 ? POSE.lift : POSE.happy,
@@ -345,6 +384,9 @@ function Residents({
   left,
   animate,
   petActive,
+  dropping,
+  cue,
+  onCueShown,
 }: {
   avatar: Avatar;
   layout: RoomLayout;
@@ -353,6 +395,9 @@ function Residents({
   left: number;
   animate: boolean;
   petActive: boolean;
+  dropping: boolean;
+  cue: PetCue | null;
+  onCueShown: (id: number) => void;
 }) {
   const name = petName(avatar.pet);
   const petFrames = useMemo(() => {
@@ -367,6 +412,7 @@ function Residents({
       pet(kind, { eyes: 'happy' }),
       pet(kind, { eyes: 'happy', lift: 1 }),
       pet(kind, { eyes: 'blink', zzz: true }),
+      pet(kind, { eyes: 'sparkle' }),
     ];
   }, [avatar.pet]);
   // 펫 그림은 자세가 달라도 크기가 같아서 첫 장으로 자리를 잡는다
@@ -377,10 +423,11 @@ function Residents({
   const [reaction, setReaction] = useState<Reaction | null>(null);
   const [part, setPart] = useState({ id: 0, part: 1 });
   const [cheer, startCheer] = useCheer();
+  // 별이 떨어지거나 말하는 동안은 걷지 않는다
   const { spot, step } = useWalk(
     animate,
     Math.ceil(distance / PET_STEP),
-    reaction !== null,
+    reaction !== null || dropping,
     startCheer,
   );
   // 바로 앞 반응의 동작·말과 반응 번호
@@ -391,11 +438,32 @@ function Residents({
   }>({ kind: null, line: null, id: 0 });
   // 말풍선을 잰 크기. 반응마다 다시 잰다
   const [bubbleSize, setBubbleSize] = useState({ id: 0, w: 0, h: 0 });
+  // 말하기 시작한 cue. 말을 시작하면 부모에 알려 cue를 거둔다(탭을 바꿔 다시 그려도 다시 말하지 않는다)
+  const [cueSeen, setCueSeen] = useState(0);
+  if (cue && cue.id !== cueSeen) {
+    setCueSeen(cue.id);
+    // 누른 반응과 번호가 겹치지 않게 음수로 둔다
+    setReaction({
+      id: -cue.id,
+      kind: cue.kind,
+      line: cue.line,
+      still: !animate,
+    });
+  }
+  useEffect(() => {
+    if (cue) onCueShown(cue.id);
+  }, [cue, onCueShown]);
 
   // 반응의 마디를 넘기고, 마지막 마디가 끝나면 반응을 끝낸다
   useEffect(() => {
     if (!reaction) return;
-    const marks = reaction.still ? STILL : TIMELINES[reaction.kind];
+    const marks =
+      reaction.still ||
+      reaction.kind === 'stars' ||
+      reaction.kind === 'full' ||
+      reaction.kind === 'empty'
+        ? STILL
+        : TIMELINES[reaction.kind];
     let elapsed = 0;
     const timers = marks.map((ms, n) => {
       elapsed += ms;
@@ -410,9 +478,9 @@ function Residents({
     return () => timers.forEach(clearTimeout);
   }, [reaction]);
 
-  // 쉬는 펫만 반응한다(걷는 중이나 반응하는 중에 누른 것은 무시한다)
+  // 쉬는 펫만 반응한다(걷는 중이나 반응하는 중, 별이 떨어지는 중에 누른 것은 무시한다)
   function react() {
-    if (reaction || step > 0) return;
+    if (reaction || step > 0 || dropping) return;
     const still = !animate;
     const kind = pickOne(REACTIONS, last.current.kind);
     const line = pickOne(
@@ -434,6 +502,7 @@ function Residents({
   const frame = reaction
     ? reactionFrame(reaction, part.id === reaction.id ? part.part : 1)
     : null;
+  const pose = frame?.pose ?? (dropping ? POSE.sparkle : undefined);
   // 펫 몸(윤곽선 포함)의 가운데(칸). 그림 오른쪽 끝 한 열은 z를 띄우는 자리라 몸이 없다
   const petMid = petX + (petW - 1) / 2;
   const showHeart = reaction?.kind === 'heart';
@@ -448,7 +517,7 @@ function Residents({
         })}
         cell={cell}
         animate={animate}
-        cheering={cheer > 0}
+        happy={cheer > 0 || dropping}
         petSide={petSide}
         watching={step > 0 || reaction !== null}
       />
@@ -458,8 +527,16 @@ function Residents({
         cell={cell}
         animate={animate}
         step={step}
-        pose={frame?.pose}
+        pose={pose}
       />
+      {pose === POSE.sparkle && (
+        <Sparkles
+          spots={PET_KINDS[avatar.pet].sparkles}
+          at={(x, y) => at({ x: petX + x, y: from.y + y })}
+          cell={cell}
+          animate={animate}
+        />
+      )}
       {petActive && (
         // 펫 그림 위에 투명한 버튼을 얹는다
         <Pressable
@@ -579,13 +656,13 @@ function PetBubble({
 }
 
 // 사람: 0~5는 [가운데, 왼쪽, 오른쪽으로 돌린 고개] × [뜬 눈, 감은 눈], 6은 웃는 얼굴.
-// 펫이 걷거나 반응하면 펫 쪽으로 고개를 돌려 보고, 쉬는 펫은 가끔 흘깃 본다
+// 펫이 걷거나 반응하면 펫 쪽으로 고개를 돌려 보고, 쉬는 펫은 가끔 흘깃 본다. happy면(콩콩 뛰거나 별이 떨어질 때) 웃는다
 function Person({
   avatar,
   style,
   cell,
   animate,
-  cheering,
+  happy,
   petSide,
   watching,
 }: {
@@ -593,7 +670,7 @@ function Person({
   style: ViewStyle;
   cell: number;
   animate: boolean;
-  cheering: boolean;
+  happy: boolean;
   petSide: number;
   watching: boolean;
 }) {
@@ -612,7 +689,7 @@ function Person({
   const glance = useCycle(animate, GLANCE);
   const side = watching || glance ? petSide : 0;
   const shown =
-    cheering || smile ? 6 : (side < 0 ? 2 : side > 0 ? 4 : 0) + (blink ? 1 : 0);
+    happy || smile ? 6 : (side < 0 ? 2 : side > 0 ? 4 : 0) + (blink ? 1 : 0);
   return (
     <Frames
       frames={frames}
@@ -659,6 +736,33 @@ function Pet({
       testID="room-pet"
     />
   );
+}
+
+// 반짝 눈인 펫의 머리 위 노란 반짝이 둘. spots는 펫 그림 왼쪽 위에서 잰 반짝이의 왼쪽 위다
+function Sparkles({
+  spots,
+  at,
+  cell,
+  animate,
+}: {
+  spots: readonly (readonly [number, number])[];
+  at: (x: number, y: number) => ViewStyle;
+  cell: number;
+  animate: boolean;
+}) {
+  const lit = useCycle(animate, SPARKLE_BLINK);
+  return spots.map(([x, y], n) => (
+    <View
+      key={n}
+      testID="pet-sparkle"
+      style={[
+        at(x, y),
+        lit !== 'both' && (lit === 'left') !== (n === 0) && local.hidden,
+      ]}
+    >
+      <PixelArt grid={SPARK} cell={cell} />
+    </View>
+  ));
 }
 
 // 창밖 별 위에 네 갈래 반짝임을 잠깐 켰다 끈다. first(ms) 뒤 처음 반짝이고 period(ms)마다 다시 반짝인다

@@ -1,4 +1,5 @@
 // 로그인 상태 흐름(가입, 모습·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
@@ -102,8 +103,9 @@ function savedToken() {
   return mockStore.get('session-token');
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   mockStore.clear();
+  await AsyncStorage.clear();
   jest.clearAllMocks();
   mockDeviceTimeZone = 'Asia/Seoul';
 });
@@ -361,8 +363,12 @@ test('서버가 응답하지 않아도 기기에서는 로그아웃한다', asyn
   expect(savedToken()).toBeUndefined();
 });
 
-test('계정을 지우면 서버 회원을 지운 뒤 기기 토큰을 지우고 구글 앱 연결을 끊는다', async () => {
+test('계정을 지우면 서버 회원을 지운 뒤 기기 토큰과 그 회원이 마지막으로 본 별 수를 지우고 구글 앱 연결을 끊는다', async () => {
   mockStore.set('session-token', 'session-1');
+  await AsyncStorage.multiSet([
+    ['seen-stars:7', '12'],
+    ['seen-stars:8', '3'],
+  ]);
   const calls = mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
   await renderAuth();
 
@@ -376,12 +382,16 @@ test('계정을 지우면 서버 회원을 지운 뒤 기기 토큰을 지우고
   ]);
   expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
   expect(savedToken()).toBeUndefined();
+  // 같은 기기의 다른 회원 값은 남는다
+  expect(await AsyncStorage.getItem('seen-stars:7')).toBeNull();
+  expect(await AsyncStorage.getItem('seen-stars:8')).toBe('3');
   expect(mocked.revokeGoogleAccess).toHaveBeenCalled();
 });
 
-test('계정 삭제가 실패하면 로그인 상태와 토큰을 그대로 둔다', async () => {
+test('계정 삭제가 실패하면 로그인 상태와 토큰, 마지막으로 본 별 수를 그대로 둔다', async () => {
   mockStore.set('session-token', 'session-1');
-  mockApi(() => [500]);
+  await AsyncStorage.setItem('seen-stars:7', '12');
+  mockApi((method) => (method === 'GET' ? [200, ME] : [500]));
   await renderAuth();
 
   await act(async () => {
@@ -391,5 +401,6 @@ test('계정 삭제가 실패하면 로그인 상태와 토큰을 그대로 둔�
   });
   expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
   expect(savedToken()).toBe('session-1');
+  expect(await AsyncStorage.getItem('seen-stars:7')).toBe('12');
   expect(mocked.revokeGoogleAccess).not.toHaveBeenCalled();
 });

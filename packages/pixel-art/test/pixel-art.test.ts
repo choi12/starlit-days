@@ -17,6 +17,7 @@ import {
   pot,
   rects,
   room,
+  spark,
   sprite,
   star,
   tower,
@@ -109,13 +110,56 @@ test('같은 몸의 예시 모습 색으로 그 몸의 머리·윗옷·아랫옷
 
 test('모든 펫을 모든 눈·입·숨쉬기로 그린다', () => {
   for (const kind of petKinds)
-    for (const eyes of ['open', 'blink', 'happy'] as const)
+    for (const eyes of ['open', 'blink', 'happy', 'sparkle'] as const)
       for (const mouth of [undefined, 'open', 'rest'] as const)
         for (const squash of [false, true])
           assertDrawn(
             pet(kind, { eyes, mouth, squash }),
             `${kind} ${eyes} ${mouth} ${squash}`,
           );
+});
+
+test('반짝 눈은 기본 눈과 같은 크기의 펫에 두 눈마다 흰 반짝임 한 칸을 넣는다', () => {
+  for (const kind of petKinds) {
+    const open = pet(kind),
+      sparkle = pet(kind, { eyes: 'sparkle' });
+    assert.deepEqual(size(sparkle), size(open), kind);
+    const white = sparkle
+      .flatMap((row, y) =>
+        row.flatMap((c, x) => (c === '#ffffff' ? [[x, y]] : [])),
+      )
+      .sort(([a], [b]) => a - b);
+    assert.equal(white.length, 2, `${kind} 흰 칸 수`);
+    // 두 반짝임은 같은 줄에서 펫 몸 가운데의 양쪽에 있다
+    assert.equal(white[0][1], white[1][1], kind);
+    const body = sparkle[white[0][1]].flatMap((c, x) => (c ? [x] : []));
+    const mid = (body[0] + body[body.length - 1]) / 2;
+    assert.ok(white[0][0] < mid && white[1][0] > mid, kind);
+  }
+});
+
+test('반짝 눈의 노란 반짝이는 머리 위 양쪽에 있고 펫 칸과 대각선으로도 닿지 않는다', () => {
+  for (const kind of petKinds) {
+    const g = pet(kind, { eyes: 'sparkle' });
+    const [left, right] = PET_KINDS[kind].sparkles;
+    assert.ok(left[0] < right[0], kind);
+    for (const [sx, sy] of [left, right]) {
+      spark(3).forEach((row, y) =>
+        row.forEach((c, x) => {
+          if (!c) return;
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++)
+              assert.ok(
+                !g[sy + y + dy]?.[sx + x + dx],
+                `${kind} 반짝이 (${sx},${sy})가 펫 칸에 닿는다`,
+              );
+        }),
+      );
+      // 맨 아래 칸이 펫 그림의 윗부분(머리)보다 높다
+      const top = g.findIndex((row) => row.some(Boolean));
+      assert.ok(sy + 2 <= top + 2, `${kind} 반짝이가 머리 옆으로 내려왔다`);
+    }
+  }
 });
 
 test('잠든 펫은 위쪽 빈자리에 z를 띄운다', () => {

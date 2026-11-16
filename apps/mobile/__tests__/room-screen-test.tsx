@@ -1,5 +1,7 @@
 // 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
-// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼는지 확인하는 테스트
+// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼고,
+// 그동안 모은 별을 병에 떨어뜨리고 펫이 말하며, 별이 없으면 펫이 별을 모으는 방법을 알리는지 확인하는 테스트
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS, avatarPerson } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
@@ -18,16 +20,22 @@ jest.mock('../src/auth/auth-context', () => ({
   }),
 }));
 const mockAvatar = DEFAULT_AVATARS.f;
-// 배경을 그릴 때 받은 물건을 본다
+// 배경을 그릴 때 받은 물건·가득 찬 병 수와, 유리병을 그릴 때 쌓인 별 수·떨어지는 별 자리를 본다
 jest.mock('@starlit-days/pixel-art', () => {
   const actual = jest.requireActual<typeof import('@starlit-days/pixel-art')>(
     '@starlit-days/pixel-art',
   );
-  return { ...actual, roomBackground: jest.fn(actual.roomBackground) };
+  return {
+    ...actual,
+    roomBackground: jest.fn(actual.roomBackground),
+    starJar: jest.fn(actual.starJar),
+  };
 });
-const { roomBackground: mockRoomBackground } = jest.requireMock<{
-  roomBackground: jest.Mock;
-}>('@starlit-days/pixel-art');
+const { roomBackground: mockRoomBackground, starJar: mockStarJar } =
+  jest.requireMock<{
+    roomBackground: jest.Mock;
+    starJar: jest.Mock;
+  }>('@starlit-days/pixel-art');
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 // 탭이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
@@ -76,8 +84,13 @@ const styleOf = (node: string | { props: Record<string, unknown> }) =>
 const stats = (inJar: number, full: number) =>
   `별 ${inJar}개 / 16개, 가득 찬 병 ${full}개`;
 
-beforeEach(() => {
+// 마지막으로 본 별 수를 기기에 저장해 둔다(회원 7)
+const seen = (stars: number) =>
+  AsyncStorage.setItem('seen-stars:7', String(stars));
+
+beforeEach(async () => {
   jest.clearAllMocks();
+  await AsyncStorage.clear();
   mockFocused = true;
   mockReduce = true;
 });
@@ -361,11 +374,17 @@ describe('움직임', () => {
   const top = (testID: string): number =>
     StyleSheet.flatten(styleOf(screen.getByTestId(testID)))?.top as number;
 
+  // 새로 모은 별이 없는 방(별이 떨어지거나 펫이 빈 병을 알리지 않는다)
+  async function quiet() {
+    await seen(3);
+    serve(3);
+    await renderRoom();
+    await screen.findByLabelText(stats(3, 0));
+  }
+
   async function lively() {
     mockReduce = false;
-    serve(0);
-    await renderRoom();
-    await screen.findByLabelText(stats(0, 0));
+    await quiet();
   }
 
   // 사람 장 번호: 0 뜬 눈, 1 감은 눈, 2·3 왼쪽으로 돌린 고개, 4·5 오른쪽으로 돌린 고개, 6 웃는 얼굴
@@ -581,9 +600,7 @@ describe('움직임', () => {
 
     test('동작 줄이기를 켜면 펫을 눌러도 움직이지 않고 웃는 얼굴로 말만 한다', async () => {
       random.mockReturnValue(0.99);
-      serve(0);
-      await renderRoom();
-      await screen.findByLabelText(stats(0, 0));
+      await quiet();
       await fireEvent.press(petButton());
 
       // 졸기를 골라도 졸지 않고 펫을 누를 때 하는 말을 한다
@@ -595,10 +612,260 @@ describe('움직임', () => {
     });
   });
 
+  describe('별 떨어뜨리기', () => {
+    // 말은 Math.random으로 고른다(0이면 목록의 처음)
+    let random: jest.SpyInstance<number, []>;
+    beforeEach(() => {
+      random = jest.spyOn(Math, 'random').mockReturnValue(0);
+    });
+    afterEach(() => random.mockRestore());
+    const sparkles = () => screen.queryAllByTestId('pet-sparkle');
+    // 유리병을 마지막으로 그린 인자(쌓인 별 수, 떨어지는 별 자리)
+    const jar = () => mockStarJar.mock.lastCall;
+
+    // 펫 장 번호 8은 반짝 눈, 사람 장 번호 6은 웃는 얼굴이다
+    test('그동안 모은 별을 병목에서 하나씩 떨어뜨려 쌓고, 그동안 펫은 반짝 눈으로 보고 사람은 웃으며, 다 쌓이면 펫이 떨어진 별 수를 말한다', async () => {
+      mockReduce = false;
+      await seen(3);
+      serve(5);
+      await renderRoom();
+      expect(await screen.findByLabelText(stats(3, 0))).toBeOnTheScreen();
+      // 떨어뜨리기 전에 저장해서, 다른 탭에 다녀와도 다시 떨어지지 않는다
+      expect(await AsyncStorage.getItem('seen-stars:7')).toBe('5');
+      expect(shown('room-pet')).toBe(8);
+      expect(sparkles()).toHaveLength(2);
+      expect(shown('room-person')).toBe(6);
+      expect(jar()).toEqual([3, undefined]);
+
+      // 0.7초 뒤 네 번째 별이 병목에서 떨어지기 시작한다
+      await wait(700);
+      expect(jar()).toEqual([3, [8, 1]]);
+      // 떨어지는 동안 펫을 눌러도 반응하지 않는다
+      await fireEvent.press(
+        screen.getByRole('button', { name: '콩이 쓰다듬기' }),
+      );
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      // 0.05초마다 한 장씩 여덟 장 떨어진 뒤 쌓인다
+      await wait(50 * 7);
+      expect(screen.getByLabelText(stats(3, 0))).toBeOnTheScreen();
+      await wait(50);
+      expect(screen.getByLabelText(stats(4, 0))).toBeOnTheScreen();
+      expect(jar()).toEqual([4, undefined]);
+
+      // 0.15초 쉬고 다섯 번째 별이 떨어져 쌓인 뒤, 0.15초가 지나면 말한다
+      await wait(150 + 50 * 8);
+      expect(screen.getByLabelText(stats(5, 0))).toBeOnTheScreen();
+      await wait(149);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      await wait(1);
+      expect(screen.getByLabelText('콩이, 별 2개 들어왔어!')).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(8);
+      expect(sparkles()).toHaveLength(2);
+      // 사람은 웃음을 멈추고 말하는 펫을 본다
+      expect(shown('room-person')).toBe(4);
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      expect(sparkles()).toHaveLength(0);
+      expect(shown('room-pet')).toBeLessThan(4);
+
+      // 한 말은 탭을 바꿔 펫을 다시 그려도 다시 하지 않는다
+      mockFocused = false;
+      await screen.rerender(room());
+      mockFocused = true;
+      await screen.rerender(room());
+      await act(async () => {});
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('반짝이 둘은 거의 켜져 있다가 하나씩 잠깐 꺼진다', async () => {
+      mockReduce = false;
+      await seen(3);
+      serve(5);
+      await renderRoom();
+      await screen.findByLabelText(stats(3, 0));
+      const lit = () =>
+        sparkles().map(
+          (spark) => StyleSheet.flatten(styleOf(spark))?.opacity !== 0,
+        );
+      expect(lit()).toEqual([true, true]);
+      await wait(450);
+      expect(lit()).toEqual([false, true]);
+      await wait(150);
+      expect(lit()).toEqual([true, true]);
+      await wait(450);
+      expect(lit()).toEqual([true, false]);
+    });
+
+    test('병이 가득 차면 가득 찬 병을 잠깐 보인 뒤 선반의 작은 병으로 옮기고 새 병에 나머지를 떨어뜨리며, 병이 찼다고 말한다', async () => {
+      mockReduce = false;
+      await seen(15);
+      serve(17);
+      await renderRoom();
+      expect(await screen.findByLabelText(stats(15, 0))).toBeOnTheScreen();
+      // 16번째 별은 세 장 떨어져 쌓이고, 가득 찬 병을 0.9초 보인다
+      await wait(700 + 50 * 3);
+      expect(screen.getByLabelText(stats(16, 0))).toBeOnTheScreen();
+      expect(jar()).toEqual([16]);
+      expect(mockRoomBackground).toHaveBeenLastCalledWith(
+        expect.anything(),
+        0,
+        [],
+      );
+      await wait(899);
+      expect(screen.getByLabelText(stats(16, 0))).toBeOnTheScreen();
+      await wait(1);
+      expect(screen.getByLabelText(stats(0, 1))).toBeOnTheScreen();
+      expect(mockRoomBackground).toHaveBeenLastCalledWith(
+        expect.anything(),
+        1,
+        [],
+      );
+      // 17번째 별이 새 병 바닥에 아홉 장 떨어져 쌓이고, 병이 찼다고 말한다
+      await wait(150 + 50 * 9);
+      expect(screen.getByLabelText(stats(1, 1))).toBeOnTheScreen();
+      await wait(150);
+      expect(
+        screen.getByLabelText('콩이, 병 하나가 가득 찼어!'),
+      ).toBeOnTheScreen();
+    });
+
+    test('동작 줄이기를 켜면 떨어뜨리지 않고 다 쌓인 병을 보이며 반짝 눈으로 말한다', async () => {
+      await seen(3);
+      serve(5);
+      await renderRoom();
+      expect(await screen.findByLabelText(stats(5, 0))).toBeOnTheScreen();
+      expect(screen.getByLabelText('콩이, 별 2개 들어왔어!')).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(8);
+      expect(sparkles()).toHaveLength(2);
+      expect(mockStarJar.mock.calls.some(([, fall]) => fall)).toBe(false);
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('별이 줄었으면 떨어뜨리지 않고 지금 수로 맞추고, 본 적이 없으면 지금 병에 든 별만 떨어뜨린다', async () => {
+      mockReduce = false;
+      await seen(9);
+      serve(4, 37);
+      await renderRoom();
+      expect(await screen.findByLabelText(stats(4, 0))).toBeOnTheScreen();
+      expect(shown('room-pet')).toBeLessThan(4);
+      expect(await AsyncStorage.getItem('seen-stars:7')).toBe('4');
+      await wait(5000);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+
+      // 다시 깐 앱처럼 저장한 값이 없으면 가득 찬 병 둘은 그대로 두고 지금 병의 별 다섯을 떨어뜨린다
+      await AsyncStorage.clear();
+      mockFocused = false;
+      await screen.rerender(room());
+      mockFocused = true;
+      await screen.rerender(room());
+      expect(await screen.findByLabelText(stats(0, 2))).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(8);
+      await wait(10000);
+      expect(screen.getByLabelText(stats(5, 2))).toBeOnTheScreen();
+      expect(screen.getByLabelText('콩이, 별 5개 들어왔어!')).toBeOnTheScreen();
+    });
+
+    test('떨어지는 중에 다른 탭으로 가면 멈추고 다 쌓인 병을 보이며, 돌아와도 다시 떨어뜨리지 않는다', async () => {
+      mockReduce = false;
+      await seen(3);
+      const calls = serve(5);
+      await renderRoom();
+      await screen.findByLabelText(stats(3, 0));
+      await wait(800);
+      mockFocused = false;
+      await screen.rerender(room());
+      expect(screen.getByLabelText(stats(5, 0))).toBeOnTheScreen();
+      await wait(5000);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+
+      mockFocused = true;
+      await screen.rerender(room());
+      await act(async () => {});
+      expect(calls).toHaveLength(2);
+      expect(screen.getByLabelText(stats(5, 0))).toBeOnTheScreen();
+      expect(shown('room-pet')).toBeLessThan(4);
+      await wait(5000);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('별이 없으면 탭으로 올 때마다 펫이 별을 모으는 방법을 한 번 알리고, 꾸미기에서 물건을 놓아 다시 받을 때는 알리지 않는다', async () => {
+      const calls = mockApi((method, path) => {
+        if (method === 'PUT') return [204];
+        if (path === '/me/items')
+          return [
+            200,
+            {
+              items: [
+                {
+                  id: 12,
+                  title: '스트레칭',
+                  kind: 'pot',
+                  slot: null,
+                  days: 2,
+                  deleted: false,
+                },
+              ],
+            },
+          ];
+        return [200, { stars: 0, items: [] }];
+      });
+      mockReduce = false;
+      await renderRoom();
+      expect(
+        await screen.findByLabelText(
+          '콩이, 할 일을 끝내면 저 병에 별이 들어와!',
+        ),
+      ).toBeOnTheScreen();
+      // 뛰지 않고 웃는 얼굴로 말한다
+      expect(shown('room-pet')).toBe(5);
+      expect(sparkles()).toHaveLength(0);
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+
+      await fireEvent.press(screen.getByRole('button', { name: '방 꾸미기' }));
+      await fireEvent.press(
+        await screen.findByRole('button', { name: '화분 칸 1, 빈 칸' }),
+      );
+      await act(() =>
+        fireEvent.press(screen.getByRole('button', { name: '스트레칭' })),
+      );
+      expect(calls.filter(({ path }) => path === '/me/room')).toHaveLength(2);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+
+      // 탭으로 다시 오면 다시 알리고, 바로 앞 말은 고르지 않는다
+      mockFocused = false;
+      await screen.rerender(room());
+      mockFocused = true;
+      await screen.rerender(room());
+      expect(
+        await screen.findByLabelText(
+          '콩이, 할 일 하나에 별 하나! 같이 모아 보자',
+        ),
+      ).toBeOnTheScreen();
+    });
+
+    test('탭으로 돌아오면 새로 받은 방으로 정해서, 그 사이 「오늘」에서 모은 별은 빈 병 안내 없이 떨어뜨린다', async () => {
+      const calls = serve(0, 1);
+      await renderRoom();
+      await screen.findByLabelText('콩이, 할 일을 끝내면 저 병에 별이 들어와!');
+      await wait(2600);
+
+      mockFocused = false;
+      await screen.rerender(room());
+      mockFocused = true;
+      await screen.rerender(room());
+      expect(
+        await screen.findByLabelText('콩이, 별 하나 들어왔어!'),
+      ).toBeOnTheScreen();
+      expect(calls).toHaveLength(2);
+      expect(screen.queryByLabelText(/할 일을 끝내면|할 일 하나에/)).toBeNull();
+    });
+  });
+
   test('동작 줄이기를 켰거나 다른 탭에 있으면 움직이지 않는다', async () => {
-    serve(0);
-    await renderRoom();
-    await screen.findByLabelText(stats(0, 0));
+    await quiet();
     const still = left('room-pet');
     await wait(60000);
     expect(shown('room-person')).toBe(0);

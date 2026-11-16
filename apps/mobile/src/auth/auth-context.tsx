@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { deviceTimeZone } from '../day-settings';
+import { clearSeenStars } from '../room/seen-stars';
 import * as api from './api';
 import * as google from './google';
 import {
@@ -198,8 +199,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await google.signOutOfGoogle();
   }
 
+  // 계정을 지우면 기기에 둔 그 회원의 값(마지막으로 본 별 수)도 지운다
   async function deleteAccount(): Promise<void> {
+    const id = me?.id;
     await withSession(api.deleteAccount);
+    if (id !== undefined) await clearSeenStars(id);
     await endSession(null);
     await google.revokeGoogleAccess();
   }
