@@ -1,4 +1,4 @@
-// 앱 회원의 내 방(유리병의 별)
+// 앱 회원의 내 방(유리병의 별, 키울 물건)
 import {
   type MiddlewareConsumer,
   Module,
@@ -7,12 +7,13 @@ import {
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
 import { TodoCompletion } from '../todos/todo-completion.entity.js';
+import { Todo } from '../todos/todo.entity.js';
 import { UsersModule } from '../users/users.module.js';
 import { RoomController } from './room.controller.js';
 import { RoomsService } from './rooms.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TodoCompletion]), UsersModule],
+  imports: [TypeOrmModule.forFeature([TodoCompletion, Todo]), UsersModule],
   controllers: [RoomController],
   providers: [RoomsService],
 })

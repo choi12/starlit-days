@@ -95,6 +95,12 @@ describe('할 일', () => {
     return (await day(date)).todos.map(({ title }) => title);
   }
 
+  // 물건이 놓인 칸은 응답에 없어서 표에서 읽는다
+  async function placed(id: number) {
+    const { itemKind, itemSlot } = await todos.findOneByOrFail({ id });
+    return { itemKind, itemSlot };
+  }
+
   function setNow(date: Date) {
     vi.setSystemTime(date);
   }
@@ -170,6 +176,7 @@ describe('할 일', () => {
       title: '은행 가기',
       date: '2026-11-18',
       weekdays: null,
+      item: null,
       done: false,
     });
     const res = await call('GET', '/todos');
@@ -186,9 +193,21 @@ describe('할 일', () => {
   });
 
   it('반복 할 일은 만든 날부터 고른 요일에 나온다', async () => {
-    const todo = await create({ title: '운동', weekdays: [5, 1, 3] });
-    expect(todo).toMatchObject({ date: '2026-11-18', weekdays: [1, 3, 5] });
-    await create({ title: '물 마시기', weekdays: [1, 2, 3, 4, 5, 6, 7] });
+    const todo = await create({
+      title: '운동',
+      weekdays: [5, 1, 3],
+      item: 'shoes',
+    });
+    expect(todo).toMatchObject({
+      date: '2026-11-18',
+      weekdays: [1, 3, 5],
+      item: 'shoes',
+    });
+    await create({
+      title: '물 마시기',
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      item: 'pot',
+    });
 
     expect(await titlesOn('2026-11-16')).toEqual([]); // 만들기 전 월요일
     expect(await titlesOn('2026-11-18')).toEqual(['운동', '물 마시기']);
@@ -212,11 +231,15 @@ describe('할 일', () => {
       { title: '물', date: '2026-11-18', weekdays: [1] },
       { title: '물', date: '2026-11-18', note: '메모' },
       { title: '물' },
-      { title: '물', weekdays: [] },
-      { title: '물', weekdays: [0] },
-      { title: '물', weekdays: [8] },
-      { title: '물', weekdays: [1, 1] },
-      { title: '물', weekdays: [1.5] },
+      { title: '물', weekdays: [], item: 'pot' },
+      { title: '물', weekdays: [0], item: 'pot' },
+      { title: '물', weekdays: [8], item: 'pot' },
+      { title: '물', weekdays: [1, 1], item: 'pot' },
+      { title: '물', weekdays: [1.5], item: 'pot' },
+      { title: '물', weekdays: [1] },
+      { title: '물', weekdays: [1], item: 'lamp' },
+      { title: '물', weekdays: [1], item: null },
+      { title: '물', date: '2026-11-18', item: 'pot' },
     ]) {
       const res = await call('POST', '/todos', { body });
       expect(res.statusCode, JSON.stringify(body)).toBe(400);
@@ -232,7 +255,11 @@ describe('할 일', () => {
   });
 
   it('지난 날은 체크하고 앞으로 올 날은 체크하지 않는다', async () => {
-    const { id } = await create({ title: '운동', weekdays: [1, 3, 5] });
+    const { id } = await create({
+      title: '운동',
+      weekdays: [1, 3, 5],
+      item: 'shoes',
+    });
     expect(
       (await call('PUT', `/todos/${id}/completions/2026-11-18`)).statusCode,
     ).toBe(204);
@@ -284,7 +311,11 @@ describe('할 일', () => {
 
   it('제목과 날짜·요일을 고치고, 종류는 바꾸지 않는다', async () => {
     const once = await create({ title: '은행', date: '2026-11-18' });
-    const repeat = await create({ title: '운동', weekdays: [3] });
+    const repeat = await create({
+      title: '운동',
+      weekdays: [3],
+      item: 'shoes',
+    });
 
     expect(
       (
@@ -312,7 +343,9 @@ describe('할 일', () => {
 
     for (const [id, body] of [
       [once.id, { weekdays: [1] }],
+      [once.id, { item: 'pot' }],
       [repeat.id, { date: '2026-11-25' }],
+      [repeat.id, { item: 'lamp' }],
       [once.id, { title: '' }],
       [once.id, { done: true }],
     ] as const) {
@@ -346,7 +379,11 @@ describe('할 일', () => {
   });
 
   it('지운 할 일은 보이지 않고, 끝낸 기록과 행은 남는다', async () => {
-    const { id } = await create({ title: '운동', weekdays: [3] });
+    const { id } = await create({
+      title: '운동',
+      weekdays: [3],
+      item: 'shoes',
+    });
     await call('PUT', `/todos/${id}/completions/2026-11-18`);
     expect((await call('DELETE', `/todos/${id}`)).statusCode).toBe(204);
     // 다시 지워도 성공이다
@@ -374,7 +411,7 @@ describe('할 일', () => {
     const left = await create({ title: '은행 가기', date: '2026-11-18' });
     const done = await create({ title: '택배', date: '2026-11-18' });
     await call('PUT', `/todos/${done.id}/completions/2026-11-18`);
-    await create({ title: '운동', weekdays: [3] });
+    await create({ title: '운동', weekdays: [3], item: 'shoes' });
     const later = await create({ title: '병원', date: '2026-11-19' });
     const gone = await create({ title: '세탁소', date: '2026-11-18' });
     await call('DELETE', `/todos/${gone.id}`);
@@ -439,8 +476,129 @@ describe('할 일', () => {
     }
   });
 
+  it('반복 할 일의 물건은 그 종류의 빈 칸에 앞에서부터 놓이고, 칸이 차면 놓이지 않는다', async () => {
+    const pots: TodoView[] = [];
+    for (const title of ['물', '영양제', '스트레칭']) {
+      pots.push(await create({ title, weekdays: [3], item: 'pot' }));
+    }
+    expect(pots.map(({ item }) => item)).toEqual(['pot', 'pot', 'pot']);
+    expect(await Promise.all(pots.map(({ id }) => placed(id)))).toEqual([
+      { itemKind: 'pot', itemSlot: 0 },
+      { itemKind: 'pot', itemSlot: 1 },
+      { itemKind: 'pot', itemSlot: null },
+    ]);
+
+    // 지운 할 일의 물건도 칸을 차지한다
+    await call('DELETE', `/todos/${pots[0].id}`);
+    const walk = await create({ title: '산책', weekdays: [3], item: 'pot' });
+    expect((await placed(walk.id)).itemSlot).toBeNull();
+
+    // 종류마다, 회원마다 따로 센다
+    const frame = await create({ title: '그림', weekdays: [3], item: 'frame' });
+    expect((await placed(frame.id)).itemSlot).toBe(0);
+    const other = await member();
+    const theirs = await create(
+      { title: '물', weekdays: [3], item: 'pot' },
+      other.token,
+    );
+    expect((await placed(theirs.id)).itemSlot).toBe(0);
+  });
+
+  it('물건 종류를 바꾸면 놓였던 칸을 비우고 새 종류의 빈 칸에 놓는다', async () => {
+    const water = await create({ title: '물', weekdays: [3], item: 'pot' });
+    const vitamin = await create({
+      title: '영양제',
+      weekdays: [3],
+      item: 'pot',
+    });
+    await call('PUT', `/todos/${water.id}/completions/2026-11-18`);
+
+    const res = await call('PATCH', `/todos/${water.id}`, {
+      body: { item: 'frame' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await placed(water.id)).toEqual({ itemKind: 'frame', itemSlot: 0 });
+    expect((await day()).todos[0]).toMatchObject({ item: 'frame', done: true });
+    // 비운 화분 칸에 새 화분이 놓인다
+    const walk = await create({ title: '산책', weekdays: [3], item: 'pot' });
+    expect((await placed(walk.id)).itemSlot).toBe(0);
+
+    // 같은 종류를 보내면 칸은 그대로다
+    await call('PATCH', `/todos/${vitamin.id}`, {
+      body: { title: '비타민', item: 'pot' },
+    });
+    expect(await placed(vitamin.id)).toEqual({ itemKind: 'pot', itemSlot: 1 });
+    // 칸이 다 찬 종류로 바꾸면 방에 놓이지 않는다
+    await call('PATCH', `/todos/${walk.id}`, { body: { item: 'frame' } });
+    expect(await placed(walk.id)).toEqual({
+      itemKind: 'frame',
+      itemSlot: null,
+    });
+  });
+
+  it('물건을 고르기 전에 만든 반복 할 일은 물건을 골라야 고칠 수 있다', async () => {
+    const { id } = await create({
+      title: '운동',
+      weekdays: [3],
+      item: 'shoes',
+    });
+    // 물건 칸이 생기기 전에 만든 반복 할 일처럼 비운다
+    await todos.update({ id }, { itemKind: null, itemSlot: null });
+    expect((await day()).todos[0].item).toBeNull();
+
+    for (const body of [{ title: '달리기' }, { weekdays: [1] }]) {
+      const res = await call('PATCH', `/todos/${id}`, { body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'item-required' });
+    }
+    expect(await todos.findOneByOrFail({ id })).toMatchObject({
+      title: '운동',
+      weekdays: 4,
+    });
+
+    const res = await call('PATCH', `/todos/${id}`, {
+      body: { title: '달리기', item: 'shoes' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await placed(id)).toEqual({ itemKind: 'shoes', itemSlot: 0 });
+    expect(
+      (await call('PATCH', `/todos/${id}`, { body: { title: '아침 달리기' } }))
+        .statusCode,
+    ).toBe(204);
+  });
+
+  it('동시에 물건을 골라도 한 칸에 하나만 놓인다', async () => {
+    const pots = await Promise.all(
+      ['물', '영양제', '스트레칭', '산책'].map((title) =>
+        create({ title, weekdays: [3], item: 'pot' }),
+      ),
+    );
+    const slots = await Promise.all(
+      pots.map(async ({ id }) => (await placed(id)).itemSlot),
+    );
+    expect(slots.filter((slot) => slot !== null).sort()).toEqual([0, 1]);
+
+    // 액자 칸은 하나다
+    const changes = await Promise.all(
+      pots.map(({ id }) =>
+        call('PATCH', `/todos/${id}`, { body: { item: 'frame' } }),
+      ),
+    );
+    expect(changes.map(({ statusCode }) => statusCode)).toEqual([
+      204, 204, 204, 204,
+    ]);
+    const frames = await Promise.all(
+      pots.map(async ({ id }) => (await placed(id)).itemSlot),
+    );
+    expect(frames.filter((slot) => slot !== null)).toEqual([0]);
+  });
+
   it('계정을 지우면 할 일과 끝낸 기록이 같이 지워진다', async () => {
-    const { id } = await create({ title: '운동', weekdays: [3] });
+    const { id } = await create({
+      title: '운동',
+      weekdays: [3],
+      item: 'shoes',
+    });
     await call('PUT', `/todos/${id}/completions/2026-11-18`);
     expect((await call('DELETE', '/me')).statusCode).toBe(204);
     expect(await todos.count()).toBe(0);

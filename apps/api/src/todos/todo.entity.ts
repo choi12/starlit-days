@@ -1,7 +1,9 @@
 // 회원의 할 일 한 건을 담는 todos 표. 지워도 행은 남기고(탈퇴하면 같이 지워진다) 지운 때만 적는다
+import type { RoomItemKind } from '@starlit-days/pixel-art';
 import {
   Column,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -10,8 +12,10 @@ import {
 import { User } from '../users/user.entity.js';
 import { TodoCompletion } from './todo-completion.entity.js';
 
-// 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
+// 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다.
+// 방의 한 칸에는 물건 하나만 놓인다(MySQL 고유 색인은 빈 칸 번호를 여럿 허용한다)
 @Entity('todos')
+@Index(['userId', 'itemKind', 'itemSlot'], { unique: true })
 export class Todo {
   @PrimaryGeneratedColumn({ unsigned: true })
   id!: number;
@@ -35,6 +39,27 @@ export class Todo {
   // 반복 요일 비트(월요일 1, 화요일 2, … 일요일 64). 비어 있으면 한 번짜리다. 만든 뒤 종류는 바꾸지 않는다
   @Column({ type: 'tinyint', unsigned: true, nullable: true })
   weekdays!: number | null;
+
+  // 반복 할 일로 키우는 물건 종류(그림 패키지의 이름). 한 번짜리와 물건을 고르기 전에 만든 반복 할 일은 비어 있다
+  @Column({
+    name: 'item_kind',
+    type: 'varchar',
+    length: 20,
+    charset: 'ascii',
+    collation: 'ascii_bin',
+    nullable: true,
+  })
+  itemKind!: RoomItemKind | null;
+
+  // 물건이 놓인 방의 칸(그 종류 칸의 0부터 센 번호). 비어 있으면 방에 놓이지 않았다.
+  // 할 일을 지워도 물건은 그 칸에 남는다
+  @Column({
+    name: 'item_slot',
+    type: 'tinyint',
+    unsigned: true,
+    nullable: true,
+  })
+  itemSlot!: number | null;
 
   @Column({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt!: Date;

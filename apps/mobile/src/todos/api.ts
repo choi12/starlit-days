@@ -1,13 +1,16 @@
 // 할 일 api(날짜별 목록, 만들기·고치기·지우기, 체크와 취소, 지난 할 일 모두 오늘로)를 부른다
+import type { RoomItemKind } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
 // date는 한 번짜리면 그날, 반복이면 시작한 날이다. weekdays(월요일 1 ~ 일요일 7)가 null이면 한 번짜리다.
+// item은 반복 할 일로 키우는 물건이다(한 번짜리와 물건을 고르기 전에 만든 반복 할 일은 null).
 // done은 받은 목록의 날짜에 끝냈는지다
 export type Todo = {
   id: number;
   title: string;
   date: string;
   weekdays: number[] | null;
+  item: RoomItemKind | null;
   done: boolean;
 };
 
@@ -20,15 +23,17 @@ export type TodoDay = {
   overdue: Todo[];
 };
 
-// 한 번짜리는 날짜를, 반복은 요일을 보낸다. 반복은 오늘부터 시작한다
+// 한 번짜리는 날짜를, 반복은 요일과 키울 물건을 보낸다. 반복은 오늘부터 시작한다
 export type NewTodo =
-  { title: string; date: string } | { title: string; weekdays: number[] };
+  | { title: string; date: string }
+  | { title: string; weekdays: number[]; item: RoomItemKind };
 
-// 바꿀 칸만 보낸다. 한 번짜리는 날짜를, 반복은 요일을 바꿀 수 있다
+// 바꿀 칸만 보낸다. 한 번짜리는 날짜를, 반복은 요일과 물건을 바꿀 수 있다
 export type TodoChanges = {
   title?: string;
   date?: string;
   weekdays?: number[];
+  item?: RoomItemKind;
 };
 
 // date가 없으면 오늘 목록이다

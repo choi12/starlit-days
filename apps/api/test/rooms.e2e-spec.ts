@@ -1,4 +1,5 @@
-// 실제 MySQL로 내 방의 별 수가 끝낸 기록을 따라 늘고 줄며, 지운 할 일의 기록은 세고 다른 회원의 기록은 세지 않는지 확인한다
+// 실제 MySQL로 내 방의 별 수가 끝낸 기록을 따라 늘고 줄며, 지운 할 일의 기록은 세고 다른 회원의 기록은 세지 않는지,
+// 방에 놓인 물건과 끝낸 날 수를 주는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DataSource, type Repository } from 'typeorm';
@@ -15,7 +16,7 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { Room } from '../src/rooms/rooms.service.js';
+import type { Room, RoomItem } from '../src/rooms/rooms.service.js';
 import type { TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { User } from '../src/users/user.entity.js';
@@ -91,10 +92,18 @@ describe('내 방', () => {
     expect(res.statusCode).toBe(204);
   }
 
-  async function stars(as = token): Promise<number> {
+  async function room(as = token): Promise<Room> {
     const res = await call('GET', '/me/room', { as });
     expect(res.statusCode).toBe(200);
-    return res.json<Room>().stars;
+    return res.json<Room>();
+  }
+
+  async function stars(as = token): Promise<number> {
+    return (await room(as)).stars;
+  }
+
+  async function items(as = token): Promise<RoomItem[]> {
+    return (await room(as)).items;
   }
 
   beforeAll(async () => {
@@ -135,16 +144,23 @@ describe('내 방', () => {
     expect(res.json()).toEqual({ error: 'unauthenticated' });
   });
 
-  it('끝낸 기록이 없으면 별이 0개이고, 응답을 저장하지 않게 한다', async () => {
-    await create({ title: '물 마시기', weekdays: EVERY_DAY });
+  it('끝낸 기록이 없으면 별이 0개이고 물건은 0일로 놓이며, 응답을 저장하지 않게 한다', async () => {
+    await create({ title: '물 마시기', weekdays: EVERY_DAY, item: 'pot' });
     const res = await call('GET', '/me/room');
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ stars: 0 });
+    expect(res.json()).toEqual({
+      stars: 0,
+      items: [{ kind: 'pot', slot: 0, days: 0 }],
+    });
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('끝낸 기록마다 별이 하나씩이고, 체크를 취소하면 그 별만 빠진다', async () => {
-    const water = await create({ title: '물 마시기', weekdays: EVERY_DAY });
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
     const bank = await create({ title: '은행 가기', date: '2026-11-18' });
     await check(water, '2026-11-18');
     await check(bank, '2026-11-18');
@@ -158,7 +174,11 @@ describe('내 방', () => {
   });
 
   it('지운 할 일의 기록도 센다', async () => {
-    const water = await create({ title: '물 마시기', weekdays: EVERY_DAY });
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
     await check(water, '2026-11-18');
     const res = await call('DELETE', `/todos/${water.id}`);
     expect(res.statusCode).toBe(204);
@@ -169,9 +189,44 @@ describe('내 방', () => {
     const other = await member();
     const theirs = await create({ title: '산책', date: '2026-11-18' }, other);
     await check(theirs, '2026-11-18', true, other);
-    const mine = await create({ title: '물 마시기', weekdays: EVERY_DAY });
+    const mine = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
     await check(mine, '2026-11-18');
     expect(await stars()).toBe(1);
     expect(await stars(other)).toBe(1);
+  });
+
+  it('방에 놓인 물건마다 끝낸 날 수를 주고, 지운 할 일의 물건도 준다', async () => {
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
+    const run = await create({ title: '달리기', weekdays: [3], item: 'shoes' });
+    await create({ title: '은행 가기', date: '2026-11-18' });
+    await check(water, '2026-11-18');
+    await check(run, '2026-11-18');
+    vi.setSystemTime(new Date(WED_NOON.getTime() + DAY_MS));
+    await check(water, '2026-11-19');
+    expect(await items()).toEqual([
+      { kind: 'pot', slot: 0, days: 2 },
+      { kind: 'shoes', slot: 0, days: 1 },
+    ]);
+
+    expect((await call('DELETE', `/todos/${water.id}`)).statusCode).toBe(204);
+    expect(await items()).toContainEqual({ kind: 'pot', slot: 0, days: 2 });
+  });
+
+  it('칸에 놓이지 않은 물건과 다른 회원의 물건은 주지 않는다', async () => {
+    // 액자 칸은 하나다
+    await create({ title: '그림 그리기', weekdays: [1], item: 'frame' });
+    await create({ title: '사진 찍기', weekdays: [2], item: 'frame' });
+    const other = await member();
+    await create({ title: '책 읽기', weekdays: [3], item: 'shelf' }, other);
+    expect(await items()).toEqual([{ kind: 'frame', slot: 0, days: 0 }]);
+    expect(await items(other)).toEqual([{ kind: 'shelf', slot: 0, days: 0 }]);
   });
 });

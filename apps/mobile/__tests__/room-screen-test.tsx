@@ -1,4 +1,5 @@
-// 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이는지 확인하는 테스트
+// 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
+// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
@@ -17,6 +18,16 @@ jest.mock('../src/auth/auth-context', () => ({
   }),
 }));
 const mockAvatar = DEFAULT_AVATARS.f;
+// 배경을 그릴 때 받은 물건을 본다
+jest.mock('@starlit-days/pixel-art', () => {
+  const actual = jest.requireActual<typeof import('@starlit-days/pixel-art')>(
+    '@starlit-days/pixel-art',
+  );
+  return { ...actual, roomBackground: jest.fn(actual.roomBackground) };
+});
+const { roomBackground: mockRoomBackground } = jest.requireMock<{
+  roomBackground: jest.Mock;
+}>('@starlit-days/pixel-art');
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 // 탭이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
@@ -40,7 +51,7 @@ function serve(...replies: (number | [number])[]) {
     const reply = replies.length > 1 ? replies.shift()! : replies[0];
     return Array.isArray(reply)
       ? [reply[0], { error: 'boom' }]
-      : [200, { stars: reply }];
+      : [200, { stars: reply, items: [] }];
   });
 }
 
@@ -90,6 +101,27 @@ test('화면을 잰 뒤 방을 그리고, 위에 지금 병의 별 수와 가득
     'GET /me/room',
   ]);
   expect(calls[0].authorization).toBe('Bearer session-1');
+});
+
+test('방에 놓인 물건을 배경과 함께 그리고, 화면 읽기 프로그램에 종류를 알린다', async () => {
+  const items = [
+    { kind: 'shelf', slot: 0, days: 3 },
+    { kind: 'pot', slot: 0, days: 1 },
+    { kind: 'pot', slot: 1, days: 0 },
+  ];
+  mockApi(() => [200, { stars: 4, items }]);
+  await renderRoom();
+
+  expect(
+    await screen.findByRole('image', {
+      name: '내 캐릭터와 펫이 있는 방. 놓인 물건은 화분, 책장',
+    }),
+  ).toBeOnTheScreen();
+  expect(mockRoomBackground).toHaveBeenLastCalledWith(
+    expect.anything(),
+    0,
+    items,
+  );
 });
 
 test('넓은 화면에서는 방을 가운데 480dp 폭으로 그린다', async () => {
