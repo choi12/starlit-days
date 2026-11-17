@@ -1,4 +1,4 @@
-// 앱 회원 목록과 전체 회원 수. 최근 가입부터 보이고, 구글 계정 번호는 서버가 빼고 준다
+// 앱 회원 목록과 전체 회원 수. 최근 가입부터 닉네임·동의한 이용 규칙 판과 함께 보이고, 구글 계정 번호는 서버가 빼고 준다
 import { redirect } from 'react-router';
 import {
   ApiError,
@@ -63,6 +63,9 @@ function ListSection({ list }: { list: Page<UserListRow> }) {
               <tr>
                 <th scope="col">번호</th>
                 <th scope="col" className="text">
+                  닉네임
+                </th>
+                <th scope="col" className="text">
                   가입 시각
                 </th>
                 <th scope="col" className="text">
@@ -71,12 +74,16 @@ function ListSection({ list }: { list: Page<UserListRow> }) {
                 <th scope="col" className="text">
                   로그인 수단
                 </th>
+                <th scope="col" className="text">
+                  이용 규칙
+                </th>
               </tr>
             </thead>
             <tbody>
               {list.rows.map((row) => (
                 <tr key={row.id}>
                   <th scope="row">{row.id}</th>
+                  <td className="text">{row.nickname ?? '–'}</td>
                   <td className="text">
                     {dateTime.format(new Date(row.createdAt))}
                   </td>
@@ -88,6 +95,7 @@ function ListSection({ list }: { list: Page<UserListRow> }) {
                       .map((provider) => PROVIDER_LABELS[provider])
                       .join(', ')}
                   </td>
+                  <td className="text">{row.rulesVersion ?? '–'}</td>
                 </tr>
               ))}
             </tbody>
@@ -96,7 +104,8 @@ function ListSection({ list }: { list: Page<UserListRow> }) {
       )}
       <p className="note">
         마지막 로그인은 앱이 새 세션을 받은 때입니다(가입, 로그인, 30일마다 다시
-        로그인). 목록을 볼 때마다 화면에 보인 회원 번호가 접속기록에 남습니다.
+        로그인). 이용 규칙은 회원이 가장 늦게 동의한 판입니다. 목록을 볼 때마다
+        화면에 보인 회원 번호가 접속기록에 남습니다.
       </p>
       <Pager page={list.page} pageSize={list.pageSize} total={list.total} />
     </section>

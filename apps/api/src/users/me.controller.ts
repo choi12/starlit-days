@@ -1,7 +1,8 @@
-// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
+// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·닉네임·이용 규칙 동의·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -13,8 +14,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { parseAvatar } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { parseBody } from '../common/parse-body.js';
+import { hasBannedWord } from '../moderation/banned-words.js';
 import { daySettingsBody } from './day-settings.js';
+import { nicknameBody, rulesAgreementBody } from './names.js';
 import { isPetKind, petNameBody } from './pet-names.js';
 import { CurrentUserId, UserSessionGuard } from './user-session.guard.js';
 import { type Me, UsersService } from './users.service.js';
@@ -55,6 +59,32 @@ export class MeController {
       throw new BadRequestException({ error: 'invalid-pet' });
     const { name } = parseBody(petNameBody, body);
     await this.users.savePetName(userId, pet, name);
+  }
+
+  // 닉네임 화면에서 이용 규칙에 동의한다. 앱이 보여 준 판이 지금 판이 아니면(옛 앱) 409다
+  @Put('rules-agreement')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async agreeToRules(
+    @CurrentUserId() userId: number,
+    @Body() body: unknown,
+  ): Promise<void> {
+    const { version } = parseBody(rulesAgreementBody, body);
+    if (version !== RULES_VERSION)
+      throw new ConflictException({ error: 'rules-outdated' });
+    await this.users.agreeToRules(userId);
+  }
+
+  // 가입 흐름의 닉네임 화면과 설정에서 바꿀 때 같은 요청이다. 금칙어가 있으면 400 banned-word다
+  @Put('nickname')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async saveNickname(
+    @CurrentUserId() userId: number,
+    @Body() body: unknown,
+  ): Promise<void> {
+    const { nickname } = parseBody(nicknameBody, body);
+    if (hasBannedWord(nickname))
+      throw new BadRequestException({ error: 'banned-word' });
+    await this.users.saveNickname(userId, nickname);
   }
 
   // 하루가 바뀌는 시각과 그 시각을 세는 기기 시간대를 함께 바꾼다

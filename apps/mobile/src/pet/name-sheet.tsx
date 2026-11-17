@@ -2,8 +2,8 @@
 // 키보드가 뜨면 창이 키보드 위로 올라간다
 import {
   PET_KINDS,
-  PET_NAME_MAX_LENGTH,
-  normalizePetName,
+  NAME_MAX_LENGTH,
+  normalizeName,
   type PetKind,
 } from '@starlit-days/pixel-art';
 import { useState } from 'react';
@@ -12,7 +12,7 @@ import { Sheet } from '../ui/sheet';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
-const RULE = `한글·영문·숫자로 ${PET_NAME_MAX_LENGTH}자까지 지을 수 있어요.`;
+const RULE = `한글·영문·숫자로 ${NAME_MAX_LENGTH}자까지 지을 수 있어요.`;
 // 기본 이름을 고르는 버튼. 방에서 처음 물을 때는 지금 이름(기본 이름)을 두고, 꾸미기에서는 지은 이름을 기본 이름으로 돌린다
 const KEEP = { ask: '그대로 둘래', rename: '기본 이름으로' };
 
@@ -55,7 +55,7 @@ function NameForm({
       setProblem('blank');
       return;
     }
-    const next = normalizePetName(text);
+    const next = normalizeName(text);
     setProblem(next === null ? 'rule' : null);
     if (next !== null) onAnswer(next);
   }

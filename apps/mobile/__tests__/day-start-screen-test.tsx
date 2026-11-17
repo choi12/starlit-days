@@ -34,6 +34,8 @@ beforeEach(() => {
     id: 7,
     createdAt: '2026-11-15T03:00:00.000Z',
     avatar: null,
+    nickname: null,
+    rulesVersion: null,
     petNames: {},
     dayStartHour: null,
     timeZone: null,

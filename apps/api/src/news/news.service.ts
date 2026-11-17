@@ -1,4 +1,4 @@
-// 방 주인이 받은 소식(그날 놀러 온 이웃 수와 응원한 이웃의 모습)을 날마다 모으고, 본 시각을 남기고, 지난 방문 기록을 지운다
+// 방 주인이 받은 소식(그날 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임)을 날마다 모으고, 본 시각을 남기고, 지난 방문 기록을 지운다
 import {
   ConflictException,
   Injectable,
@@ -15,11 +15,14 @@ import { toAvatar } from '../users/users.service.js';
 // 소식은 방 주인의 오늘부터 이 날 수만큼(오늘 − 29일까지) 보이고, 그보다 지난 방문 기록은 지운다
 export const NEWS_DAYS = 30;
 
-// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃의 모습(늦게 응원한 순)이다
+// 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다
+export type Cheerer = { avatar: Avatar; nickname: string | null };
+
+// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃(늦게 응원한 순)이다
 export type NewsDay = {
   day: string;
   visitors: number;
-  cheers: Avatar[];
+  cheers: Cheerer[];
 };
 
 // today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다.
@@ -63,14 +66,21 @@ export class NewsService {
         .orderBy('visit.cheeredAt', 'DESC')
         .getRawMany<{ day: string; visitorId: number }>(),
     ]);
+    const ids = [...new Set(cheers.map((c) => c.visitorId))];
+    const [avatarRows, members] =
+      ids.length === 0
+        ? [[], []]
+        : await Promise.all([
+            manager.findBy(UserAvatar, { userId: In(ids) }),
+            manager.find(User, {
+              select: { id: true, nickname: true },
+              where: { id: In(ids) },
+            }),
+          ]);
     const avatars = new Map(
-      (cheers.length === 0
-        ? []
-        : await manager.findBy(UserAvatar, {
-            userId: In([...new Set(cheers.map((c) => c.visitorId))]),
-          })
-      ).map((row) => [row.userId, toAvatar(row)]),
+      avatarRows.map((row) => [row.userId, toAvatar(row)]),
     );
+    const nicknames = new Map(members.map((m) => [m.id, m.nickname]));
     return {
       today,
       days: days.map(({ day, visitors }) => ({
@@ -79,7 +89,9 @@ export class NewsService {
         // 이웃 방을 여는 회원은 모습이 있다. 그 사이 탈퇴했으면 그 줄도 지워졌다
         cheers: cheers.flatMap((c) => {
           const avatar = c.day === day ? avatars.get(c.visitorId) : undefined;
-          return avatar ? [avatar] : [];
+          return avatar
+            ? [{ avatar, nickname: nicknames.get(c.visitorId) ?? null }]
+            : [];
         }),
       })),
       latest: days.reduce<Date | null>(

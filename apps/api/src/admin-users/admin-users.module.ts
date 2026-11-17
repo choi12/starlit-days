@@ -5,12 +5,13 @@ import { AccessLogsModule } from '../access-logs/access-logs.module.js';
 import { AdminAuthModule } from '../admin-auth/admin-auth.module.js';
 import { User } from '../users/user.entity.js';
 import { UserIdentity } from '../users/user-identity.entity.js';
+import { UserRuleAgreement } from '../users/user-rule-agreement.entity.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, UserIdentity]),
+    TypeOrmModule.forFeature([User, UserIdentity, UserRuleAgreement]),
     AdminAuthModule,
     AccessLogsModule,
   ],

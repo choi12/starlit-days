@@ -150,8 +150,8 @@ export default function AvatarScreen() {
     setError(null);
     try {
       await saveAvatar(avatar);
-      // 처음 고르면 다음 단계인 하루가 바뀌는 시각 화면으로 바꿔 연다
-      if (firstTime) router.replace('/day-start');
+      // 처음 고르면 다음 단계인 닉네임 화면으로 바꿔 연다
+      if (firstTime) router.replace('/nickname');
       else router.back();
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다

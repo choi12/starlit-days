@@ -33,15 +33,26 @@ const DOG_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'dog' };
 const RABBIT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'rabbit' };
 const BEAR_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'bear' };
 
+// 소식에 보이는 응원한 이웃. 회원은 따로 정하지 않으면 닉네임이 「이웃」이다
+const by = (avatar: Avatar, nickname: string | null = '이웃') => ({
+  avatar,
+  nickname,
+});
+
 type MemberOptions = {
   avatar?: Avatar;
+  nickname?: string | null;
   timeZone?: string | null;
   dayStartHour?: number | null;
 };
 
 type NewsBody = {
   today: string;
-  days: { day: string; visitors: number; cheers: Avatar[] }[];
+  days: {
+    day: string;
+    visitors: number;
+    cheers: { avatar: Avatar; nickname: string | null }[];
+  }[];
   latest: string | null;
 };
 
@@ -71,9 +82,10 @@ describe('소식', () => {
     });
   }
 
-  // 모습이 있는 회원을 바로 만든다. 기본은 서울 자정에 하루가 바뀌는 회원이다
+  // 모습이 있는 회원을 바로 만든다. 기본은 닉네임이 「이웃」이고 서울 자정에 하루가 바뀌는 회원이다
   async function member({
     avatar = BEAR_BOY,
+    nickname = '이웃',
     timeZone = 'Asia/Seoul',
     dayStartHour = 0,
   }: MemberOptions = {}): Promise<number> {
@@ -84,6 +96,7 @@ describe('소식', () => {
       lastLoginAt: now,
       timeZone,
       dayStartHour,
+      nickname,
     });
     const id = identifiers[0].id as number;
     await db.getRepository(UserAvatar).insert({
@@ -106,8 +119,11 @@ describe('소식', () => {
   }
 
   // 나를 건물 0번 칸 이웃으로 둔 이웃 회원과 그 세션 토큰
-  async function visitor(avatar?: Avatar): Promise<[number, string]> {
-    const id = await member({ avatar });
+  async function visitor(
+    avatar?: Avatar,
+    nickname?: string | null,
+  ): Promise<[number, string]> {
+    const id = await member({ avatar, nickname });
     await db.getRepository(UserNeighbor).insert({
       userId: id,
       slot: 0,
@@ -231,7 +247,7 @@ describe('소식', () => {
     expect(await unseen(as)).toBe(false);
   });
 
-  it('놀러 온 이웃은 하루에 한 번만 세고, 응원한 이웃의 모습만 늦게 응원한 순으로 보이며, 회원 번호는 주지 않는다', async () => {
+  it('놀러 온 이웃은 하루에 한 번만 세고, 응원한 이웃의 모습·닉네임만 늦게 응원한 순으로 보이며, 회원 번호는 주지 않는다', async () => {
     const [, catGirl] = await visitor(CAT_GIRL);
     const [, dogBoy] = await visitor(DOG_BOY);
     const [, rabbitGirl] = await visitor(RABBIT_GIRL);
@@ -255,10 +271,27 @@ describe('소식', () => {
     expect(res.json()).toEqual({
       today: '2026-11-18',
       days: [
-        { day: '2026-11-18', visitors: 3, cheers: [RABBIT_GIRL, CAT_GIRL] },
+        {
+          day: '2026-11-18',
+          visitors: 3,
+          cheers: [by(RABBIT_GIRL), by(CAT_GIRL)],
+        },
       ],
       latest: lastCheer.toISOString(),
     });
+  });
+
+  it('응원한 이웃의 닉네임은 읽는 때의 것이고, 아직 짓지 않았으면 null이다', async () => {
+    const [catId, catGirl] = await visitor(CAT_GIRL, '나비');
+    const [, dogBoy] = await visitor(DOG_BOY, null);
+    await cheer(catGirl);
+    later(1);
+    await cheer(dogBoy);
+    await users.update({ id: catId }, { nickname: '고양이' });
+    expect((await news()).days[0].cheers).toEqual([
+      by(DOG_BOY, null),
+      by(CAT_GIRL, '고양이'),
+    ]);
   });
 
   it('소식은 방 주인의 하루로 묶어 최근 날부터 오늘 − 29일까지만 보인다', async () => {
@@ -279,8 +312,8 @@ describe('소식', () => {
     expect(body.today).toBe('2026-11-17');
     expect(body.days).toEqual([
       { day: '2026-11-18', visitors: 1, cheers: [] },
-      { day: '2026-11-16', visitors: 2, cheers: [DOG_BOY] },
-      { day: '2026-10-19', visitors: 2, cheers: [CAT_GIRL] },
+      { day: '2026-11-16', visitors: 2, cheers: [by(DOG_BOY)] },
+      { day: '2026-10-19', visitors: 2, cheers: [by(CAT_GIRL)] },
     ]);
     expect(body.latest).toBe('2026-11-18T03:00:00.000Z');
   });
@@ -370,7 +403,7 @@ describe('소식', () => {
     await cheer(dogBoy);
     await users.delete({ id: catId });
     expect((await news()).days).toEqual([
-      { day: '2026-11-18', visitors: 1, cheers: [DOG_BOY] },
+      { day: '2026-11-18', visitors: 1, cheers: [by(DOG_BOY)] },
     ]);
   });
 
@@ -390,7 +423,7 @@ describe('소식', () => {
       [far, '2026-10-19'],
     ]);
     expect((await news(await session(far))).days).toEqual([
-      { day: '2026-10-19', visitors: 1, cheers: [BEAR_BOY] },
+      { day: '2026-10-19', visitors: 1, cheers: [by(BEAR_BOY)] },
     ]);
   });
 });

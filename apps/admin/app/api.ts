@@ -108,12 +108,15 @@ export type AccessLogRow = {
   userIds: number[];
 };
 
-// 회원 목록 한 줄. 서버가 구글 계정 번호를 빼고 준다
+// 회원 목록 한 줄. 서버가 구글 계정 번호를 빼고 준다.
+// nickname은 아직 짓지 않았으면, rulesVersion(가장 늦게 동의한 이용 규칙 판)은 아직 동의하지 않았으면 null이다
 export type UserListRow = {
   id: number;
+  nickname: string | null;
   createdAt: string;
   lastLoginAt: string;
   providers: 'google'[];
+  rulesVersion: string | null;
 };
 
 // 쪽(빈 값은 1쪽)의 가린 명단. 세션이 끝났으면 null

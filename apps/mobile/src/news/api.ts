@@ -2,11 +2,14 @@
 import type { Avatar } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
-// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃의 모습(늦게 응원한 순)이다
+// 응원한 이웃. 닉네임은 받는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다
+export type Cheerer = { avatar: Avatar; nickname: string | null };
+
+// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃(늦게 응원한 순)이다
 export type NewsDay = {
   day: string;
   visitors: number;
-  cheers: Avatar[];
+  cheers: Cheerer[];
 };
 
 // today는 서버가 센 내 오늘(YYYY-MM-DD)이고, days는 최근 30일 가운데 방문이 있었던 날만 최근 날부터다.

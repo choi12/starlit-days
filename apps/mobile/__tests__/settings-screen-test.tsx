@@ -1,4 +1,4 @@
-// 설정 화면이 캐릭터 꾸미기·하루 시각으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·이용 규칙으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
@@ -42,18 +42,28 @@ beforeEach(() => {
     id: 7,
     createdAt: '2026-11-15T03:00:00.000Z',
     avatar: DEFAULT_AVATARS.m,
+    nickname: '별빛',
+    rulesVersion: '2026-11-18',
     petNames: {},
     dayStartHour: 0,
     timeZone: 'Asia/Seoul',
   };
 });
 
-test('캐릭터 꾸미기와 지금 고른 하루 시각을 보이고 그 화면으로 간다', async () => {
+test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 이용 규칙을 보이고 그 화면으로 간다', async () => {
   await render(<SettingsScreen />);
   expect(screen.getByRole('header')).toHaveTextContent('설정');
 
   await fireEvent.press(button('캐릭터 꾸미기'));
   expect(mockRouter.push).toHaveBeenLastCalledWith('/avatar');
+
+  const nickname = button(/닉네임/);
+  expect(nickname).toHaveTextContent('닉네임별빛');
+  await fireEvent.press(nickname);
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/nickname');
+
+  await fireEvent.press(button('이용 규칙'));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/rules');
 
   const dayStart = button(/하루가 바뀌는 시각/);
   expect(dayStart).toHaveTextContent('하루가 바뀌는 시각자정');
@@ -64,10 +74,12 @@ test('캐릭터 꾸미기와 지금 고른 하루 시각을 보이고 그 화면
   expect(mockRouter.back).toHaveBeenCalled();
 });
 
-test('내 정보를 받지 못했으면 로그아웃·계정 삭제만 보인다', async () => {
+test('내 정보를 받지 못했으면 이용 규칙·로그아웃·계정 삭제만 보인다', async () => {
   mockMe = null;
   await render(<SettingsScreen />);
   expect(screen.queryByRole('button', { name: '캐릭터 꾸미기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /닉네임/ })).toBeNull();
+  expect(button('이용 규칙')).toBeOnTheScreen();
   expect(
     screen.queryByRole('button', { name: /하루가 바뀌는 시각/ }),
   ).toBeNull();

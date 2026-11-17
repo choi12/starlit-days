@@ -34,6 +34,7 @@ const HOUR_MS = 60 * 60_000;
 const EVERY_DAY = 127;
 
 type MemberOptions = {
+  nickname?: string | null;
   timeZone?: string | null;
   dayStartHour?: number | null;
 };
@@ -59,8 +60,9 @@ describe('이웃 방 구경·응원', () => {
     });
   }
 
-  // 모습이 있는 회원을 바로 만든다. 기본은 서울 자정에 하루가 바뀌는 회원이다
+  // 모습이 있는 회원을 바로 만든다. 기본은 닉네임이 있고 서울 자정에 하루가 바뀌는 회원이다
   async function member({
+    nickname = '이웃',
     timeZone = 'Asia/Seoul',
     dayStartHour = 0,
   }: MemberOptions = {}): Promise<number> {
@@ -71,6 +73,7 @@ describe('이웃 방 구경·응원', () => {
       lastLoginAt: now,
       timeZone,
       dayStartHour,
+      nickname,
     });
     const id = identifiers[0].id as number;
     await db.getRepository(UserAvatar).insert({
@@ -201,8 +204,8 @@ describe('이웃 방 구경·응원', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('구경하면 주인의 모습·별 수·놓인 물건을 주고, 회원 번호와 펫 이름은 주지 않으며, 방문을 한 줄 남긴다', async () => {
-    const owner = await member();
+  it('구경하면 주인의 모습·닉네임·별 수·놓인 물건을 주고, 회원 번호와 펫 이름은 주지 않으며, 방문을 한 줄 남긴다', async () => {
+    const owner = await member({ nickname: '별빛' });
     await grow(owner, ['2026-11-16', '2026-11-17', '2026-11-18']);
     await db.getRepository(UserPetName).insert({
       userId: owner,
@@ -215,6 +218,7 @@ describe('이웃 방 구경·응원', () => {
 
     expect(await visit(3)).toEqual({
       avatar: { ...DEFAULT_AVATARS.m, pet: 'bear' },
+      nickname: '별빛',
       stars: 3,
       items: [{ kind: 'pot', slot: 1, days: 3 }],
       cheered: false,
@@ -228,6 +232,11 @@ describe('이웃 방 구경·응원', () => {
         cheeredAt: null,
       },
     ]);
+  });
+
+  it('닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 닉네임은 null이다', async () => {
+    await neighbor(0, await member({ nickname: null }));
+    expect((await visit()).nickname).toBeNull();
   });
 
   it('같은 날 다시 구경해도 처음 온 때 그대로 한 줄이다', async () => {
