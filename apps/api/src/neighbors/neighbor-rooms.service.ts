@@ -1,0 +1,86 @@
+// 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고(방문을 기록한다) 응원한다
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Avatar } from '@starlit-days/pixel-art';
+import { DataSource, In } from 'typeorm';
+import { type Room, RoomsService } from '../rooms/rooms.service.js';
+import { todayFor } from '../todos/days.js';
+import { UserAvatar } from '../users/user-avatar.entity.js';
+import { User } from '../users/user.entity.js';
+import { toAvatar } from '../users/users.service.js';
+import { RoomVisit } from './room-visit.entity.js';
+import { UserNeighbor } from './user-neighbor.entity.js';
+
+// 이웃 방. 주인의 모습·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다.
+// 주인의 회원 번호와 펫 이름은 주지 않는다
+export type NeighborRoom = Room & {
+  avatar: Avatar;
+  cheered: boolean;
+};
+
+type Visit = { ownerId: number; day: string };
+
+@Injectable()
+export class NeighborRoomsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly rooms: RoomsService,
+  ) {}
+
+  // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다
+  async visit(userId: number, slot: number): Promise<NeighborRoom> {
+    const { ownerId, day } = await this.target(userId, slot);
+    await this.dataSource.query(
+      'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`) VALUES (?, ?, ?, ?) ' +
+        'ON DUPLICATE KEY UPDATE `visited_at` = `visited_at`',
+      [ownerId, day, userId, new Date()],
+    );
+    const { manager } = this.dataSource;
+    const [avatar, room, visit] = await Promise.all([
+      manager.findOneBy(UserAvatar, { userId: ownerId }),
+      this.rooms.room(ownerId),
+      manager.findOneBy(RoomVisit, { ownerId, day, visitorId: userId }),
+    ]);
+    // 이웃 후보는 모습이 있는 회원뿐이라, 없으면 그 사이 탈퇴했다
+    if (!avatar || !visit) throw new NotFoundException({ error: 'not-found' });
+    return {
+      avatar: toAvatar(avatar),
+      ...room,
+      cheered: visit.cheeredAt !== null,
+    };
+  }
+
+  // 오늘 그 칸 이웃을 응원한다. 이미 응원했으면 처음 응원한 때 그대로다
+  async cheer(userId: number, slot: number): Promise<void> {
+    const { ownerId, day } = await this.target(userId, slot);
+    const now = new Date();
+    await this.dataSource.query(
+      'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`, `cheered_at`) VALUES (?, ?, ?, ?, ?) ' +
+        'ON DUPLICATE KEY UPDATE `cheered_at` = COALESCE(`cheered_at`, ?)',
+      [ownerId, day, userId, now, now, now],
+    );
+  }
+
+  // 칸에 사는 이웃과 그 이웃의 오늘. 빈 칸이면 404다
+  private async target(userId: number, slot: number): Promise<Visit> {
+    const { manager } = this.dataSource;
+    const placement = await manager.findOneBy(UserNeighbor, { userId, slot });
+    if (!placement) throw new NotFoundException({ error: 'not-found' });
+    const ownerId = placement.neighborId;
+    const members = await manager.find(User, {
+      select: { id: true, timeZone: true, dayStartHour: true },
+      where: { id: In([userId, ownerId]) },
+    });
+    const owner = members.find((m) => m.id === ownerId);
+    const visitor = members.find((m) => m.id === userId);
+    // 방문자는 하루 시각을 고른 뒤에 「이웃」 탭을 연다
+    const settings = [owner, visitor].find(
+      (m) => m?.timeZone != null && m.dayStartHour != null,
+    );
+    if (!owner || !settings?.timeZone || settings.dayStartHour === null)
+      throw new NotFoundException({ error: 'not-found' });
+    return {
+      ownerId,
+      day: todayFor(new Date(), settings.timeZone, settings.dayStartHour),
+    };
+  }
+}
