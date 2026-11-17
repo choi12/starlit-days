@@ -1,0 +1,196 @@
+// 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수와 응원한 이웃의 모습을 보여 주고, 본 소식의 시각을 서버에 남긴다
+import { avatarWithPet, heart } from '@starlit-days/pixel-art';
+import { router } from 'expo-router';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isUnauthenticated } from '../auth/api';
+import { useAuth } from '../auth/auth-context';
+import { errorMessage } from '../auth/messages';
+import * as api from '../news/api';
+import { addDays, dateLabel } from '../todos/dates';
+import { PixelArt } from '../ui/pixel-art';
+import { colors, fonts, styles } from '../ui/styles';
+import { Text } from '../ui/text';
+
+const HEART = heart();
+
+// 오늘, 어제, 그 전은 「11월 16일 일요일」이다. 오늘은 서버가 센 내 오늘이다
+function dayName(day: string, today: string): string {
+  if (day === today) return '오늘';
+  if (day === addDays(today, -1)) return '어제';
+  return dateLabel(day);
+}
+
+export default function NewsScreen() {
+  const { withSession } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [news, setNews] = useState<api.News | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // 늦게 온 앞 응답을 버린다
+  const latest = useRef(0);
+
+  // 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다. 남기지 못하면 다음에 새 소식 점이 한 번 더 뜰 뿐이라 알리지 않는다
+  function markSeen(seen: string) {
+    withSession((token) => api.markNewsSeen(token, seen)).catch(() => {});
+  }
+
+  function load(): Promise<void> {
+    const request = ++latest.current;
+    return withSession(api.fetchNews).then(
+      (next) => {
+        if (request !== latest.current) return;
+        setNews(next);
+        setError(null);
+        if (next.latest !== null) markSeen(next.latest);
+      },
+      (caught: unknown) => {
+        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+        if (request === latest.current && !isUnauthenticated(caught)) {
+          setError(errorMessage(caught));
+        }
+      },
+    );
+  }
+
+  const loadNews = useEffectEvent(() => {
+    void load();
+  });
+  useEffect(() => {
+    loadNews();
+  }, []);
+
+  return (
+    <ScrollView
+      style={local.scroll}
+      contentContainerStyle={[
+        local.content,
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.back()}
+        style={[styles.smallButton, local.back]}
+      >
+        <Text style={styles.smallButtonText}>돌아가기</Text>
+      </Pressable>
+      <Text style={styles.title} accessibilityRole="header">
+        소식
+      </Text>
+      <Text style={styles.note}>
+        최근 30일 동안 내 방에 놀러 온 이웃과 응원이에요. 누가 놀러 왔는지는
+        보이지 않고, 응원한 이웃의 모습만 보여요.
+      </Text>
+
+      {news?.days.length === 0 && (
+        <Text style={styles.body}>
+          아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하면 여기에
+          모여요.
+        </Text>
+      )}
+
+      {news?.days.map(({ day, visitors, cheers }) => (
+        <View key={day} style={local.group}>
+          <Text style={local.heading} accessibilityRole="header">
+            {dayName(day, news.today)}
+          </Text>
+          <View style={local.card}>
+            <Text
+              style={styles.body}
+            >{`이웃 ${visitors}명이 놀러 왔어요`}</Text>
+            {cheers.length > 0 && (
+              <>
+                <View style={local.cheerLine}>
+                  <PixelArt grid={HEART} cell={2} />
+                  <Text style={styles.body}>
+                    {`그중 ${cheers.length}명이 응원했어요`}
+                  </Text>
+                </View>
+                <View
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`응원한 이웃 ${cheers.length}명의 모습`}
+                  style={local.cheers}
+                >
+                  {cheers.map((avatar, i) => (
+                    <View key={i} style={local.cheer}>
+                      <PixelArt grid={avatarWithPet(avatar)} cell={2} />
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      ))}
+
+      {error && (
+        <View style={local.group}>
+          <Text style={styles.error} accessibilityRole="alert">
+            {error}
+          </Text>
+          {!news && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={load}
+              style={styles.quietButton}
+            >
+              <Text style={styles.quietButtonText}>다시 불러오기</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+const local = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  // 넓은 웹 화면에서도 목록이 한 줄로 길게 늘어나지 않게 폭을 둔다
+  content: {
+    gap: 16,
+    paddingHorizontal: 24,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  back: {
+    alignSelf: 'flex-start',
+  },
+  group: {
+    gap: 8,
+  },
+  heading: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  card: {
+    gap: 8,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+  },
+  cheerLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cheers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  // 도트 캐릭터는 밝은 보라 상자 위에 그린다
+  cheer: {
+    padding: 6,
+    borderRadius: 12,
+    backgroundColor: colors.artBackdrop,
+  },
+});
