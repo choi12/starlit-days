@@ -252,6 +252,51 @@ test('새 소식이 없으면 소식 버튼에 점이 없다', async () => {
   expect(screen.queryByTestId('news-dot')).toBeNull();
 });
 
+// 새로 모은 별과 새 소식이 없고 guestbook으로 새 방명록 글 여부를 차례로 답하는 방
+async function guestbookRoom(...replies: boolean[]) {
+  await seen(3);
+  const calls = mockApi(() => [
+    200,
+    {
+      stars: 3,
+      items: [],
+      news: false,
+      guestbook: replies.length > 1 ? replies.shift() : replies[0],
+    },
+  ]);
+  await renderRoom();
+  return calls;
+}
+
+test('본 적 없는 방명록 글이 있으면 「방명록」 버튼에만 빨간 점이 뜨고, 내 방명록을 보고 돌아오면 다시 받아 점이 사라진다', async () => {
+  const calls = await guestbookRoom(true, false);
+
+  await fireEvent.press(
+    await screen.findByRole('button', { name: '방명록, 새 글 있음' }),
+  );
+  expect(screen.getByTestId('guestbook-dot')).toBeOnTheScreen();
+  expect(screen.queryByTestId('news-dot')).toBeNull();
+  expect(mockRouter.push).toHaveBeenCalledWith('/guestbook');
+
+  mockFocused = false;
+  await screen.rerender(room());
+  mockFocused = true;
+  await screen.rerender(room());
+  expect(
+    await screen.findByRole('button', { name: '방명록' }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByTestId('guestbook-dot')).toBeNull();
+  expect(calls).toHaveLength(2);
+});
+
+test('새 방명록 글이 없으면 「방명록」 버튼에 점이 없다', async () => {
+  await guestbookRoom(false);
+  expect(
+    await screen.findByRole('button', { name: '방명록' }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByTestId('guestbook-dot')).toBeNull();
+});
+
 describe('꾸미기', () => {
   // 화분 칸 1에 「물 마시기」가 놓여 있고, 「스트레칭」 화분과 「그림 그리기」 액자는 모아만 두었다
   const ITEMS = [

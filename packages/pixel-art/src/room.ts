@@ -298,7 +298,7 @@ const LETTER_ROWS = [
 export const letter = (): Grid =>
   sprite(13, 10, [layer(0, LETTER_ROWS)], { c: '#fff4dc' }, null);
 
-// 새 소식이 있을 때 편지 오른쪽 위에 겹치는 빨간 점 4×4
+// 새 소식·새 방명록 글이 있을 때 편지(소식 버튼)·말풍선(「방명록」 버튼) 오른쪽 위에 겹치는 빨간 점 4×4
 export const newsDot = (): Grid =>
   sprite(
     4,

@@ -1,4 +1,4 @@
-// 방명록 api(이웃 방·내 방의 글 목록 받기, 이웃 방에 글 남기기, 글 지우기)를 부른다
+// 방명록 api(이웃 방·내 방의 글 목록 받기, 내 방명록 본 시각 남기기, 이웃 방에 글 남기기, 글 지우기)를 부른다
 import type { Avatar } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
@@ -34,6 +34,14 @@ export function fetchMyGuestbook(
   before?: number,
 ): Promise<GuestbookPage> {
   return request('GET', `/me/guestbook${query(before)}`, { token });
+}
+
+// 받은 내 방명록 첫 쪽에서 가장 늦게 쓴 글의 createdAt을 보낸다. 목록을 받은 뒤 온 글은 다음에 새 글로 남는다
+export function markGuestbookSeen(
+  token: string,
+  latest: string,
+): Promise<void> {
+  return request('PUT', '/me/guestbook/seen', { token, body: { latest } });
 }
 
 // 남긴 글을 돌려준다. 욕설이면 400 banned-word, 지금 판의 이용 규칙에 동의하지 않았으면 409 rules-required,
