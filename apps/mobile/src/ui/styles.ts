@@ -7,7 +7,7 @@ export const colors = {
   surface: 'rgba(255, 255, 255, 0.09)',
   text: '#ffffff',
   muted: '#c4bce8',
-  // 창문 불빛 노랑. 체크·진행처럼 켜진 상태에 쓴다
+  // 창문 불빛 노랑. 체크·진행처럼 켜진 상태와 이웃 방의 응원 버튼에 쓴다
   accent: '#ffd27a',
   onAccent: '#231a4a',
   primary: '#ffffff',
