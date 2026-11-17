@@ -460,17 +460,15 @@ export function parseAvatar(value: unknown): Avatar | null {
   };
 }
 
-// 펫 이름의 최대 글자 수. 말풍선 이름표(갈무리11 12dp)가 좁은 화면에서도 한 줄이다
-export const PET_NAME_MAX_LENGTH = 8;
+// 펫 이름과 닉네임의 최대 글자 수. 말풍선 펫 이름표(갈무리11 12dp)가 좁은 화면에서도 한 줄이다
+export const NAME_MAX_LENGTH = 8;
 
-// 펫 이름에 쓸 수 있는 글자. 한글 자모·완성형, 영문, 숫자, 띄어쓰기로 모두 갈무리11에 있다.
+// 펫 이름과 닉네임에 쓸 수 있는 글자. 한글 자모·완성형, 영문, 숫자, 띄어쓰기로 모두 갈무리11·14에 있다.
 // 자모는 ㄱ~ㅣ(U+3131~3163)까지만 받는다(바로 뒤의 한글 채움 문자 U+3164는 보이지 않는다)
-const PET_NAME = /^[ㄱ-ㅣ가-힣A-Za-z0-9 ]+$/;
+const NAME = /^[ㄱ-ㅣ가-힣A-Za-z0-9 ]+$/;
 
-// 회원이 쓴 펫 이름을 맞춰(NFC로 모으고, 앞뒤 공백을 지우고, 가운데 공백은 하나로) 돌려준다. 규칙에 맞지 않으면 null이다
-export function normalizePetName(value: string): string | null {
+// 회원이 쓴 펫 이름·닉네임을 맞춰(NFC로 모으고, 앞뒤 공백을 지우고, 가운데 공백은 하나로) 돌려준다. 규칙에 맞지 않으면 null이다
+export function normalizeName(value: string): string | null {
   const name = value.normalize('NFC').trim().replace(/\s+/g, ' ');
-  return name.length <= PET_NAME_MAX_LENGTH && PET_NAME.test(name)
-    ? name
-    : null;
+  return name.length <= NAME_MAX_LENGTH && NAME.test(name) ? name : null;
 }

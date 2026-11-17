@@ -1,7 +1,7 @@
-// 회원이 지은 펫 이름의 종류와 본문을 검사한다. 이름 규칙은 앱과 같이 쓰는 그림 패키지의 normalizePetName이다
+// 회원이 지은 펫 이름의 종류와 본문을 검사한다. 이름 규칙은 앱과 같이 쓰는 그림 패키지의 normalizeName이다
 import {
   PET_KINDS,
-  normalizePetName,
+  normalizeName,
   type PetKind,
 } from '@starlit-days/pixel-art';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ export const petNameBody = z.object({
   name: z
     .string()
     .transform((value, ctx) => {
-      const name = normalizePetName(value);
+      const name = normalizeName(value);
       if (name === null) {
         ctx.addIssue({ code: 'custom', message: '이름 규칙에 맞지 않음' });
         return z.NEVER;
