@@ -37,7 +37,7 @@ import type { PetCue, PetCueKind } from './star-drop';
 
 // 넓은 웹 화면에서도 방이 휴대폰 화면처럼 보이게 둔 폭(dp)
 export const MAX_SCENE_WIDTH = 480;
-const MAX_CELL = 4;
+export const MAX_CELL = 4;
 
 // 사람은 숨쉬지 않는다(목·다리 줄을 빼는 숨쉬기는 묘기나 무릎 굽히기처럼 보였다).
 // 3.6초마다 0.15초 깜빡이고, 9초마다 1.6초 웃고, 7초마다 1.2초 쉬는 펫을 흘깃 본다
@@ -111,7 +111,7 @@ const BUBBLE_MARGIN = 8;
 const BUBBLE_MAX_W = 240;
 // 창밖 별은 1.5초마다 하나씩 차례로 반짝인다. 도트 그림처럼 밝기를 0.5 → 1 → 0.5로 끊어 바꿔서
 // 반짝임 한 번에 화면을 네 번만 다시 그린다(투명도를 매 프레임 바꾸면 Android에서 큰 배경 위 합성이 버벅였다)
-const TWINKLE_GAP = 1500;
+export const TWINKLE_GAP = 1500;
 const TWINKLE_STEP = 120;
 const TWINKLE = twinkle();
 const HEART = heart();
@@ -233,6 +233,7 @@ export function RoomScene({
         layout.twinkles.map((p, n) => (
           <Twinkle
             key={`${p.x}-${p.y}`}
+            testID="room-twinkle"
             // 반짝임(3×3)의 가운데가 별 자리에 온다
             style={at({ x: p.x - 1, y: p.y - 1 })}
             cell={cell}
@@ -812,12 +813,14 @@ function Sparkles({
 }
 
 // 창밖 별 위에 네 갈래 반짝임을 잠깐 켰다 끈다. first(ms) 뒤 처음 반짝이고 period(ms)마다 다시 반짝인다
-function Twinkle({
+export function Twinkle({
+  testID,
   style,
   cell,
   first,
   period,
 }: {
+  testID: string;
   style: ViewStyle;
   cell: number;
   first: number;
@@ -835,7 +838,7 @@ function Twinkle({
   );
   const opacity = useCycle(true, steps, first);
   return (
-    <View testID="room-twinkle" style={[style, { opacity }]}>
+    <View testID={testID} style={[style, { opacity }]}>
       <PixelArt grid={TWINKLE} cell={cell} />
     </View>
   );

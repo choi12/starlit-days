@@ -1,6 +1,6 @@
-// 하단 탭의 선 아이콘. 사이트 앱 화면 시안의 아이콘(apps/web/public/index.html의 i-list·i-sprout)을 그대로 그린다
+// 하단 탭의 선 아이콘. 사이트 앱 화면 시안의 아이콘(apps/web/public/index.html의 i-list·i-sprout·i-window)을 그대로 그린다
 import type { ColorValue } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 type Props = { color: ColorValue; size: number };
 
@@ -36,6 +36,24 @@ export function SproutIcon({ color, size }: Props) {
         stroke={color}
         {...stroke}
       />
+    </Svg>
+  );
+}
+
+// 「이웃」: 창문
+export function WindowIcon({ color, size }: Props) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect
+        x={4}
+        y={3}
+        width={16}
+        height={18}
+        rx={2}
+        stroke={color}
+        {...stroke}
+      />
+      <Path d="M12 3v18M4 12h16" stroke={color} {...stroke} />
     </Svg>
   );
 }

@@ -8,3 +8,11 @@ export function isDuplicateEntry(error: unknown): boolean {
     (error.driverError as { code?: unknown }).code === 'ER_DUP_ENTRY'
   );
 }
+
+// 교착으로 트랜잭션이 되돌려진 MySQL 오류(1213)인지 본다. 트랜잭션을 처음부터 다시 하면 된다
+export function isDeadlock(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: unknown }).code === 'ER_LOCK_DEADLOCK'
+  );
+}

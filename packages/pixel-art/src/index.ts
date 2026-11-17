@@ -3,4 +3,5 @@ export * from './pixel-art.ts';
 export * from './avatar.ts';
 export * from './room.ts';
 export * from './room-items.ts';
+export * from './building.ts';
 export * from './logo.ts';

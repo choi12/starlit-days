@@ -2138,7 +2138,7 @@ const mix = (under: Cell, over: string): string => {
     )
     .join('')}`;
 };
-const blendOn = (dst: Grid, src: Grid, ox: number, oy: number) =>
+export const blendOn = (dst: Grid, src: Grid, ox: number, oy: number) =>
   src.forEach((r, y) =>
     r.forEach((c, x) => {
       if (c) dst[oy + y][ox + x] = mix(dst[oy + y][ox + x], c);

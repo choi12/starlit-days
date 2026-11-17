@@ -25,15 +25,12 @@ import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
 import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
 import { SlotTargets } from '../../room/slot-targets';
 import { useStarDrop } from '../../room/star-drop';
+import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
-import { colors, fonts, styles } from '../../ui/styles';
+import { styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
-// 상태 표시는 안전 영역 아래 8dp에 44dp 높이로 두고, 방은 그 아래 8dp부터 병 선반을 놓는다
-const HUD_TOP = 8;
-const HUD_HEIGHT = 44;
-const HUD_GAP = 8;
 const STAR_ICON = spark(5);
 const JAR_ICON = miniJar();
 const GEAR_ICON = gear();
@@ -66,7 +63,7 @@ export default function RoomScreen() {
   const latestItems = useRef(0);
   const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
   const height = size?.height ?? 0;
-  const inset = insets.top + HUD_TOP + HUD_HEIGHT + HUD_GAP;
+  const inset = hudInset(insets.top);
   const fit = useMemo(
     () => (width > 0 ? fitScene(width, height, inset) : null),
     [width, height, inset],
@@ -201,7 +198,7 @@ export default function RoomScreen() {
   return (
     <View
       testID="room-screen"
-      style={local.screen}
+      style={hud.screen}
       onLayout={({ nativeEvent: { layout } }) =>
         setSize((now) =>
           now?.width === layout.width && now.height === layout.height
@@ -213,7 +210,7 @@ export default function RoomScreen() {
       {/* 밝은 벽 위라 상태 표시줄 글자를 어둡게 한다. 다른 화면으로 가면 빠지면서 루트의 밝은 글자로 돌아간다 */}
       {focused && <StatusBar style="dark" />}
       {fit && (
-        <View style={[local.column, { width, height }]}>
+        <View style={[hud.column, { width, height }]}>
           <RoomScene
             {...fit}
             label={
@@ -246,22 +243,22 @@ export default function RoomScreen() {
             />
           )}
 
-          <View style={[local.hud, { top: insets.top + HUD_TOP }]}>
+          <View style={[hud.bar, { top: insets.top + HUD_TOP }]}>
             {editing ? (
               <>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => router.push('/items')}
-                  style={local.pill}
+                  style={hud.pill}
                 >
-                  <Text style={local.count}>모은 물건</Text>
+                  <Text style={hud.count}>모은 물건</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={finishEditing}
-                  style={local.pill}
+                  style={hud.pill}
                 >
-                  <Text style={local.count}>완료</Text>
+                  <Text style={hud.count}>완료</Text>
                 </Pressable>
               </>
             ) : (
@@ -270,15 +267,13 @@ export default function RoomScreen() {
                   <View
                     accessible
                     accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}
-                    style={local.pill}
+                    style={hud.pill}
                   >
                     <PixelArt grid={STAR_ICON} cell={3} />
-                    <Text
-                      style={local.count}
-                    >{`${inJar}/${JAR_CAPACITY}`}</Text>
+                    <Text style={hud.count}>{`${inJar}/${JAR_CAPACITY}`}</Text>
                     <View style={local.spacer} />
                     <PixelArt grid={JAR_ICON} cell={2} />
-                    <Text style={local.count}>{`×${full}`}</Text>
+                    <Text style={hud.count}>{`×${full}`}</Text>
                   </View>
                 ) : (
                   <View />
@@ -288,15 +283,15 @@ export default function RoomScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="방 꾸미기"
                     onPress={startEditing}
-                    style={local.pill}
+                    style={hud.pill}
                   >
-                    <Text style={local.count}>꾸미기</Text>
+                    <Text style={hud.count}>꾸미기</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="설정"
                     onPress={() => router.push('/settings')}
-                    style={[local.pill, local.square]}
+                    style={[hud.pill, local.square]}
                   >
                     <PixelArt grid={GEAR_ICON} cell={2} />
                   </Pressable>
@@ -306,7 +301,7 @@ export default function RoomScreen() {
           </View>
 
           {error && (
-            <View style={[local.notice, { top: inset }]}>
+            <View style={[hud.notice, { top: inset }]}>
               <Text style={styles.error} accessibilityRole="alert">
                 {error}
               </Text>
@@ -345,32 +340,6 @@ export default function RoomScreen() {
 }
 
 const local = StyleSheet.create({
-  // 넓은 웹 화면에서는 가운데 방 밖을 밤 바탕으로 둔다
-  screen: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  column: {
-    overflow: 'hidden',
-  },
-  hud: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: HUD_HEIGHT,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: colors.overlay,
-  },
   buttons: {
     flexDirection: 'row',
     gap: 8,
@@ -382,21 +351,5 @@ const local = StyleSheet.create({
   },
   spacer: {
     width: 4,
-  },
-  // 갈무리14는 15px용 도트 글꼴이다
-  count: {
-    fontFamily: fonts.pixel,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.cream,
-  },
-  notice: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    gap: 12,
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: colors.overlay,
   },
 });

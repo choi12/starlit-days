@@ -209,6 +209,7 @@ export class TodosService {
         if (!isDuplicateEntry(error)) throw error;
       }
     });
+    await this.recountLastCompleted(userId);
   }
 
   // 체크를 취소하면 그날 기록을 지운다. 기록이 없어도 성공이다
@@ -217,6 +218,25 @@ export class TodosService {
       throw new NotFoundException({ error: 'not-found' });
     }
     await this.completions.delete({ todoId: id, date });
+    await this.recountLastCompleted(userId);
+  }
+
+  // 이웃 후보를 가리는 회원의 마지막으로 끝낸 시각을 끝낸 기록에서 다시 센다. 체크 트랜잭션이 끝난 뒤에 한다
+  // (안에서 회원 행을 쓰면 할 일 → 회원 차례로 잠가 물건 칸 잠금의 회원 → 할 일 차례와 엇갈린다).
+  // 여기서 실패해도 같은 체크·취소를 다시 하면 맞춰진다
+  private async recountLastCompleted(userId: number): Promise<void> {
+    const latest = this.completions
+      .createQueryBuilder('completion')
+      .select('MAX(completion.completedAt)')
+      .innerJoin('completion.todo', 'todo')
+      .where('todo.userId = :userId')
+      .getQuery();
+    await this.users
+      .createQueryBuilder()
+      .update()
+      .set({ lastCompletedAt: () => `(${latest})` })
+      .where('id = :userId', { userId })
+      .execute();
   }
 
   // 지난 할 일 칸의 「모두 오늘로」. 그 사이 하루가 바뀌어 새로 지난 할 일이 된 것도 같이 옮긴다
