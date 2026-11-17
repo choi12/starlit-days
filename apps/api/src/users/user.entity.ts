@@ -48,4 +48,14 @@ export class User {
     nullable: true,
   })
   timeZone!: string | null;
+
+  // 소식 화면에서 마지막으로 본 소식의 시각. 이보다 늦은 방문·응원이 있으면 내 방 위에 새 소식 점이 뜬다.
+  // 비어 있으면 아직 소식을 본 적이 없다
+  @Column({
+    name: 'news_seen_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  newsSeenAt!: Date | null;
 }

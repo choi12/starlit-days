@@ -1,6 +1,13 @@
 // 회원이 이웃 방을 구경하고 응원한 것을 방 주인의 하루마다 한 줄로 담는 room_visits 표.
-// 방 주인이나 방문자가 탈퇴하면 그 줄이 지워진다
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+// 방 주인이나 방문자가 탈퇴하거나, 소식 목록에 보이는 날(30일)이 지나면 그 줄이 지워진다
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+} from 'typeorm';
 import { User } from '../users/user.entity.js';
 
 // 한 방문자가 한 방에 하루 한 줄이라 같은 날 다시 와도 방문 수가 늘지 않고, 응원도 하루 한 번이다
@@ -13,7 +20,9 @@ export class RoomVisit {
   @JoinColumn({ name: 'owner_id' })
   owner?: User;
 
-  // 방 주인의 하루(YYYY-MM-DD). 주인이 하루 시각을 아직 고르지 않았으면 방문자의 하루다
+  // 방 주인의 하루(YYYY-MM-DD). 주인이 하루 시각을 아직 고르지 않았으면 방문자의 하루다.
+  // 소식 목록에서 지난 날의 줄을 지울 때 이 칸으로 찾는다
+  @Index()
   @PrimaryColumn({ type: 'date', utc: true })
   day!: string;
 
