@@ -1,0 +1,316 @@
+// 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
+// 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
+// 펫을 누르면 말없이 동작만 하고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  DEFAULT_AVATARS,
+  ROOM_ITEM_NAMES,
+  type Avatar,
+} from '@starlit-days/pixel-art';
+import { StyleSheet, type ViewStyle } from 'react-native';
+
+import VisitScreen from '../src/app/visit/[slot]';
+import type { NeighborRoom } from '../src/neighbors/api';
+import { BUBBLE_MS, TAP_LINES } from '../src/pet/lines';
+import { fitScene } from '../src/room/scene';
+import { hudInset } from '../src/ui/hud';
+import { colors } from '../src/ui/styles';
+import { mockApi } from '../test-support/mock-api';
+import { SafeArea } from '../test-support/safe-area';
+
+// 손님인 나는 곰돌이와 사는 남자, 방 주인은 강아지와 사는 여자다
+const mockGuest: Avatar = { ...DEFAULT_AVATARS.m, pet: 'bear' };
+const OWNER: Avatar = DEFAULT_AVATARS.f;
+jest.mock('../src/auth/auth-context', () => ({
+  useAuth: () => ({
+    status: 'signed-in',
+    me: { id: 7, avatar: mockGuest, petNames: {} },
+    withSession: (call: (token: string) => Promise<unknown>) =>
+      call('session-1'),
+  }),
+}));
+// 배경을 그릴 때 받은 물건·가득 찬 병 수와, 유리병을 그릴 때 쌓인 별 수를 본다
+jest.mock('@starlit-days/pixel-art', () => {
+  const actual = jest.requireActual<typeof import('@starlit-days/pixel-art')>(
+    '@starlit-days/pixel-art',
+  );
+  return {
+    ...actual,
+    roomBackground: jest.fn(actual.roomBackground),
+    starJar: jest.fn(actual.starJar),
+  };
+});
+const { roomBackground: mockRoomBackground, starJar: mockStarJar } =
+  jest.requireMock<{
+    roomBackground: jest.Mock;
+    starJar: jest.Mock;
+  }>('@starlit-days/pixel-art');
+jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn() },
+  useIsFocused: () => true,
+  useLocalSearchParams: () => ({ slot: '3' }),
+}));
+const { router: mockRouter } = jest.requireMock<{
+  router: { back: jest.Mock };
+}>('expo-router');
+// 기기의 동작 줄이기는 테스트가 바꾼다(처음에는 켜져 있어 움직이지 않는다)
+let mockReduce = true;
+jest.mock('../src/ui/motion', () => ({
+  nativeDriver: false,
+  useReduceMotion: () => mockReduce,
+}));
+
+function neighborRoom(overrides: Partial<NeighborRoom> = {}): NeighborRoom {
+  return {
+    avatar: OWNER,
+    stars: 37,
+    items: [{ kind: 'pot', slot: 1, days: 3 }],
+    cheered: false,
+    ...overrides,
+  };
+}
+
+type Reply = NeighborRoom | [number] | null;
+// 방문 요청에는 visits를, 응원 요청에는 cheers를 차례로 돌려주는 가짜 서버(마지막 답은 계속 준다).
+// 상태 코드 배열이면 그 오류를 준다
+function serve(visits: Reply[], cheers: Reply[] = [null]) {
+  return mockApi((method) => {
+    const list = method === 'POST' ? visits : cheers;
+    const reply = list.length > 1 ? list.shift()! : list[0];
+    if (Array.isArray(reply)) return [reply[0], { error: 'not-found' }];
+    return reply === null ? [204] : [200, reply];
+  });
+}
+
+// 390×844 화면으로 잰 것처럼 알린다
+async function renderVisit() {
+  await render(
+    <SafeArea>
+      <VisitScreen />
+    </SafeArea>,
+  );
+  await fireEvent(screen.getByTestId('visit-screen'), 'layout', {
+    nativeEvent: { layout: { width: 390, height: 844 } },
+  });
+}
+
+const LABEL = '이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다';
+// 그린 요소의 style. 글자 조각이면 없다
+const styleOf = (node: string | { props: Record<string, unknown> }) =>
+  typeof node === 'string' ? undefined : (node.props.style as ViewStyle);
+const left = (testID: string): number =>
+  StyleSheet.flatten(styleOf(screen.getByTestId(testID)))?.left as number;
+// 겹쳐 둔 장 가운데 보이는 장의 번호
+function shown(testID: string): number {
+  const visible = screen
+    .getByTestId(testID)
+    .children.flatMap((frame, n) =>
+      StyleSheet.flatten(styleOf(frame))?.opacity === 0 ? [] : [n],
+    );
+  expect(visible).toHaveLength(1);
+  return visible[0];
+}
+const cheerButton = () => screen.getByRole('button', { name: '응원하기' });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockReduce = true;
+});
+
+test('화면을 잰 뒤 칸 번호로 이웃 방을 받아, 주인이 꾸민 방과 손님인 내 사람·펫을 그린다', async () => {
+  const calls = serve([neighborRoom()]);
+  await render(
+    <SafeArea>
+      <VisitScreen />
+    </SafeArea>,
+  );
+  expect(screen.queryByRole('image')).toBeNull();
+  await fireEvent(screen.getByTestId('visit-screen'), 'layout', {
+    nativeEvent: { layout: { width: 390, height: 844 } },
+  });
+
+  expect(
+    await screen.findByRole('image', {
+      name: `${LABEL}. 놓인 물건은 ${ROOM_ITEM_NAMES.pot}`,
+    }),
+  ).toBeOnTheScreen();
+  expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    'POST /me/neighbors/3/visits',
+  ]);
+  expect(calls[0].authorization).toBe('Bearer session-1');
+  // 16개마다 병이 차서 37개는 가득 찬 병 2개와 별 5개다
+  expect(mockRoomBackground).toHaveBeenLastCalledWith(expect.anything(), 2, [
+    { kind: 'pot', slot: 1, days: 3 },
+  ]);
+  expect(mockStarJar).toHaveBeenLastCalledWith(5);
+  // 손님(나)은 문 쪽, 주인은 그 오른쪽이고, 펫은 각자 바깥쪽이다
+  const { cell, layout, left: shift } = fitScene(390, 844, hudInset(0));
+  expect(left('visit-guest')).toBe(shift + layout.visit.guest.x * cell);
+  expect(left('visit-owner')).toBe(shift + layout.visit.owner.x * cell);
+  expect(left('visit-guest-pet')).toBeLessThan(left('visit-guest'));
+  expect(left('visit-owner-pet')).toBeGreaterThan(left('visit-owner'));
+  expect(cheerButton()).toBeEnabled();
+});
+
+test('받기 전에는 빈 방만 그리고 사람·펫·응원 버튼이 없다', async () => {
+  // 답하지 않는 서버
+  globalThis.fetch = jest.fn(() => new Promise(() => {})) as typeof fetch;
+  await renderVisit();
+
+  expect(screen.getByRole('image', { name: LABEL })).toBeOnTheScreen();
+  expect(screen.queryByTestId('visit-guest')).toBeNull();
+  expect(screen.queryByTestId('visit-jar')).toBeNull();
+  expect(screen.queryByRole('button', { name: '응원하기' })).toBeNull();
+  expect(screen.getByRole('button', { name: '돌아가기' })).toBeOnTheScreen();
+});
+
+test('손님은 오른쪽의 주인을, 주인은 왼쪽의 손님을 본다', async () => {
+  serve([neighborRoom()]);
+  await renderVisit();
+  await screen.findByTestId('visit-guest');
+
+  // 사람 장은 [가운데, 왼쪽, 오른쪽으로 돌린 고개] × [뜬 눈, 감은 눈], 6은 웃는 얼굴이다
+  expect(shown('visit-guest')).toBe(4);
+  expect(shown('visit-owner')).toBe(2);
+});
+
+test('응원하면 응원을 보내고 「응원했어요」로 바뀌며, 손님 펫이 하트를 띄우고 손님이 웃다가 말 하나만큼 뒤에 돌아온다', async () => {
+  jest.useFakeTimers();
+  try {
+    const calls = serve([neighborRoom()]);
+    await renderVisit();
+    await screen.findByTestId('visit-guest');
+    expect(screen.queryByTestId('visit-guest-pet-heart')).toBeNull();
+
+    // 응원하기 전에는 강조 색 바탕이고, 한 뒤에는 다른 버튼과 같은 바탕이다
+    const background = (name: string) =>
+      StyleSheet.flatten(styleOf(screen.getByRole('button', { name })))
+        ?.backgroundColor;
+    expect(background('응원하기')).toBe(colors.accent);
+    expect(background('돌아가기')).toBe(colors.overlay);
+    await fireEvent.press(cheerButton());
+    expect(
+      await screen.findByRole('button', { name: '응원했어요' }),
+    ).toBeDisabled();
+    expect(background('응원했어요')).toBe(colors.overlay);
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      'POST /me/neighbors/3/visits',
+      'PUT /me/neighbors/3/cheer',
+    ]);
+    expect(screen.getByTestId('visit-guest-pet-heart')).toBeOnTheScreen();
+    expect(shown('visit-guest-pet')).toBe(5);
+    expect(shown('visit-guest')).toBe(6);
+    // 주인 펫은 그대로다
+    expect(screen.queryByTestId('visit-owner-pet-heart')).toBeNull();
+
+    await act(() => jest.advanceTimersByTime(BUBBLE_MS));
+    expect(screen.queryByTestId('visit-guest-pet-heart')).toBeNull();
+    expect(shown('visit-guest-pet')).toBe(0);
+    expect(shown('visit-guest')).toBe(4);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('오늘 이미 응원했으면 처음부터 「응원했어요」이고 누를 수 없으며 하트를 띄우지 않는다', async () => {
+  serve([neighborRoom({ cheered: true })]);
+  await renderVisit();
+
+  expect(
+    await screen.findByRole('button', { name: '응원했어요' }),
+  ).toBeDisabled();
+  expect(screen.queryByTestId('visit-guest-pet-heart')).toBeNull();
+});
+
+test('응원을 보내지 못하면 알리고 버튼은 「응원하기」 그대로다', async () => {
+  serve([neighborRoom()], [[500]]);
+  await renderVisit();
+  await screen.findByTestId('visit-guest');
+
+  await fireEvent.press(cheerButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+  );
+  expect(cheerButton()).toBeEnabled();
+  expect(screen.queryByTestId('visit-guest-pet-heart')).toBeNull();
+});
+
+test('그 칸에 이웃이 없으면 건물로 돌아가 다시 고르라고 알린다', async () => {
+  serve([[404]]);
+  await renderVisit();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '이 이웃은 이제 건물에 없어요. 건물로 돌아가 다시 골라 주세요.',
+  );
+  expect(screen.queryByTestId('visit-guest')).toBeNull();
+});
+
+test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async () => {
+  const calls = serve([[500], neighborRoom()]);
+  await renderVisit();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+  );
+  await fireEvent.press(screen.getByRole('button', { name: '다시 불러오기' }));
+  expect(await screen.findByTestId('visit-guest')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(calls).toHaveLength(2);
+});
+
+test('돌아가기로 건물로 돌아간다', async () => {
+  serve([neighborRoom()]);
+  await renderVisit();
+
+  await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+describe('펫 누르기', () => {
+  let random: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockReduce = false;
+    // 동작은 Math.random으로 고른다. 폴짝·하트·같이 콩콩·졸기 차례라 0.3이면 하트다
+    random = jest.spyOn(Math, 'random').mockReturnValue(0.3);
+  });
+  afterEach(() => {
+    random.mockRestore();
+    jest.useRealTimers();
+  });
+
+  test('이웃 펫을 누르면 말풍선 없이 하트를 띄우고, 하는 동안 다시 누른 것은 무시한다', async () => {
+    serve([neighborRoom()]);
+    await renderVisit();
+    await screen.findByTestId('visit-owner-pet');
+
+    const pet = screen.getByRole('button', { name: '이웃 펫 쓰다듬기' });
+    await fireEvent.press(pet);
+    expect(screen.getByTestId('visit-owner-pet-heart')).toBeOnTheScreen();
+    expect(shown('visit-owner-pet')).toBe(5);
+    for (const line of TAP_LINES) expect(screen.queryByText(line)).toBeNull();
+    // 손님 펫은 그대로다
+    expect(screen.queryByTestId('visit-guest-pet-heart')).toBeNull();
+
+    random.mockReturnValue(0);
+    await fireEvent.press(pet);
+    await act(() => jest.advanceTimersByTime(BUBBLE_MS));
+    expect(screen.queryByTestId('visit-owner-pet-heart')).toBeNull();
+    expect(random).toHaveBeenCalledTimes(1);
+  });
+
+  test('같이 콩콩이면 그 펫과 사는 사람이 콩콩 뛰며 머리 위에 하트를 띄운다', async () => {
+    serve([neighborRoom()]);
+    await renderVisit();
+    await screen.findByTestId('visit-guest-pet');
+
+    // 폴짝·하트·같이 콩콩·졸기에서 0.6이면 같이 콩콩이다
+    random.mockReturnValue(0.6);
+    await fireEvent.press(
+      screen.getByRole('button', { name: '내 펫 쓰다듬기' }),
+    );
+    expect(screen.getByTestId('visit-guest-heart')).toBeOnTheScreen();
+    expect(screen.queryByTestId('visit-owner-heart')).toBeNull();
+  });
+});

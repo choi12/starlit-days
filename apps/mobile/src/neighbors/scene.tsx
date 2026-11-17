@@ -1,4 +1,5 @@
-// 「이웃」 탭 건물 장면. 배경(창문 불빛 포함)은 한 장으로 그리고 하늘의 반짝임만 그 위에 얹는다
+// 「이웃」 탭 건물 장면. 배경(창문 불빛 포함)은 한 장으로 그리고 하늘의 반짝임만 그 위에 얹는다.
+// 누를 곳을 주면 이웃이 사는 창문과 내 창문 위에 투명한 버튼을 얹는다
 import {
   BUILDING_CORE_W,
   BUILDING_MIN_H,
@@ -8,7 +9,13 @@ import {
   type Point,
 } from '@starlit-days/pixel-art';
 import { useMemo } from 'react';
-import { PixelRatio, StyleSheet, View, type ViewStyle } from 'react-native';
+import {
+  PixelRatio,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { MAX_CELL, TWINKLE_GAP, Twinkle } from '../room/scene';
 import { PixelArt, fitCell } from '../ui/pixel-art';
 
@@ -52,6 +59,9 @@ type Props = BuildingFit & {
   neighbors: readonly (boolean | null)[];
   // 하늘 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
   animate: boolean;
+  // 이웃 창문(빈 방 빼고)을 누르면 그 칸 번호로, 내 창문을 누르면 onMine을 부른다. 없으면 누를 수 없다
+  onNeighbor?: (slot: number) => void;
+  onMine?: () => void;
 };
 
 export function BuildingScene({
@@ -62,6 +72,8 @@ export function BuildingScene({
   mine,
   neighbors,
   animate,
+  onNeighbor,
+  onMine,
 }: Props) {
   const background = useMemo(
     () => buildingBackground(layout, mine, neighbors),
@@ -96,6 +108,34 @@ export function BuildingScene({
             period={layout.twinkles.length * TWINKLE_GAP}
           />
         ))}
+      {onNeighbor &&
+        layout.neighbors.map((window, slot) =>
+          neighbors[slot] === null ? null : (
+            <Pressable
+              key={slot}
+              testID={`building-neighbor-${slot}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${slot + 1}번째 이웃 방 구경하기, ${neighbors[slot] ? '불 켜짐' : '불 꺼짐'}`}
+              onPress={() => onNeighbor(slot)}
+              style={[
+                at(window),
+                { width: window.w * cell, height: window.h * cell },
+              ]}
+            />
+          ),
+        )}
+      {onMine && (
+        <Pressable
+          testID="building-mine"
+          accessibilityRole="button"
+          accessibilityLabel="내 방으로 가기"
+          onPress={onMine}
+          style={[
+            at(layout.mine),
+            { width: layout.mine.w * cell, height: layout.mine.h * cell },
+          ]}
+        />
+      )}
     </View>
   );
 }

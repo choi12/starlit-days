@@ -1,5 +1,6 @@
 // 이웃 탭이 화면 크기에 맞춰 건물을 그리고, 받은 창문 불빛(켜짐·꺼짐·빈 방)으로 배경을 그리며 불 켜진 이웃 수를 보이고,
-// 탭으로 돌아오면 다시 받고, 확인 창을 거쳐 이웃 바꾸기로 다시 고른 건물을 보이고, 받지 못하면 알리고 다시 불러오며, 하늘 별이 반짝이는지 확인하는 테스트
+// 탭으로 돌아오면 다시 받고, 확인 창을 거쳐 이웃 바꾸기로 다시 고른 건물을 보이고, 받지 못하면 알리고 다시 불러오며, 하늘 별이 반짝이고,
+// 이웃 창문을 누르면 그 이웃 방을, 내 창문을 누르면 「내 방」 탭을 여는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
@@ -36,7 +37,13 @@ jest.mock('../src/ui/confirm', () => ({
 }));
 // 탭이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
-jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), navigate: jest.fn() },
+  useIsFocused: () => mockFocused,
+}));
+const { router: mockRouter } = jest.requireMock<{
+  router: { push: jest.Mock; navigate: jest.Mock };
+}>('expo-router');
 // 기기의 동작 줄이기는 테스트가 바꾼다(처음에는 켜져 있어 움직이지 않는다)
 let mockReduce = true;
 jest.mock('../src/ui/motion', () => ({
@@ -152,6 +159,56 @@ test('받기 전에는 모든 창문을 꺼진 채로 그리고 수를 보이지
   );
   expect(screen.queryByText(/\//)).toBeNull();
   expect(change()).toBeOnTheScreen();
+});
+
+test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 그 칸 번호로 이웃 방을 열고, 빈 방은 누를 수 없다', async () => {
+  serve(building(false, true, false));
+  await renderNeighbors();
+  await screen.findByLabelText(count(1, 2));
+
+  const visits = screen.getAllByRole('button', { name: /이웃 방 구경하기/ });
+  expect(visits.map((button) => button.props.accessibilityLabel)).toEqual([
+    '1번째 이웃 방 구경하기, 불 켜짐',
+    '2번째 이웃 방 구경하기, 불 꺼짐',
+  ]);
+  await fireEvent.press(
+    screen.getByRole('button', { name: '2번째 이웃 방 구경하기, 불 꺼짐' }),
+  );
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/visit/[slot]',
+    params: { slot: '1' },
+  });
+
+  await fireEvent.press(screen.getByRole('button', { name: '내 방으로 가기' }));
+  expect(mockRouter.navigate).toHaveBeenCalledWith('/room');
+});
+
+test('받기 전에는 어느 창문도 누를 수 없다', async () => {
+  serve(deferred().promise);
+  await renderNeighbors();
+
+  expect(screen.queryByRole('button', { name: /이웃 방 구경하기/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '내 방으로 가기' })).toBeNull();
+});
+
+test('창문 버튼은 그 창문 자리와 크기에 얹는다', async () => {
+  serve(building(true, true));
+  await renderNeighbors();
+  await screen.findByLabelText(count(1, 1));
+
+  const fit = fitBuilding(390, 761, hudInset(0));
+  const expected = (r: { x: number; y: number; w: number; h: number }) => ({
+    left: fit.left + r.x * fit.cell,
+    top: r.y * fit.cell,
+    width: r.w * fit.cell,
+    height: r.h * fit.cell,
+  });
+  expect(
+    StyleSheet.flatten(styleOf(screen.getByTestId('building-neighbor-0'))),
+  ).toMatchObject(expected(fit.layout.neighbors[0]));
+  expect(
+    StyleSheet.flatten(styleOf(screen.getByTestId('building-mine'))),
+  ).toMatchObject(expected(fit.layout.mine));
 });
 
 test('이웃이 없으면 모두 빈 방으로 그리고 「이웃 없음」을 보인다', async () => {

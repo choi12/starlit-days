@@ -18,6 +18,7 @@ import {
   type Avatar,
   type Grid,
   type JarFall,
+  type PetKind,
   type PlacedItem,
   type Point,
   type RoomLayout,
@@ -56,7 +57,7 @@ const GLANCE = [
 // 펫이 옆 자리에 오면 웃는 얼굴로 위·아래·위·아래 콩콩 뛰고, 그동안 머리 위에 하트가 뜬다(ms)
 const CHEER = [175, 175, 175, 1075];
 // 사람 그림 폭(칸)
-const PERSON_W = 24;
+export const PERSON_W = 24;
 // 펫: 숨 쉬고 사람과 따로 깜빡인다
 const PET_BREATH = [
   [1100, false],
@@ -70,8 +71,8 @@ const PET_BLINK = [
 const PET_REST = 14000;
 const PET_STEP = 2;
 const PET_STEP_MS = 130;
-// 펫 장 번호
-const POSE = {
+// 펫 장 번호(petFrames의 순서)
+export const POSE = {
   open: 0,
   blink: 1,
   out: 2,
@@ -83,10 +84,10 @@ const POSE = {
   sparkle: 8,
 } as const;
 // 펫을 누르면 하는 동작. 무작위로 고르되 바로 앞 동작은 고르지 않는다
-const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
-type ReactionKind = (typeof REACTIONS)[number];
+export const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
+export type ReactionKind = (typeof REACTIONS)[number];
 // 동작마다 마디의 길이(ms). 마지막 마디가 끝나면 반응이 끝나고, 펫은 그 자리에서 다시 14초 쉰다
-const TIMELINES: Record<ReactionKind, readonly number[]> = {
+export const TIMELINES: Record<ReactionKind, readonly number[]> = {
   // 위·아래·위로 두 번 폴짝 뛰고 말이 끝날 때까지 웃는다
   hop: [175, 175, 175, BUBBLE_MS - 525],
   // 웃는 얼굴로 머리 위에 하트를 띄운다
@@ -97,7 +98,7 @@ const TIMELINES: Record<ReactionKind, readonly number[]> = {
   doze: [1400, 200, BUBBLE_MS],
 };
 // 동작 줄이기를 켰거나 펫이 별·빈 병·이름 답을 말하면 그 얼굴로 말만 한다
-const STILL = [BUBBLE_MS];
+export const STILL = [BUBBLE_MS];
 // 반짝 눈일 때 머리 위 노란 반짝이 둘은 거의 켜져 있다가 하나씩 잠깐 꺼진다(밝은 바닥에서도 눈에 띄게)
 const SPARKLE_BLINK = [
   [450, 'both'],
@@ -114,7 +115,7 @@ const BUBBLE_MAX_W = 240;
 export const TWINKLE_GAP = 1500;
 const TWINKLE_STEP = 120;
 const TWINKLE = twinkle();
-const HEART = heart();
+export const HEART = heart();
 
 export type SceneFit = {
   // 칸 하나의 크기(dp, 기기 화소의 정수배)
@@ -314,7 +315,7 @@ export function Frames({
 }
 
 // 사람이 웃으며 위·아래·위·아래 콩콩 뛰는 마디(0이면 아님)와 그것을 시작하는 함수
-function useCheer() {
+export function useCheer() {
   const [cheer, setCheer] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -371,8 +372,8 @@ const isCue = (kind: Reaction['kind']): kind is PetCueKind =>
   !(REACTIONS as readonly string[]).includes(kind);
 
 // 반응의 마디(1부터)에서 펫 장 번호와 말풍선이 보이는지
-function reactionFrame(
-  { kind, still }: Reaction,
+export function reactionFrame(
+  { kind, still }: Pick<Reaction, 'kind' | 'still'>,
   part: number,
 ): { pose: number; talking: boolean } {
   // 별이 떨어진 뒤 하는 말은 반짝 눈으로 한다
@@ -389,6 +390,22 @@ function reactionFrame(
     pose: part === 1 || part === 3 ? POSE.happyLift : POSE.happy,
     talking: true,
   };
+}
+
+// 펫 그림 장들. 순서는 POSE다
+export function petPoses(kind: PetKind): Grid[] {
+  return [
+    pet(kind),
+    pet(kind, { eyes: 'blink' }),
+    pet(kind, { squash: true }),
+    pet(kind, { squash: true, eyes: 'blink' }),
+    pet(kind, { lift: 1 }),
+    // 웃을 때도 입은 펫마다 원래 입이다(벌린 입보다 귀엽다)
+    pet(kind, { eyes: 'happy' }),
+    pet(kind, { eyes: 'happy', lift: 1 }),
+    pet(kind, { eyes: 'blink', zzz: true }),
+    pet(kind, { eyes: 'sparkle' }),
+  ];
 }
 
 function Residents({
@@ -420,21 +437,7 @@ function Residents({
   ask: string | null;
   onAsk: () => void;
 }) {
-  const petFrames = useMemo(() => {
-    const kind = avatar.pet;
-    return [
-      pet(kind),
-      pet(kind, { eyes: 'blink' }),
-      pet(kind, { squash: true }),
-      pet(kind, { squash: true, eyes: 'blink' }),
-      pet(kind, { lift: 1 }),
-      // 웃을 때도 입은 펫마다 원래 입이다(벌린 입보다 귀엽다)
-      pet(kind, { eyes: 'happy' }),
-      pet(kind, { eyes: 'happy', lift: 1 }),
-      pet(kind, { eyes: 'blink', zzz: true }),
-      pet(kind, { eyes: 'sparkle' }),
-    ];
-  }, [avatar.pet]);
+  const petFrames = useMemo(() => petPoses(avatar.pet), [avatar.pet]);
   // 펫 그림은 자세가 달라도 크기가 같아서 첫 장으로 자리를 잡는다
   const petW = petFrames[0][0].length,
     petH = petFrames[0].length;
@@ -703,8 +706,9 @@ function PetBubble({
 }
 
 // 사람: 0~5는 [가운데, 왼쪽, 오른쪽으로 돌린 고개] × [뜬 눈, 감은 눈], 6은 웃는 얼굴.
-// 펫이 걷거나 반응하면 펫 쪽으로 고개를 돌려 보고, 쉬는 펫은 가끔 흘깃 본다. happy면(콩콩 뛰거나 별이 떨어질 때) 웃는다
-function Person({
+// 펫이 걷거나 반응하면 펫 쪽으로 고개를 돌려 보고, 쉬는 펫은 가끔 흘깃 본다. happy면(콩콩 뛰거나 별이 떨어질 때) 웃는다.
+// petSide는 바라볼 쪽(-1 왼쪽, 1 오른쪽)이고, watching이면 늘 그쪽을 본다
+export function Person({
   avatar,
   style,
   cell,
@@ -712,6 +716,7 @@ function Person({
   happy,
   petSide,
   watching,
+  testID = 'room-person',
 }: {
   avatar: Avatar;
   style: ViewStyle;
@@ -720,6 +725,7 @@ function Person({
   happy: boolean;
   petSide: number;
   watching: boolean;
+  testID?: string;
 }) {
   const frames = useMemo(
     () => [
@@ -743,20 +749,21 @@ function Person({
       shown={shown}
       cell={cell}
       style={style}
-      testID="room-person"
+      testID={testID}
     />
   );
 }
 
 // 펫: 쉴 때는 [뜬 눈, 감은 눈] × [들이쉼, 눌린 숨], 걸을 때는 뛰어오른 장과 내려선 장을 번갈아 보인다.
 // 반응하는 동안은 pose 장을 보인다
-function Pet({
+export function Pet({
   frames,
   style,
   cell,
   animate,
   step,
   pose,
+  testID = 'room-pet',
 }: {
   frames: readonly Grid[];
   style: ViewStyle;
@@ -764,6 +771,7 @@ function Pet({
   animate: boolean;
   step: number;
   pose?: number;
+  testID?: string;
 }) {
   const out = useCycle(animate, PET_BREATH, 1400);
   const blink = useCycle(animate, PET_BLINK, 6400);
@@ -780,7 +788,7 @@ function Pet({
       shown={shown}
       cell={cell}
       style={style}
-      testID="room-pet"
+      testID={testID}
     />
   );
 }

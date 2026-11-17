@@ -17,6 +17,8 @@ import { RoomsService } from './rooms.service.js';
   imports: [TypeOrmModule.forFeature([TodoCompletion, Todo]), UsersModule],
   controllers: [RoomController, ItemsController],
   providers: [RoomsService],
+  // 이웃 방 구경이 이웃의 방을 같은 방식으로 센다
+  exports: [RoomsService],
 })
 export class RoomsModule implements NestModule {
   // 회원마다 다른 응답이라 저장하지 않게 한다

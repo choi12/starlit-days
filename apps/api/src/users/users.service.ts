@@ -165,7 +165,8 @@ const AVATAR_COLUMNS = [
   'pet',
 ];
 
-const toAvatar = (row: UserAvatar): Avatar => ({
+// 이웃 방 구경도 같은 모양으로 준다
+export const toAvatar = (row: UserAvatar): Avatar => ({
   sex: row.sex,
   skin: row.skin,
   hair: row.hair,

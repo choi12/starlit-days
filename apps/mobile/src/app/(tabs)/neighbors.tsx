@@ -1,7 +1,7 @@
 // 「이웃」 탭. 화면 전체에 내 창문과 이웃 창문이 있는 높은 건물을 그리고, 위에 불 켜진 이웃 창문 수와 이웃 바꾸기 버튼(확인 창을 거친다)을 둔다.
-// 탭으로 올 때마다 다시 받아 오늘 할 일을 끝낸 이웃의 창문에 불을 켠다
+// 탭으로 올 때마다 다시 받아 오늘 할 일을 끝낸 이웃의 창문에 불을 켠다. 이웃 창문을 누르면 그 이웃 방으로, 내 창문을 누르면 「내 방」 탭으로 간다
 import { BUILDING_NEIGHBORS, windowPane } from '@starlit-days/pixel-art';
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -128,6 +128,17 @@ export default function NeighborsScreen() {
             neighbors={lights}
             // 다른 탭에 있을 때는 멈춘다
             animate={focused && !reduce}
+            // 받기 전에는 어느 창문에 이웃이 사는지 몰라 누를 수 없다
+            onNeighbor={
+              building
+                ? (slot) =>
+                    router.push({
+                      pathname: '/visit/[slot]',
+                      params: { slot: String(slot) },
+                    })
+                : undefined
+            }
+            onMine={building ? () => router.navigate('/room') : undefined}
           />
 
           <View style={[hud.bar, { top: insets.top + HUD_TOP }]}>
