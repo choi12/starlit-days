@@ -1,4 +1,4 @@
-// 「소식」 화면이 날마다 놀러 온 이웃 수와 응원한 이웃의 모습을 오늘·어제·날짜 이름으로 보이고, 받은 목록의 가장 늦은 소식 시각으로
+// 「소식」 화면이 날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보이고, 받은 목록의 가장 늦은 소식 시각으로
 // 본 시각을 남기며, 빈 목록·오류를 알리고, 본 시각을 남기지 못해도 화면은 그대로인지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -20,8 +20,14 @@ const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');
 
-const CAT_GIRL = { ...DEFAULT_AVATARS.f, pet: 'cat' } as const;
-const DOG_BOY = { ...DEFAULT_AVATARS.m, pet: 'dog' } as const;
+const CAT_GIRL = {
+  avatar: { ...DEFAULT_AVATARS.f, pet: 'cat' },
+  nickname: '나비',
+} as const;
+const DOG_BOY = {
+  avatar: { ...DEFAULT_AVATARS.m, pet: 'dog' },
+  nickname: '콩떡',
+} as const;
 
 // 2026-11-18(수)이 오늘인 소식. 오늘·어제·11월 9일에 이웃이 다녀갔다
 const NEWS: News = {
@@ -58,7 +64,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습을 오늘·어제·날짜 이름으로 보인다', async () => {
+test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보인다', async () => {
   serve([NEWS]);
   await renderNews();
 
@@ -75,13 +81,36 @@ test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습을 오늘·�
   expect(screen.getByText('이웃 2명이 놀러 왔어요')).toBeOnTheScreen();
   expect(screen.getByText('그중 1명이 응원했어요')).toBeOnTheScreen();
   expect(
-    screen.getByRole('image', { name: '응원한 이웃 2명의 모습' }),
+    screen.getByRole('image', { name: '응원한 이웃: 나비, 콩떡' }),
   ).toBeOnTheScreen();
+  expect(screen.getByText('나비')).toBeOnTheScreen();
+  expect(screen.getAllByText('콩떡')).toHaveLength(2);
   expect(
-    screen.getByRole('image', { name: '응원한 이웃 1명의 모습' }),
+    screen.getByRole('image', { name: '응원한 이웃: 콩떡' }),
   ).toBeOnTheScreen();
   // 응원이 없는 날은 응원 줄과 모습이 없다
   expect(screen.getAllByText(/명이 응원했어요$/)).toHaveLength(2);
+});
+
+test('닉네임을 아직 짓지 않은 이웃은 「이웃」으로 보인다', async () => {
+  serve([
+    {
+      ...NEWS,
+      days: [
+        {
+          day: '2026-11-18',
+          visitors: 1,
+          cheers: [{ ...CAT_GIRL, nickname: null }],
+        },
+      ],
+    },
+  ]);
+  await renderNews();
+
+  expect(
+    await screen.findByRole('image', { name: '응원한 이웃: 이웃' }),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('이웃')).toBeOnTheScreen();
 });
 
 test('받은 목록의 가장 늦은 소식 시각으로 본 시각을 남긴다', async () => {

@@ -5,9 +5,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { Checkbox } from '../ui/checkbox';
 import { NightSky, type Star } from '../ui/night-sky';
 import { PixelArt } from '../ui/pixel-art';
-import { colors, fonts, styles } from '../ui/styles';
+import { styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
 const MOON = moon();
@@ -66,17 +67,11 @@ export default function SignUpScreen() {
         Starlit Days는 만 14세 이상만 가입할 수 있어요. 구글 계정의 이름과
         이메일은 받지 않아요.
       </Text>
-      <Pressable
-        accessibilityRole="checkbox"
-        aria-checked={olderThan14}
-        onPress={() => setOlderThan14(!olderThan14)}
-        style={local.checkRow}
-      >
-        <View style={[local.box, olderThan14 && local.boxChecked]}>
-          {olderThan14 && <Text style={local.check}>✓</Text>}
-        </View>
-        <Text style={styles.body}>만 14세 이상이에요</Text>
-      </Pressable>
+      <Checkbox
+        checked={olderThan14}
+        onChange={setOlderThan14}
+        label="만 14세 이상이에요"
+      />
       <Pressable
         accessibilityRole="button"
         aria-disabled={!olderThan14 || busy}
@@ -110,28 +105,4 @@ const local = StyleSheet.create({
   // 위아래 빈 하늘이 같은 몫을 나눠 내용이 가운데에 온다
   sky: { flex: 1 },
   moon: { alignSelf: 'flex-end', marginRight: 16 },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 48,
-  },
-  box: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.outline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxChecked: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accent,
-  },
-  check: {
-    fontFamily: fonts.body,
-    fontWeight: '700',
-    color: colors.onAccent,
-  },
 });

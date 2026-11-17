@@ -1,4 +1,4 @@
-// 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수와 응원한 이웃의 모습을 보여 주고, 본 소식의 시각을 서버에 남긴다
+// 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 보여 주고, 본 소식의 시각을 서버에 남긴다
 import { avatarWithPet, heart } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -14,6 +14,8 @@ import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
 const HEART = heart();
+// 닉네임이 생기기 전에 응원하고 아직 짓지 않은 이웃을 부르는 이름
+const NO_NAME = '이웃';
 
 // 오늘, 어제, 그 전은 「11월 16일 일요일」이다. 오늘은 서버가 센 내 오늘이다
 function dayName(day: string, today: string): string {
@@ -80,7 +82,7 @@ export default function NewsScreen() {
       </Text>
       <Text style={styles.note}>
         최근 30일 동안 내 방에 놀러 온 이웃과 응원이에요. 누가 놀러 왔는지는
-        보이지 않고, 응원한 이웃의 모습만 보여요.
+        보이지 않고, 응원한 이웃의 모습과 닉네임만 보여요.
       </Text>
 
       {news?.days.length === 0 && (
@@ -110,12 +112,15 @@ export default function NewsScreen() {
                 <View
                   accessible
                   accessibilityRole="image"
-                  accessibilityLabel={`응원한 이웃 ${cheers.length}명의 모습`}
+                  accessibilityLabel={`응원한 이웃: ${cheers.map(({ nickname }) => nickname ?? NO_NAME).join(', ')}`}
                   style={local.cheers}
                 >
-                  {cheers.map((avatar, i) => (
-                    <View key={i} style={local.cheer}>
-                      <PixelArt grid={avatarWithPet(avatar)} cell={2} />
+                  {cheers.map(({ avatar, nickname }, i) => (
+                    <View key={i} style={local.cheerer}>
+                      <View style={local.cheer}>
+                        <PixelArt grid={avatarWithPet(avatar)} cell={2} />
+                      </View>
+                      <Text style={local.name}>{nickname ?? NO_NAME}</Text>
                     </View>
                   ))}
                 </View>
@@ -186,6 +191,17 @@ const local = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  // 모습 아래에 닉네임을 둔다. 닉네임이 모습보다 넓으면 그 폭을 쓴다
+  cheerer: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  name: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.text,
   },
   // 도트 캐릭터는 밝은 보라 상자 위에 그린다
   cheer: {

@@ -1,5 +1,6 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 펫 이름·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 펫 이름·이용 규칙 동의와 닉네임·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import {
   createContext,
   type ReactNode,
@@ -21,12 +22,14 @@ import {
 
 // loading은 기기에 저장한 토큰과 내 정보를 읽는 동안이다(시작 화면이 가린다).
 // needs-avatar는 가입했지만 나·펫 모습을 아직 고르지 않은 회원이라 꾸미기 화면에만 들어간다.
-// needs-day-start는 모습 다음 단계인 하루가 바뀌는 시각을 아직 고르지 않은 회원이다
+// needs-nickname은 모습 다음 단계로, 닉네임이 없거나 지금 판의 이용 규칙에 동의하지 않은 회원이다(이미 가입한 회원도 거친다).
+// needs-day-start는 그다음 단계인 하루가 바뀌는 시각을 아직 고르지 않은 회원이다
 export type AuthStatus =
   | 'loading'
   | 'signed-out'
   | 'needs-signup'
   | 'needs-avatar'
+  | 'needs-nickname'
   | 'needs-day-start'
   | 'signed-in';
 
@@ -45,8 +48,12 @@ type Auth = {
   reloadMe: () => Promise<void>;
   // 앱이 다시 앞으로 올 때 부른다. 기기 시간대가 저장한 것과 다르면 서버에 알린다(내 정보는 다시 받지 않는다)
   refreshTimeZone: () => Promise<void>;
-  // 꾸미기 화면에서 고른 모습을 저장한다. 하루 시각을 아직 고르지 않았으면 needs-day-start가 된다
+  // 꾸미기 화면에서 고른 모습을 저장한다. 다음 단계(닉네임, 하루 시각)가 남았으면 그 상태가 된다
   saveAvatar: (avatar: Avatar) => Promise<void>;
+  // 앱에 든 판(shared의 RULES_VERSION)의 이용 규칙에 동의한다. 상태는 닉네임을 저장할 때 바뀐다
+  agreeToRules: () => Promise<void>;
+  // 닉네임을 저장한다. 다음 단계(하루 시각)가 남았으면 그 상태가 된다
+  saveNickname: (nickname: string) => Promise<void>;
   // 펫 이름을 저장한다. name이 null이면 「그대로 둘래」라 기본 이름을 쓴다
   savePetName: (pet: PetKind, name: string | null) => Promise<void>;
   // 고른 하루가 바뀌는 시각을 지금 기기 시간대와 함께 저장하고 signed-in이 된다
@@ -137,7 +144,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function saveAvatar(avatar: Avatar): Promise<void> {
     await withSession((current) => api.saveAvatar(current, avatar));
     setMe((prev) => prev && { ...prev, avatar });
-    setStatus(me?.dayStartHour === null ? 'needs-day-start' : 'signed-in');
+    setStatus(me ? statusFor({ ...me, avatar }) : 'signed-in');
+  }
+
+  async function agreeToRules(): Promise<void> {
+    await withSession((current) => api.agreeToRules(current, RULES_VERSION));
+    setMe((prev) => prev && { ...prev, rulesVersion: RULES_VERSION });
+  }
+
+  // 서버는 지금 판에 동의한 회원의 닉네임만 저장한다
+  async function saveNickname(nickname: string): Promise<void> {
+    await withSession((current) => api.saveNickname(current, nickname));
+    const done = { nickname, rulesVersion: RULES_VERSION };
+    setMe((prev) => prev && { ...prev, ...done });
+    setStatus(me ? statusFor({ ...me, ...done }) : 'signed-in');
   }
 
   async function savePetName(pet: PetKind, name: string | null): Promise<void> {
@@ -269,6 +289,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         reloadMe,
         refreshTimeZone,
         saveAvatar,
+        agreeToRules,
+        saveNickname,
         savePetName,
         saveDaySettings,
         signOut,
@@ -281,9 +303,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// 내 정보에서 아직 고르지 않은 것(모습 → 하루 시각 순서)이 있으면 그것을 고르는 상태
+// 내 정보에서 아직 고르지 않은 것(모습 → 닉네임·이용 규칙 → 하루 시각 순서)이 있으면 그것을 고르는 상태
 function statusFor(me: api.Me): AuthStatus {
   if (!me.avatar) return 'needs-avatar';
+  if (me.nickname === null || me.rulesVersion !== RULES_VERSION)
+    return 'needs-nickname';
   if (me.dayStartHour === null) return 'needs-day-start';
   return 'signed-in';
 }

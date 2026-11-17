@@ -1,5 +1,5 @@
 // 이웃 방 화면. 「이웃」 탭 건물에서 이웃 창문을 누르면 열린다. 주인이 꾸민 방에 내 사람·펫이 손님으로 서 있고,
-// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트)을 둔다. 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다
+// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 주인 닉네임 이름표를 둔다. 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다
 import { ROOM_ITEM_KINDS, ROOM_ITEM_NAMES } from '@starlit-days/pixel-art';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -12,11 +12,14 @@ import { errorMessage } from '../../auth/messages';
 import * as api from '../../neighbors/api';
 import { VisitScene } from '../../neighbors/visit-scene';
 import { HEART, MAX_SCENE_WIDTH, fitScene } from '../../room/scene';
-import { HUD_TOP, hud, hudInset } from '../../ui/hud';
+import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
+
+// 이름표와 그 아래 안내 사이 간격
+const PLATE_GAP = 8;
 
 // 그 칸의 이웃이 바뀌었거나(다른 기기에서 이웃 바꾸기) 탈퇴했으면 404다
 function visitError(error: unknown): string {
@@ -87,6 +90,8 @@ export default function VisitScreen() {
     room?.items.some((item) => item.kind === kind),
   ).map((kind) => ROOM_ITEM_NAMES[kind]);
   const cheered = room?.cheered ?? false;
+  // 닉네임이 생기기 전에 들어온 이웃이 아직 짓지 않았으면 「이웃」이라 부른다
+  const owner = room && `${room.nickname ?? '이웃'}의 방`;
 
   return (
     <View
@@ -108,8 +113,8 @@ export default function VisitScreen() {
             {...fit}
             label={
               placed.length > 0
-                ? `이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다. 놓인 물건은 ${placed.join(', ')}`
-                : '이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다'
+                ? `${owner ?? '이웃의 방'}. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다. 놓인 물건은 ${placed.join(', ')}`
+                : `${owner ?? '이웃의 방'}. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다`
             }
             owner={room}
             guest={me?.avatar ?? null}
@@ -142,8 +147,19 @@ export default function VisitScreen() {
             )}
           </View>
 
+          {owner && (
+            <View style={[hud.pill, local.plate, { top: inset }]}>
+              <Text style={hud.count}>{owner}</Text>
+            </View>
+          )}
+
           {error && (
-            <View style={[hud.notice, { top: inset }]}>
+            <View
+              style={[
+                hud.notice,
+                { top: owner ? inset + HUD_HEIGHT + PLATE_GAP : inset },
+              ]}
+            >
               <Text style={styles.error} accessibilityRole="alert">
                 {error}
               </Text>
@@ -165,6 +181,7 @@ export default function VisitScreen() {
 }
 
 const local = StyleSheet.create({
+  plate: { position: 'absolute', left: 16 },
   cheer: { backgroundColor: colors.accent },
   cheerText: { color: colors.onAccent },
 });

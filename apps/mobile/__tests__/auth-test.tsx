@@ -1,6 +1,7 @@
-// 로그인 상태 흐름(가입, 모습·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
+// 로그인 상태 흐름(가입, 모습·닉네임과 이용 규칙·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
@@ -46,16 +47,25 @@ jest.mock('../src/day-settings', () => ({
 }));
 
 const mocked = jest.mocked(google);
-// 모습과 하루 시각을 고른 회원과 막 가입한 회원의 내 정보
+// 모습·닉네임·하루 시각을 고르고 지금 이용 규칙에 동의한 회원과 막 가입한 회원의 내 정보
 const ME = {
   id: 7,
   createdAt: '2026-11-15T03:00:00.000Z',
   avatar: DEFAULT_AVATARS.m,
+  nickname: '별빛',
+  rulesVersion: RULES_VERSION,
   petNames: {},
   dayStartHour: 0,
   timeZone: 'Asia/Seoul',
 };
-const NEW_ME = { ...ME, avatar: null, dayStartHour: null, timeZone: null };
+const NEW_ME = {
+  ...ME,
+  avatar: null,
+  nickname: null,
+  rulesVersion: null,
+  dayStartHour: null,
+  timeZone: null,
+};
 // 홈이 받는 오늘 할 일
 const TODAY = {
   today: '2026-11-18',
@@ -135,20 +145,40 @@ test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입
   ]);
 });
 
-test('막 가입한 회원은 시작할 때 꾸미기로 가고, 모습 다음에 하루 시각을 기기 시간대와 저장하면 홈으로 간다', async () => {
+test('막 가입한 회원은 시작할 때 꾸미기로 가고, 모습 다음에 이용 규칙 동의와 닉네임, 그다음 하루 시각을 기기 시간대와 저장하면 홈으로 간다', async () => {
   mockStore.set('session-token', 'session-1');
   const calls = mockApi((method) => (method === 'GET' ? [200, NEW_ME] : [204]));
   await renderAuth();
   expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
 
   await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
-  expect(screen.getByTestId('status')).toHaveTextContent('needs-day-start');
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
   expect(calls.at(-1)).toEqual({
     method: 'PUT',
     path: '/me/avatar',
     authorization: 'Bearer session-1',
     body: DEFAULT_AVATARS.f,
   });
+
+  // 동의만으로는 다음 단계로 가지 않고 닉네임을 저장해야 간다
+  await act(() => authRef.current!.agreeToRules());
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
+  await act(() => authRef.current!.saveNickname('별빛'));
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-day-start');
+  expect(calls.slice(-2)).toEqual([
+    {
+      method: 'PUT',
+      path: '/me/rules-agreement',
+      authorization: 'Bearer session-1',
+      body: { version: RULES_VERSION },
+    },
+    {
+      method: 'PUT',
+      path: '/me/nickname',
+      authorization: 'Bearer session-1',
+      body: { nickname: '별빛' },
+    },
+  ]);
 
   await act(() => authRef.current!.saveDaySettings(4));
   expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
@@ -165,6 +195,45 @@ test('막 가입한 회원은 시작할 때 꾸미기로 가고, 모습 다음�
   });
 });
 
+test('닉네임이 없는 회원은 시작할 때 닉네임 화면으로 가고, 지으면 하루 시각을 고른 회원은 홈으로 간다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) =>
+    method === 'GET'
+      ? [200, { ...ME, nickname: null, rulesVersion: null }]
+      : [204],
+  );
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
+
+  await act(() => authRef.current!.agreeToRules());
+  await act(() => authRef.current!.saveNickname('달빛'));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(authRef.current!.me).toEqual({ ...ME, nickname: '달빛' });
+});
+
+test('동의한 이용 규칙이 앱에 든 판과 다르면 시작할 때 닉네임 화면으로 간다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi(() => [200, { ...ME, rulesVersion: '2026-01-01' }]);
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
+});
+
+test('닉네임을 저장하지 못하면 상태와 내 정보를 그대로 둔다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) =>
+    method === 'GET'
+      ? [200, { ...ME, nickname: null }]
+      : [400, { error: 'banned-word' }],
+  );
+  await renderAuth();
+
+  await expect(
+    act(() => authRef.current!.saveNickname('운영자')),
+  ).rejects.toMatchObject({ status: 400, code: 'banned-word' });
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
+  expect(authRef.current!.me?.nickname).toBeNull();
+});
+
 test('모습은 있고 하루 시각을 고르지 않은 회원은 시작할 때 하루 시각 화면으로 간다', async () => {
   mockStore.set('session-token', 'session-1');
   mockApi(() => [200, { ...ME, dayStartHour: null, timeZone: null }]);
@@ -172,12 +241,14 @@ test('모습은 있고 하루 시각을 고르지 않은 회원은 시작할 때
   expect(screen.getByTestId('status')).toHaveTextContent('needs-day-start');
 });
 
-test('설정에서 모습을 바꾸면 하루 시각을 다시 묻지 않는다', async () => {
+test('설정에서 모습이나 닉네임을 바꾸면 다른 단계를 다시 묻지 않는다', async () => {
   mockStore.set('session-token', 'session-1');
   mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
   await renderAuth();
 
   await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  await act(() => authRef.current!.saveNickname('달빛'));
   expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
 });
 

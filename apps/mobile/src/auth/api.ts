@@ -1,4 +1,4 @@
-// 앱 로그인·내 정보·나와 펫 모습·펫 이름·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+// 앱 로그인·내 정보·나와 펫 모습·펫 이름·이용 규칙 동의·닉네임·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { API_URL } from '../config';
 
@@ -22,11 +22,14 @@ export type AuthResult =
 // 회원이 펫마다 지은 이름. 없는 펫은 아직 이름을 묻지 않았고, null이면 「그대로 둘래」라 기본 이름을 쓴다
 export type PetNames = Partial<Record<PetKind, string | null>>;
 
-// avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다
+// avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다.
+// nickname이 null이면 아직 닉네임을 짓지 않았고, rulesVersion은 가장 최근에 동의한 이용 규칙 판이다(없으면 null)
 export type Me = {
   id: number;
   createdAt: string;
   avatar: Avatar | null;
+  nickname: string | null;
+  rulesVersion: string | null;
   petNames: PetNames;
   dayStartHour: number | null;
   timeZone: string | null;
@@ -93,6 +96,16 @@ export function savePetName(
   name: string | null,
 ): Promise<void> {
   return request('PUT', `/me/pet-names/${pet}`, { token, body: { name } });
+}
+
+// 닉네임 화면에서 보여 준 이용 규칙의 판으로 동의한다. 지금 판이 아니면 409 rules-outdated다
+export function agreeToRules(token: string, version: string): Promise<void> {
+  return request('PUT', '/me/rules-agreement', { token, body: { version } });
+}
+
+// 처음 지을 때와 바꿀 때 같은 요청이다. 금칙어가 있으면 400 banned-word, 지금 판에 동의하지 않았으면 409 rules-required다
+export function saveNickname(token: string, nickname: string): Promise<void> {
+  return request('PUT', '/me/nickname', { token, body: { nickname } });
 }
 
 // 처음 고를 때, 설정에서 바꿀 때, 기기 시간대가 바뀌었을 때 같은 요청이다

@@ -1,4 +1,4 @@
-// 꾸미기 화면이 몸에 맞는 머리·옷만 보이고, 고른 모습을 저장한 뒤 처음이면 하루 시각 화면으로, 바꾸기면 뒤로 가고,
+// 꾸미기 화면이 몸에 맞는 머리·옷만 보이고, 고른 모습을 저장한 뒤 처음이면 닉네임 화면으로, 바꾸기면 뒤로 가고,
 // 바꿀 때는 「펫」 탭의 「이름 바꾸기」 창에서 펫마다 이름을 바꿔 저장하는지 확인하는 테스트
 import {
   DEFAULT_AVATARS,
@@ -61,6 +61,8 @@ beforeEach(() => {
     id: 7,
     createdAt: '2026-11-15T03:00:00.000Z',
     avatar: null,
+    nickname: null,
+    rulesVersion: null,
     petNames: {},
     dayStartHour: null,
     timeZone: null,
@@ -69,7 +71,7 @@ beforeEach(() => {
   jest.spyOn(Math, 'random').mockReturnValue(0);
 });
 
-test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 하루 시각 화면으로 간다', async () => {
+test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 닉네임 화면으로 간다', async () => {
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 만들기');
   expect(radio('남자')).toBeChecked();
@@ -101,7 +103,7 @@ test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고�
     shoes: 'slippers',
     pet: 'rabbit',
   });
-  expect(mockRouter.replace).toHaveBeenCalledWith('/day-start');
+  expect(mockRouter.replace).toHaveBeenCalledWith('/nickname');
 });
 
 test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하거나 취소하면 뒤로 간다', async () => {

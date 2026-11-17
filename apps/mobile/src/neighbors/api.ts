@@ -20,9 +20,11 @@ export function refreshNeighbors(token: string): Promise<Building> {
   return request('POST', '/me/neighbors/refresh', { token });
 }
 
-// 이웃 방. 주인의 모습·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다
+// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다.
+// 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 nickname은 null이다
 export type NeighborRoom = {
   avatar: Avatar;
+  nickname: string | null;
   stars: number;
   items: PlacedItem[];
   cheered: boolean;

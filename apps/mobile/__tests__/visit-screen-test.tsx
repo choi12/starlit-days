@@ -1,4 +1,4 @@
-// 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
+// 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 이름표, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
 // 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
 // 펫을 누르면 말없이 동작만 하고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -64,6 +64,7 @@ jest.mock('../src/ui/motion', () => ({
 function neighborRoom(overrides: Partial<NeighborRoom> = {}): NeighborRoom {
   return {
     avatar: OWNER,
+    nickname: '별빛',
     stars: 37,
     items: [{ kind: 'pot', slot: 1, days: 3 }],
     cheered: false,
@@ -95,7 +96,7 @@ async function renderVisit() {
   });
 }
 
-const LABEL = '이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다';
+const LABEL = '별빛의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다';
 // 그린 요소의 style. 글자 조각이면 없다
 const styleOf = (node: string | { props: Record<string, unknown> }) =>
   typeof node === 'string' ? undefined : (node.props.style as ViewStyle);
@@ -153,12 +154,33 @@ test('화면을 잰 뒤 칸 번호로 이웃 방을 받아, 주인이 꾸민 방
   expect(cheerButton()).toBeEnabled();
 });
 
-test('받기 전에는 빈 방만 그리고 사람·펫·응원 버튼이 없다', async () => {
+test('위 줄 아래에 주인 닉네임 이름표를 두고, 아직 짓지 않은 주인은 「이웃」이라 부른다', async () => {
+  serve([neighborRoom()]);
+  await renderVisit();
+  expect(await screen.findByText('별빛의 방')).toBeOnTheScreen();
+  await screen.unmount();
+
+  serve([neighborRoom({ nickname: null, items: [] })]);
+  await renderVisit();
+  expect(await screen.findByText('이웃의 방')).toBeOnTheScreen();
+  expect(
+    screen.getByRole('image', {
+      name: '이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다',
+    }),
+  ).toBeOnTheScreen();
+});
+
+test('받기 전에는 빈 방만 그리고 사람·펫·응원 버튼·이름표가 없다', async () => {
   // 답하지 않는 서버
   globalThis.fetch = jest.fn(() => new Promise(() => {})) as typeof fetch;
   await renderVisit();
 
-  expect(screen.getByRole('image', { name: LABEL })).toBeOnTheScreen();
+  expect(
+    screen.getByRole('image', {
+      name: '이웃의 방. 이웃과 이웃의 펫, 손님으로 온 내 캐릭터와 펫이 있다',
+    }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('이웃의 방')).toBeNull();
   expect(screen.queryByTestId('visit-guest')).toBeNull();
   expect(screen.queryByTestId('visit-jar')).toBeNull();
   expect(screen.queryByRole('button', { name: '응원하기' })).toBeNull();

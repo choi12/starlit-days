@@ -46,6 +46,7 @@ function RootNavigator() {
           <Stack.Screen name="todos/new" />
           <Stack.Screen name="todos/[id]" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="rules" />
           <Stack.Screen name="items" />
           <Stack.Screen name="news" />
           <Stack.Screen name="visit/[slot]" />
@@ -56,7 +57,13 @@ function RootNavigator() {
         >
           <Stack.Screen name="avatar" />
         </Stack.Protected>
-        {/* 모습 다음 단계(needs-day-start)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
+        {/* 모습 다음 단계(needs-nickname)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
+        <Stack.Protected
+          guard={status === 'needs-nickname' || status === 'signed-in'}
+        >
+          <Stack.Screen name="nickname" />
+        </Stack.Protected>
+        {/* 닉네임 다음 단계(needs-day-start)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
         <Stack.Protected
           guard={status === 'needs-day-start' || status === 'signed-in'}
         >
