@@ -1,4 +1,5 @@
-// 앱 회원 한 명을 담는 users 표. 이름·이메일은 받지 않는다
+// 앱 회원 한 명을 담는 users 표. 실명·이메일은 받지 않는다
+import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
@@ -58,4 +59,9 @@ export class User {
     nullable: true,
   })
   newsSeenAt!: Date | null;
+
+  // 다른 회원에게 보이는 이름(그림 패키지 normalizeName으로 맞추고 금칙어를 거친 것). 겹쳐도 된다.
+  // 비어 있으면 아직 짓지 않은 회원이라 남의 건물에 새로 들어가지 않는다
+  @Column({ type: 'varchar', length: NAME_MAX_LENGTH, nullable: true })
+  nickname!: string | null;
 }

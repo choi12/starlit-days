@@ -34,6 +34,7 @@ const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 
 type MemberOptions = {
   avatar?: boolean;
+  nickname?: string | null;
   joined?: Date;
   timeZone?: string | null;
   dayStartHour?: number | null;
@@ -69,9 +70,10 @@ describe('이웃 건물', () => {
     });
   }
 
-  // 회원을 바로 만든다. 기본은 모습이 있고 지금 가입했으며 서울 자정에 하루가 바뀌는 회원이다
+  // 회원을 바로 만든다. 기본은 모습·닉네임이 있고 지금 가입했으며 서울 자정에 하루가 바뀌는 회원이다
   async function member({
     avatar = true,
+    nickname = '이웃',
     joined = new Date(),
     timeZone = 'Asia/Seoul',
     dayStartHour = 0,
@@ -82,6 +84,7 @@ describe('이웃 건물', () => {
       lastLoginAt: joined,
       timeZone,
       dayStartHour,
+      nickname,
     });
     const id = identifiers[0].id as number;
     if (avatar) {
@@ -242,8 +245,9 @@ describe('이웃 건물', () => {
     const recent = await longAgo();
     await finish(recent, '2026-11-15', { completedAt: daysAgo(3) });
     const newcomer = await member({ dayStartHour: null, timeZone: null });
-    // 모습이 없는 회원, 15일 전에 마지막으로 끝낸 회원, 오래전에 가입하고 끝낸 적이 없는 회원은 후보가 아니다
+    // 모습이 없는 회원, 닉네임이 없는 회원, 15일 전에 마지막으로 끝낸 회원, 오래전에 가입하고 끝낸 적이 없는 회원은 후보가 아니다
     await member({ avatar: false });
+    await member({ nickname: null });
     const resting = await longAgo();
     await finish(resting, '2026-11-03', { completedAt: daysAgo(15) });
     await longAgo();
@@ -358,6 +362,24 @@ describe('이웃 건물', () => {
     const newcomer = await member();
     await view();
     expect((await placements()).get(restingSlot!)).toBe(newcomer);
+  });
+
+  it('닉네임이 없는 지금 이웃(닉네임이 생기기 전에 들어온 이웃)은 볼 때 쉬는 이웃처럼 빼고, 그 자리를 후보로 채운다', async () => {
+    const unnamed = await member({ nickname: null });
+    const named = await member();
+    await neighbors.insert([
+      { userId: me, slot: 0, neighborId: unnamed, createdAt: new Date() },
+      { userId: me, slot: 1, neighborId: named, createdAt: new Date() },
+    ]);
+
+    const building = await view();
+    expect(await ids()).toEqual(new Set([named]));
+    expect(building.neighbors[0]).toBeNull();
+
+    // 닉네임을 지으면 다시 후보가 된다
+    await users.update({ id: unnamed }, { nickname: '별빛' });
+    await view();
+    expect((await placements()).get(0)).toBe(unnamed);
   });
 
   it('새로고침은 지금 이웃을 빼고 다시 고르고, 후보가 모자라면 지금 이웃을 다시 넣는다', async () => {

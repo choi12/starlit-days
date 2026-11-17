@@ -1,6 +1,7 @@
-// 실제 MySQL로 관리자 회원 목록(최근 가입순, 구글 계정 번호 빼기)과 그 접속기록을 확인한다
+// 실제 MySQL로 관리자 회원 목록(최근 가입순, 닉네임·동의한 이용 규칙 판, 구글 계정 번호 빼기)과 그 접속기록을 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
@@ -10,6 +11,7 @@ import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
+import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 
 const SESSION = '__Host-admin_session';
 
@@ -92,7 +94,7 @@ describe('관리자 회원 목록', () => {
     expect(await logs.count()).toBe(0);
   });
 
-  it('최근 가입부터 보여 주고 전체 회원 수를 주며, 구글 계정 번호는 담지 않는다', async () => {
+  it('최근 가입부터 닉네임·가장 늦게 동의한 이용 규칙 판과 함께 보여 주고 전체 회원 수를 주며, 구글 계정 번호는 담지 않는다', async () => {
     const older = await addUser(
       '2026-11-01T00:00:00Z',
       '2026-11-10T00:00:00Z',
@@ -103,6 +105,19 @@ describe('관리자 회원 목록', () => {
       '2026-11-02T00:00:00Z',
       'google-2',
     );
+    await db.getRepository(User).update({ id: older }, { nickname: '별빛' });
+    await db.getRepository(UserRuleAgreement).insert([
+      {
+        userId: older,
+        version: RULES_VERSION,
+        agreedAt: new Date('2026-11-10T00:00:00Z'),
+      },
+      {
+        userId: older,
+        version: '2026-01-01',
+        agreedAt: new Date('2026-11-01T00:00:00Z'),
+      },
+    ]);
 
     const res = await list('/admin/users');
     expect(res.statusCode).toBe(200);
@@ -111,15 +126,19 @@ describe('관리자 회원 목록', () => {
       rows: [
         {
           id: newer,
+          nickname: null,
           createdAt: '2026-11-02T00:00:00.000Z',
           lastLoginAt: '2026-11-02T00:00:00.000Z',
           providers: ['google'],
+          rulesVersion: null,
         },
         {
           id: older,
+          nickname: '별빛',
           createdAt: '2026-11-01T00:00:00.000Z',
           lastLoginAt: '2026-11-10T00:00:00.000Z',
           providers: ['google'],
+          rulesVersion: RULES_VERSION,
         },
       ],
       total: 2,

@@ -152,7 +152,7 @@ export class NeighborsService {
     );
   }
 
-  // 나를 뺀 이웃 후보(모습이 있고, ACTIVE_MS 안에 할 일을 끝냈거나 가입한 회원)를 무작위로 limit명까지.
+  // 나를 뺀 이웃 후보(모습과 닉네임이 있고, ACTIVE_MS 안에 할 일을 끝냈거나 가입한 회원)를 무작위로 limit명까지.
   // among을 주면 그 회원들 가운데서만, exclude를 주면 그 회원들을 빼고 고른다
   private async pick(
     manager: EntityManager,
@@ -171,6 +171,7 @@ export class NeighborsService {
       .innerJoin(User, 'user', 'user.id = avatar.userId')
       .select('avatar.userId', 'id')
       .where('avatar.userId <> :userId', { userId })
+      .andWhere('user.nickname IS NOT NULL')
       .andWhere(
         new Brackets((active) =>
           active

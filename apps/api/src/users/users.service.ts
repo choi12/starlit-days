@@ -1,23 +1,28 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·펫 이름·하루 시각·계정 삭제를 맡는다
-import { Injectable, Logger } from '@nestjs/common';
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 맡는다
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
 import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
 import { UserPetName } from './user-pet-name.entity.js';
+import { UserRuleAgreement } from './user-rule-agreement.entity.js';
 import { User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
 // avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다.
-// dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 모습 다음에 그 화면으로 보낸다.
+// nickname이 null이거나 rulesVersion(가장 최근에 동의한 이용 규칙 판)이 지금 판이 아니면 앱은 모습 다음에 닉네임 화면으로 보낸다.
+// dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 닉네임 다음에 그 화면으로 보낸다.
 // petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다
 export type Me = {
   id: number;
   createdAt: string;
   avatar: Avatar | null;
+  nickname: string | null;
+  rulesVersion: string | null;
   petNames: Partial<Record<PetKind, string | null>>;
   dayStartHour: number | null;
   timeZone: string | null;
@@ -35,6 +40,8 @@ export class UsersService {
     private readonly avatars: Repository<UserAvatar>,
     @InjectRepository(UserPetName)
     private readonly petNames: Repository<UserPetName>,
+    @InjectRepository(UserRuleAgreement)
+    private readonly agreements: Repository<UserRuleAgreement>,
     private readonly sessions: UserSessionsService,
     private readonly dataSource: DataSource,
   ) {}
@@ -92,16 +99,22 @@ export class UsersService {
 
   // 지운 직후의 요청처럼 회원이 없으면 null
   async findMe(userId: number): Promise<Me | null> {
-    const [user, avatar, petNames] = await Promise.all([
+    const [user, avatar, petNames, agreement] = await Promise.all([
       this.users.findOneBy({ id: userId }),
       this.avatars.findOneBy({ userId }),
       this.petNames.findBy({ userId }),
+      this.agreements.findOne({
+        where: { userId },
+        order: { agreedAt: 'DESC', version: 'DESC' },
+      }),
     ]);
     return (
       user && {
         id: user.id,
         createdAt: user.createdAt.toISOString(),
         avatar: avatar && toAvatar(avatar),
+        nickname: user.nickname,
+        rulesVersion: agreement?.version ?? null,
         petNames: Object.fromEntries(
           petNames.map(({ pet, name }) => [pet, name]),
         ),
@@ -140,6 +153,25 @@ export class UsersService {
       .values({ userId, pet, name, createdAt: now, updatedAt: now })
       .orUpdate(['name', 'updated_at'], ['user_id', 'pet'])
       .execute();
+  }
+
+  // 지금 판의 이용 규칙에 동의한다. 같은 판에 다시 동의하면 처음 동의한 때 그대로다
+  async agreeToRules(userId: number): Promise<void> {
+    await this.dataSource.query(
+      'INSERT INTO `user_rule_agreements` (`user_id`, `version`, `agreed_at`) VALUES (?, ?, ?) ' +
+        'ON DUPLICATE KEY UPDATE `agreed_at` = `agreed_at`',
+      [userId, RULES_VERSION, new Date()],
+    );
+  }
+
+  // 처음 지을 때와 바꿀 때 같은 요청이다. 지금 판의 이용 규칙에 동의하지 않았으면 409이고 저장하지 않는다
+  async saveNickname(userId: number, nickname: string): Promise<void> {
+    const agreed = await this.agreements.existsBy({
+      userId,
+      version: RULES_VERSION,
+    });
+    if (!agreed) throw new ConflictException({ error: 'rules-required' });
+    await this.users.update({ id: userId }, { nickname });
   }
 
   // 회원을 지우면 외래 키(ON DELETE CASCADE)로 로그인 수단·세션이 같은 문장 안에서 지워진다.

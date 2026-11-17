@@ -11,14 +11,15 @@ import { toAvatar } from '../users/users.service.js';
 import { RoomVisit } from './room-visit.entity.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
 
-// 이웃 방. 주인의 모습·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다.
-// 주인의 회원 번호와 펫 이름은 주지 않는다
+// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다.
+// 닉네임은 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 null이다. 주인의 회원 번호와 펫 이름은 주지 않는다
 export type NeighborRoom = Room & {
   avatar: Avatar;
+  nickname: string | null;
   cheered: boolean;
 };
 
-type Visit = { ownerId: number; day: string };
+type Visit = { ownerId: number; nickname: string | null; day: string };
 
 @Injectable()
 export class NeighborRoomsService {
@@ -31,7 +32,7 @@ export class NeighborRoomsService {
   // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
   // 남긴 뒤 소식 목록에 보이지 않을 지난 방문 기록을 지운다
   async visit(userId: number, slot: number): Promise<NeighborRoom> {
-    const { ownerId, day } = await this.target(userId, slot);
+    const { ownerId, nickname, day } = await this.target(userId, slot);
     const now = new Date();
     await this.dataSource.query(
       'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`) VALUES (?, ?, ?, ?) ' +
@@ -49,6 +50,7 @@ export class NeighborRoomsService {
     if (!avatar || !visit) throw new NotFoundException({ error: 'not-found' });
     return {
       avatar: toAvatar(avatar),
+      nickname,
       ...room,
       cheered: visit.cheeredAt !== null,
     };
@@ -72,7 +74,7 @@ export class NeighborRoomsService {
     if (!placement) throw new NotFoundException({ error: 'not-found' });
     const ownerId = placement.neighborId;
     const members = await manager.find(User, {
-      select: { id: true, timeZone: true, dayStartHour: true },
+      select: { id: true, timeZone: true, dayStartHour: true, nickname: true },
       where: { id: In([userId, ownerId]) },
     });
     const owner = members.find((m) => m.id === ownerId);
@@ -85,6 +87,7 @@ export class NeighborRoomsService {
       throw new NotFoundException({ error: 'not-found' });
     return {
       ownerId,
+      nickname: owner.nickname,
       day: todayFor(new Date(), settings.timeZone, settings.dayStartHour),
     };
   }

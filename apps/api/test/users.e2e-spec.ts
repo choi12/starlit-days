@@ -1,8 +1,9 @@
-// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·펫 이름·하루 시각·계정 삭제를 확인한다
+// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 확인한다
 import { ConfigService } from '@nestjs/config';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
@@ -10,6 +11,7 @@ import { AppModule } from '../src/app.module.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserPetName } from '../src/users/user-pet-name.entity.js';
+import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
@@ -32,6 +34,7 @@ describe('앱 구글 로그인', () => {
   let sessions: Repository<UserSession>;
   let avatars: Repository<UserAvatar>;
   let petNames: Repository<UserPetName>;
+  let agreements: Repository<UserRuleAgreement>;
   // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
   let nextClient = 1;
   let client = '';
@@ -89,6 +92,7 @@ describe('앱 구글 로그인', () => {
     sessions = db.getRepository(UserSession);
     avatars = db.getRepository(UserAvatar);
     petNames = db.getRepository(UserPetName);
+    agreements = db.getRepository(UserRuleAgreement);
   });
 
   beforeEach(async () => {
@@ -154,11 +158,13 @@ describe('앱 구글 로그인', () => {
     const me = await call('GET', '/me', { token });
     expect(me.statusCode).toBe(200);
     expect(me.headers['cache-control']).toBe('no-store');
-    // 아직 나·펫 모습과 하루가 바뀌는 시각을 고르지 않았고, 펫 이름을 물은 적도 없다
+    // 아직 나·펫 모습과 하루가 바뀌는 시각을 고르지 않았고, 닉네임·이용 규칙 동의도 없고, 펫 이름을 물은 적도 없다
     expect(me.json()).toEqual({
       id: user.id,
       createdAt: user.createdAt.toISOString(),
       avatar: null,
+      nickname: null,
+      rulesVersion: null,
       petNames: {},
       dayStartHour: null,
       timeZone: null,
@@ -338,6 +344,189 @@ describe('앱 구글 로그인', () => {
       expect(res.statusCode).toBe(401);
     }
     expect(await petNames.count()).toBe(0);
+  });
+
+  it('이용 규칙에 동의하고 닉네임을 지으면 맞춰 저장하고 내 정보에 담는다', async () => {
+    const token = await signedUp('google-1');
+    const before = Date.now();
+    const agreed = await call('PUT', '/me/rules-agreement', {
+      token,
+      body: { version: RULES_VERSION },
+    });
+    expect(agreed.statusCode).toBe(204);
+    expect(agreed.headers['cache-control']).toBe('no-store');
+    const named = await call('PUT', '/me/nickname', {
+      token,
+      body: { nickname: '  별빛  나비 ', extra: 'ignored' },
+    });
+    expect(named.statusCode).toBe(204);
+    expect(named.headers['cache-control']).toBe('no-store');
+
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      nickname: '별빛 나비',
+      rulesVersion: RULES_VERSION,
+    });
+    const [row] = await agreements.find();
+    expect(row.version).toBe(RULES_VERSION);
+    expect(row.agreedAt.getTime()).toBeGreaterThanOrEqual(before - 1);
+  });
+
+  it('같은 판에 다시 동의하면 처음 동의한 때 그대로이고, 내 정보에는 가장 늦게 동의한 판이 보인다', async () => {
+    const token = await signedUp('google-1');
+    const { userId } = await identities.findOneByOrFail({
+      subject: 'google-1',
+    });
+    const first = new Date('2026-11-01T00:00:00Z');
+    await agreements.insert({
+      userId,
+      version: '2026-01-01',
+      agreedAt: new Date('2026-01-01T00:00:00Z'),
+    });
+    await agreements.insert({
+      userId,
+      version: RULES_VERSION,
+      agreedAt: first,
+    });
+
+    const res = await call('PUT', '/me/rules-agreement', {
+      token,
+      body: { version: RULES_VERSION },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(
+      (await agreements.findOneByOrFail({ version: RULES_VERSION })).agreedAt,
+    ).toEqual(first);
+    // 옛 판에 동의한 기록도 남아 있다
+    expect(await agreements.count()).toBe(2);
+    expect((await call('GET', '/me', { token })).json().rulesVersion).toBe(
+      RULES_VERSION,
+    );
+  });
+
+  it('지금 판이 아닌 이용 규칙 동의는 409 rules-outdated, 틀린 본문은 400이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    for (const version of ['2026-01-01', '', 'latest']) {
+      const res = await call('PUT', '/me/rules-agreement', {
+        token,
+        body: { version },
+      });
+      expect(res.statusCode, version).toBe(409);
+      expect(res.json()).toEqual({ error: 'rules-outdated' });
+    }
+    for (const body of [
+      undefined,
+      {},
+      { version: 1 },
+      { version: null },
+      { version: `${RULES_VERSION}-long` },
+    ]) {
+      const res = await call('PUT', '/me/rules-agreement', { token, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(await agreements.count()).toBe(0);
+  });
+
+  it('지금 판의 이용 규칙에 동의하지 않았으면 닉네임은 409 rules-required이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    const res = await call('PUT', '/me/nickname', {
+      token,
+      body: { nickname: '별빛' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'rules-required' });
+
+    // 옛 판에만 동의했어도 같다
+    const { userId } = await identities.findOneByOrFail({
+      subject: 'google-1',
+    });
+    await agreements.insert({
+      userId,
+      version: '2026-01-01',
+      agreedAt: new Date(),
+    });
+    const old = await call('PUT', '/me/nickname', {
+      token,
+      body: { nickname: '별빛' },
+    });
+    expect(old.statusCode).toBe(409);
+    expect(old.json()).toEqual({ error: 'rules-required' });
+    expect((await users.findOneByOrFail({ id: userId })).nickname).toBeNull();
+  });
+
+  it('규칙에 맞지 않는 닉네임은 400 invalid-body, 금칙어가 있으면 400 banned-word이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    await call('PUT', '/me/rules-agreement', {
+      token,
+      body: { version: RULES_VERSION },
+    });
+    for (const body of [
+      undefined,
+      {},
+      { nickname: null },
+      { nickname: '' },
+      { nickname: '   ' },
+      { nickname: '가나다라마바사아자' },
+      { nickname: '별빛🌙' },
+      { nickname: '\u3164' }, // 보이지 않는 한글 채움 문자
+      { nickname: 1 },
+    ]) {
+      const res = await call('PUT', '/me/nickname', { token, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    for (const nickname of ['씨발', '운 영 자', 'Starlit', '관리자']) {
+      const res = await call('PUT', '/me/nickname', {
+        token,
+        body: { nickname },
+      });
+      expect(res.statusCode, nickname).toBe(400);
+      expect(res.json()).toEqual({ error: 'banned-word' });
+    }
+    expect((await users.find())[0].nickname).toBeNull();
+  });
+
+  it('닉네임은 언제든 바꿀 수 있고 다른 회원과 겹쳐도 된다', async () => {
+    const tokens = [await signedUp('google-1'), await signedUp('google-2')];
+    for (const token of tokens) {
+      await call('PUT', '/me/rules-agreement', {
+        token,
+        body: { version: RULES_VERSION },
+      });
+      const res = await call('PUT', '/me/nickname', {
+        token,
+        body: { nickname: '별빛' },
+      });
+      expect(res.statusCode).toBe(204);
+    }
+    await call('PUT', '/me/nickname', {
+      token: tokens[0],
+      body: { nickname: '달빛' },
+    });
+    expect(
+      (await call('GET', '/me', { token: tokens[0] })).json().nickname,
+    ).toBe('달빛');
+    expect(
+      (await call('GET', '/me', { token: tokens[1] })).json().nickname,
+    ).toBe('별빛');
+  });
+
+  it('토큰이 없거나 모르는 토큰이면 이용 규칙 동의와 닉네임을 저장하지 않는다', async () => {
+    await signedUp('google-1');
+    for (const token of [undefined, 'unknown-token']) {
+      const agreed = await call('PUT', '/me/rules-agreement', {
+        token,
+        body: { version: RULES_VERSION },
+      });
+      expect(agreed.statusCode).toBe(401);
+      const named = await call('PUT', '/me/nickname', {
+        token,
+        body: { nickname: '별빛' },
+      });
+      expect(named.statusCode).toBe(401);
+    }
+    expect(await agreements.count()).toBe(0);
+    expect((await users.find())[0].nickname).toBeNull();
   });
 
   it('하루가 바뀌는 시각과 시간대를 저장하면 내 정보에 담고, 다시 보내면 바꾼다', async () => {
@@ -545,13 +734,17 @@ describe('앱 구글 로그인', () => {
     ).toBe(204);
   });
 
-  it('계정을 지우면 회원·구글 계정·모든 세션·모습·펫 이름이 지워지고 다른 회원은 그대로다', async () => {
+  it('계정을 지우면 회원·구글 계정·모든 세션·모습·펫 이름·이용 규칙 동의가 지워지고 다른 회원은 그대로다', async () => {
     const phone = await signedUp('google-1');
     const tablet = (await login('google-1')).json<AuthBody>().token!;
     const other = await signedUp('google-2');
     for (const token of [phone, other]) {
       await call('PUT', '/me/avatar', { token, body: DEFAULT_AVATARS.m });
       await call('PUT', '/me/pet-names/cat', { token, body: { name: '나비' } });
+      await call('PUT', '/me/rules-agreement', {
+        token,
+        body: { version: RULES_VERSION },
+      });
     }
 
     const res = await call('DELETE', '/me', { token: phone });
@@ -564,6 +757,7 @@ describe('앱 구글 로그인', () => {
     expect(await sessions.count()).toBe(1);
     expect(await avatars.count()).toBe(1);
     expect(await petNames.count()).toBe(1);
+    expect(await agreements.count()).toBe(1);
     expect((await call('GET', '/me', { token: other })).statusCode).toBe(200);
 
     // 지운 뒤 같은 구글 계정으로 오면 새로 가입해야 한다
