@@ -42,6 +42,10 @@ export const BUILDING_MIN_H = ABOVE_GROUND + STREET_MIN;
 // 밤하늘. 맨 위는 앱 바탕색과 같고 길 쪽으로 조금씩 밝아진다
 const SKY = ['#150f3a', '#1a1345', '#201852', '#271e5e'] as const;
 const WALL = '#2f2a62';
+// 차도와 가운데 점선. 점선은 차도가 이 줄 수 이상일 때만 긋는다
+const ROAD = '#1f1a45',
+  ROAD_LINE = '#5a55a8';
+const ROAD_LINE_MIN = 5;
 
 export interface BuildingLayout {
   w: number;
@@ -281,12 +285,17 @@ export function buildingBackground(
   at(2, -48, 5, 1, '#8a84c4');
   at(2, -44, 5, 1, '#8a84c4');
 
-  // 길: 보도와 연석, 남는 높이는 차도
+  // 길: 보도와 연석, 남는 높이는 차도. 차도가 넉넉하면 가운데에 점선을 긋는다
   fill(0, groundY, w, h - groundY, '#3f3977');
   fill(0, groundY, w, 1, '#4a437f');
   for (let x = ((ox % 10) + 10) % 10; x < w; x += 10)
     fill(x, groundY + 1, 1, STREET_MIN - 2, '#37316e');
   fill(0, groundY + STREET_MIN - 1, w, 1, '#5a55a8');
-  fill(0, groundY + STREET_MIN, w, h - groundY - STREET_MIN, '#1f1a45');
+  const roadY = groundY + STREET_MIN,
+    roadH = h - roadY;
+  fill(0, roadY, w, roadH, ROAD);
+  if (roadH >= ROAD_LINE_MIN)
+    for (let x = ((ox % 10) + 10) % 10; x < w; x += 10)
+      fill(x, roadY + Math.floor(roadH / 2), 6, 1, ROAD_LINE);
   return g;
 }

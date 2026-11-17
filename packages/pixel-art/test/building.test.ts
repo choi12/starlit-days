@@ -20,6 +20,9 @@ const MISSING = '#f0f';
 // 하늘 띠 색과 흩뿌린 별 색
 const SKY = ['#150f3a', '#1a1345', '#201852', '#271e5e'];
 const SKY_STARS = ['#ffffff', '#cfc6ff'];
+// 차도와 가운데 점선 색
+const ROAD = '#1f1a45';
+const ROAD_LINE = '#5a55a8';
 
 // 폭(가운데 120칸 + 남는 칸), 위 덮인 칸, 높이(가장 낮은 화면부터 긴 화면까지)
 const SIZES = [120, 121, 125, 128, 160].flatMap((w) =>
@@ -182,6 +185,28 @@ test('내 창문은 켜짐·꺼짐에 따라 틀 안쪽만 바뀐다', () => {
       changed.every(({ x, y }) => has(l.mine, x, y)),
       `${label(size)}: 틀 밖이 바뀌었다`,
     );
+  }
+});
+
+test('차도가 넉넉하면 가운데에 점선을 긋고, 낮은 화면에는 긋지 않는다', () => {
+  for (const size of SIZES) {
+    const l = buildingLayout(size.w, size.h, size.top);
+    const g = buildingBackground(l, true, MIXED);
+    // 보도 8줄 아래가 차도다
+    const road = g.slice(l.groundY + 8);
+    const lined = road.filter((row) => row.includes(ROAD_LINE));
+    if (road.length >= 5) {
+      assert.equal(lined.length, 1, label(size));
+      assert.ok(
+        lined[0].includes(ROAD),
+        `${label(size)}: 점선이 끊기지 않았다`,
+      );
+      assert.equal(
+        road.indexOf(lined[0]),
+        Math.floor(road.length / 2),
+        `${label(size)}: 가운데가 아니다`,
+      );
+    } else assert.equal(lined.length, 0, label(size));
   }
 });
 
