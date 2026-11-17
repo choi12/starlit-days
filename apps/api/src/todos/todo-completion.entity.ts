@@ -1,5 +1,12 @@
 // 할 일을 어느 날 끝냈는지 담는 todo_completions 표. 체크를 취소하면 그 행을 지운다
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  type Relation,
+} from 'typeorm';
 import { Todo } from './todo.entity.js';
 
 @Entity('todo_completions')
@@ -11,9 +18,11 @@ export class TodoCompletion {
   @PrimaryColumn({ type: 'date', utc: true })
   date!: string;
 
+  // todo.entity와 서로 가져와서, 타입을 Relation으로 감싸 데코레이터 메타데이터가 Todo를 바로 읽지 않게 한다.
+  // 감싸지 않으면 마이그레이션 명령이 엔티티 파일을 읽는 순서에 따라 「Cannot access 'Todo' before initialization」로 가끔 실패했다
   @ManyToOne(() => Todo, (todo) => todo.completions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'todo_id' })
-  todo?: Todo;
+  todo?: Relation<Todo>;
 
   // 체크한 때
   @Column({ name: 'completed_at', type: 'datetime', precision: 3 })
