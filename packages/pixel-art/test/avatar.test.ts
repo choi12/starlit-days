@@ -1,4 +1,4 @@
-// 회원 모습의 처음 모습이 예시 모습과 맞고, 색 견본의 밝기 순서가 맞고, 모든 몸·모양이 빠진 색 없이 그려지며, 검사 함수가 틀린 모습을 거르는지 확인하는 테스트
+// 회원 모습의 처음 모습이 예시 모습과 맞고, 색 견본의 밝기 순서가 맞고, 모든 몸·모양이 빠진 색 없이 그려지며, 검사 함수가 틀린 모습과 펫 이름을 거르는지 확인하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -6,12 +6,14 @@ import {
   COLORS,
   DEFAULT_AVATARS,
   INK,
+  PET_KINDS,
   SHOES_NAMES,
   SKINS,
   WARDROBE,
   avatarPerson,
   avatarWithPet,
   colorPaths,
+  normalizePetName,
   parseAvatar,
   person,
   pet,
@@ -253,6 +255,41 @@ test('parseAvatar는 몸에 맞지 않는 모양, 없는 견본, 빠진 칸, 상
     { ...m, pet: 'constructor' },
   ])
     assert.equal(parseAvatar(value), null, JSON.stringify(value));
+});
+
+test('normalizePetName은 한글·영문·숫자 1~8자 이름을 NFC로 모으고 공백을 맞춘다', () => {
+  for (const [value, name] of [
+    ['나비', '나비'],
+    ['  나비  ', '나비'],
+    ['큰  나비', '큰 나비'],
+    ['Coco 2', 'Coco 2'],
+    ['ㅋㅋ', 'ㅋㅋ'],
+    ['가나다라마바사아', '가나다라마바사아'],
+    ['나비'.normalize('NFD'), '나비'], // 맥에서 붙여 넣은 풀어 쓴 한글
+    ['나\u3000비', '나 비'], // 전각 공백
+  ])
+    assert.equal(normalizePetName(value), name, JSON.stringify(value));
+});
+
+test('normalizePetName은 빈 이름, 9자 이상, 이모지·기호, 보이지 않는 글자를 거른다', () => {
+  for (const value of [
+    '',
+    '   ',
+    '가나다라마바사아자',
+    '나비🐱',
+    '나비!',
+    '나_비',
+    '\u3164', // 한글 채움 문자
+    '나\u200b비', // 폭 없는 공백
+    '\u202e나비', // 방향을 뒤집는 글자
+    'ｃｏｃｏ', // 전각 영문
+  ])
+    assert.equal(normalizePetName(value), null, JSON.stringify(value));
+});
+
+test('펫 기본 이름은 이름 규칙에 맞는다', () => {
+  for (const { name } of Object.values(PET_KINDS))
+    assert.equal(normalizePetName(name), name);
 });
 
 test('colorPaths는 색마다 경로 하나를 만든다', () => {

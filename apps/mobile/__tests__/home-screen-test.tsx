@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/index';
+import type { PetNames } from '../src/auth/api';
 import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { mockApi } from '../test-support/mock-api';
@@ -18,7 +19,9 @@ import { SafeArea } from '../test-support/safe-area';
 
 const mockRefreshTimeZone = jest.fn();
 // 모습이 없으면 펫이 나오지 않는다. 펫 테스트가 모습을 넣는다
-let mockMe: { id: number; avatar?: Avatar } = { id: 7 };
+let mockMe: { id: number; avatar?: Avatar; petNames?: PetNames } = {
+  id: 7,
+};
 jest.mock('../src/auth/auth-context', () => ({
   useAuth: () => ({
     status: 'signed-in',
@@ -395,6 +398,14 @@ describe('체크할 때 펫 반응', () => {
     expect(
       screen.getByLabelText('치즈, 오늘 할 일 다 끝냈어!'),
     ).toBeOnTheScreen();
+  });
+
+  test('회원이 지은 펫 이름이 말하는 이로 보인다', async () => {
+    mockMe = { ...mockMe, petNames: { cat: '나비' } };
+    serve({ '2026-11-18': BUSY });
+    await renderHome();
+    await check('물 마시기');
+    expect(screen.getByLabelText('나비, 잘했어!')).toBeOnTheScreen();
   });
 
   test('동작 줄이기를 끄면 펫이 두 번 폴짝 뛰고, 켜면 뛰지 않는다', async () => {

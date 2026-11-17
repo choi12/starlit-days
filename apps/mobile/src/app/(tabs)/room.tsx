@@ -1,5 +1,6 @@
 // 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·설정 버튼을 둔다.
-// 열 때마다 그동안 모은 별을 병에 떨어뜨린다. 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
+// 열 때마다 그동안 모은 별을 병에 떨어뜨리고, 펫이 아직 이름을 묻지 않았으면 그 뒤에 묻는다(누르면 이름 창).
+// 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
   JAR_CAPACITY,
   ROOM_ITEM_KINDS,
@@ -17,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import { askNameLine, petName } from '../../pet/lines';
+import { PetNameSheet } from '../../pet/name-sheet';
 import * as api from '../../room/api';
 import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
 import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
@@ -38,7 +41,7 @@ const GEAR_ICON = gear();
 const NO_ITEMS: PlacedItem[] = [];
 
 export default function RoomScreen() {
-  const { me, reloadMe, withSession } = useAuth();
+  const { me, reloadMe, withSession, savePetName } = useAuth();
   const [room, setRoom] = useState<api.Room | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
@@ -47,6 +50,10 @@ export default function RoomScreen() {
   const [target, setTarget] = useState<SlotTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
+  // 이름 창과 그 저장
+  const [naming, setNaming] = useState(false);
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   // 탭 바를 뺀 화면 크기. 재기 전에는 방을 그리지 않는다
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null,
@@ -144,8 +151,38 @@ export default function RoomScreen() {
     if (focused) loadRoom();
   }, [focused]);
 
-  // 그동안 모은 별을 떨어뜨리는 동안은 쌓인 별까지만 센다
-  const drop = useStarDrop({ userId: me?.id ?? null, room, focused, reduce });
+  const kind = me?.avatar?.pet ?? null;
+  // 지금 펫이 아직 이름을 묻지 않았는지(답하면 「그대로 둘래」도 저장된다)
+  const asking = kind !== null && me?.petNames[kind] === undefined;
+  // 그동안 모은 별을 떨어뜨리는 동안은 쌓인 별까지만 센다. 이름을 묻는 동안 빈 병 안내는 답할 때까지 미룬다
+  const drop = useStarDrop({
+    userId: me?.id ?? null,
+    room,
+    focused,
+    reduce,
+    holdEmpty: asking,
+  });
+
+  function openNaming() {
+    setNameError(null);
+    setNaming(true);
+  }
+
+  // name이 null이면 「그대로 둘래」다. 저장하면 창을 닫고 펫이 고맙다고 한다
+  async function answerName(name: string | null) {
+    if (!kind) return;
+    setNameBusy(true);
+    setNameError(null);
+    try {
+      await savePetName(kind, name);
+      setNaming(false);
+      drop.answered(name === null ? 'kept' : 'named');
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setNameError(errorMessage(caught));
+    } finally {
+      setNameBusy(false);
+    }
+  }
   // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면(가득 찬 병을 잠깐 보인 뒤) 새 병을 채운다
   const full =
     drop.stars === null
@@ -189,8 +226,11 @@ export default function RoomScreen() {
             fall={drop.fall}
             fullJar={drop.fullJar}
             dropping={drop.dropping}
+            name={kind ? petName(kind, me?.petNames) : ''}
             cue={drop.cue}
             onCueShown={drop.cueShown}
+            ask={kind && asking && drop.ready ? askNameLine(kind) : null}
+            onAsk={openNaming}
             items={room?.items ?? NO_ITEMS}
             // 다른 탭에 있을 때는 멈춘다
             animate={focused && !reduce}
@@ -289,6 +329,14 @@ export default function RoomScreen() {
             error={sheetError}
             onPlace={place}
             onClose={() => setTarget(null)}
+          />
+          <PetNameSheet
+            kind={naming ? kind : null}
+            mode="ask"
+            busy={nameBusy}
+            error={nameError}
+            onAnswer={answerName}
+            onClose={() => setNaming(false)}
           />
         </View>
       )}

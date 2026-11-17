@@ -1,4 +1,4 @@
-// 로그인한 회원의 내 정보, 나·펫 모습과 하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
+// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
 import {
   BadRequestException,
   Body,
@@ -7,6 +7,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Put,
   UnauthorizedException,
   UseGuards,
@@ -14,6 +15,7 @@ import {
 import { parseAvatar } from '@starlit-days/pixel-art';
 import { parseBody } from '../common/parse-body.js';
 import { daySettingsBody } from './day-settings.js';
+import { isPetKind, petNameBody } from './pet-names.js';
 import { CurrentUserId, UserSessionGuard } from './user-session.guard.js';
 import { type Me, UsersService } from './users.service.js';
 
@@ -39,6 +41,20 @@ export class MeController {
     const avatar = parseAvatar(body);
     if (!avatar) throw new BadRequestException({ error: 'invalid-body' });
     await this.users.saveAvatar(userId, avatar);
+  }
+
+  // 방에서 펫이 물은 이름에 답하거나 꾸미기에서 바꾼다. 처음 답할 때와 바꿀 때 같은 요청이다
+  @Put('pet-names/:pet')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async savePetName(
+    @CurrentUserId() userId: number,
+    @Param('pet') pet: string,
+    @Body() body: unknown,
+  ): Promise<void> {
+    if (!isPetKind(pet))
+      throw new BadRequestException({ error: 'invalid-pet' });
+    const { name } = parseBody(petNameBody, body);
+    await this.users.savePetName(userId, pet, name);
   }
 
   // 하루가 바뀌는 시각과 그 시각을 세는 기기 시간대를 함께 바꾼다

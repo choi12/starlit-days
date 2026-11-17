@@ -1,21 +1,24 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·하루 시각·계정 삭제를 맡는다
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·펫 이름·하루 시각·계정 삭제를 맡는다
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Avatar } from '@starlit-days/pixel-art';
+import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
 import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
+import { UserPetName } from './user-pet-name.entity.js';
 import { User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
 // avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다.
-// dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 모습 다음에 그 화면으로 보낸다
+// dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 모습 다음에 그 화면으로 보낸다.
+// petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다
 export type Me = {
   id: number;
   createdAt: string;
   avatar: Avatar | null;
+  petNames: Partial<Record<PetKind, string | null>>;
   dayStartHour: number | null;
   timeZone: string | null;
 };
@@ -30,6 +33,8 @@ export class UsersService {
     private readonly identities: Repository<UserIdentity>,
     @InjectRepository(UserAvatar)
     private readonly avatars: Repository<UserAvatar>,
+    @InjectRepository(UserPetName)
+    private readonly petNames: Repository<UserPetName>,
     private readonly sessions: UserSessionsService,
     private readonly dataSource: DataSource,
   ) {}
@@ -87,15 +92,19 @@ export class UsersService {
 
   // 지운 직후의 요청처럼 회원이 없으면 null
   async findMe(userId: number): Promise<Me | null> {
-    const [user, avatar] = await Promise.all([
+    const [user, avatar, petNames] = await Promise.all([
       this.users.findOneBy({ id: userId }),
       this.avatars.findOneBy({ userId }),
+      this.petNames.findBy({ userId }),
     ]);
     return (
       user && {
         id: user.id,
         createdAt: user.createdAt.toISOString(),
         avatar: avatar && toAvatar(avatar),
+        petNames: Object.fromEntries(
+          petNames.map(({ pet, name }) => [pet, name]),
+        ),
         dayStartHour: user.dayStartHour,
         timeZone: user.timeZone,
       }
@@ -115,6 +124,21 @@ export class UsersService {
       .insert()
       .values({ userId, ...avatar, createdAt: now, updatedAt: now })
       .orUpdate([...AVATAR_COLUMNS, 'updated_at'], ['user_id'])
+      .execute();
+  }
+
+  // 처음 답하면 만들고, 다시 지으면 처음 답한 때는 두고 바꾼다. name이 null이면 기본 이름을 쓴다
+  async savePetName(
+    userId: number,
+    pet: PetKind,
+    name: string | null,
+  ): Promise<void> {
+    const now = new Date();
+    await this.petNames
+      .createQueryBuilder()
+      .insert()
+      .values({ userId, pet, name, createdAt: now, updatedAt: now })
+      .orUpdate(['name', 'updated_at'], ['user_id', 'pet'])
       .execute();
   }
 

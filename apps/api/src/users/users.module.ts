@@ -1,4 +1,4 @@
-// 앱 회원의 구글 로그인·가입·세션, 내 정보, 나·펫 모습, 하루 시각, 계정 삭제
+// 앱 회원의 구글 로그인·가입·세션, 내 정보, 나·펫 모습, 펫 이름, 하루 시각, 계정 삭제
 import {
   type MiddlewareConsumer,
   Module,
@@ -10,6 +10,7 @@ import { AuthController } from './auth.controller.js';
 import { GoogleIdTokenVerifier } from './google-id-token.verifier.js';
 import { MeController } from './me.controller.js';
 import { UserAvatar } from './user-avatar.entity.js';
+import { UserPetName } from './user-pet-name.entity.js';
 import { User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSession } from './user-session.entity.js';
@@ -18,7 +19,13 @@ import { UsersService } from './users.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, UserIdentity, UserSession, UserAvatar]),
+    TypeOrmModule.forFeature([
+      User,
+      UserIdentity,
+      UserSession,
+      UserAvatar,
+      UserPetName,
+    ]),
   ],
   controllers: [AuthController, MeController],
   providers: [GoogleIdTokenVerifier, UserSessionsService, UsersService],

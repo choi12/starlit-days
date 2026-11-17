@@ -51,6 +51,7 @@ const ME = {
   id: 7,
   createdAt: '2026-11-15T03:00:00.000Z',
   avatar: DEFAULT_AVATARS.m,
+  petNames: {},
   dayStartHour: 0,
   timeZone: 'Asia/Seoul',
 };
@@ -178,6 +179,34 @@ test('설정에서 모습을 바꾸면 하루 시각을 다시 묻지 않는다'
 
   await act(() => authRef.current!.saveAvatar(DEFAULT_AVATARS.f));
   expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+});
+
+test('펫 이름을 저장하면 서버에 보내고 내 정보의 그 펫 이름만 바꾼다', async () => {
+  mockStore.set('session-token', 'session-1');
+  const calls = mockApi((method) =>
+    method === 'GET' ? [200, { ...ME, petNames: { dog: '콩떡' } }] : [204],
+  );
+  await renderAuth();
+
+  await act(() => authRef.current!.savePetName('cat', '나비'));
+  await act(() => authRef.current!.savePetName('rabbit', null));
+  expect(calls.slice(-2)).toEqual([
+    expect.objectContaining({
+      method: 'PUT',
+      path: '/me/pet-names/cat',
+      body: { name: '나비' },
+    }),
+    expect.objectContaining({
+      method: 'PUT',
+      path: '/me/pet-names/rabbit',
+      body: { name: null },
+    }),
+  ]);
+  expect(authRef.current!.me?.petNames).toEqual({
+    dog: '콩떡',
+    cat: '나비',
+    rabbit: null,
+  });
 });
 
 test('기기 시간대가 저장한 것과 다르면 시작할 때 고른 하루 시각과 함께 서버에 알린다', async () => {

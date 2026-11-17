@@ -1,5 +1,5 @@
-// 앱 로그인·내 정보·나와 펫 모습·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
-import type { Avatar } from '@starlit-days/pixel-art';
+// 앱 로그인·내 정보·나와 펫 모습·펫 이름·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { API_URL } from '../config';
 
 export class ApiError extends Error {
@@ -19,11 +19,15 @@ export function isUnauthenticated(error: unknown): boolean {
 export type AuthResult =
   { status: 'signed-in'; token: string } | { status: 'signup-required' };
 
+// 회원이 펫마다 지은 이름. 없는 펫은 아직 이름을 묻지 않았고, null이면 「그대로 둘래」라 기본 이름을 쓴다
+export type PetNames = Partial<Record<PetKind, string | null>>;
+
 // avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다
 export type Me = {
   id: number;
   createdAt: string;
   avatar: Avatar | null;
+  petNames: PetNames;
   dayStartHour: number | null;
   timeZone: string | null;
 };
@@ -80,6 +84,15 @@ export function fetchMe(token: string): Promise<Me> {
 // 처음 고를 때와 바꿀 때 같은 요청이다
 export function saveAvatar(token: string, avatar: Avatar): Promise<void> {
   return request('PUT', '/me/avatar', { token, body: avatar });
+}
+
+// 방에서 펫이 물은 이름에 답할 때와 꾸미기에서 바꿀 때 같은 요청이다. name이 null이면 기본 이름을 쓴다
+export function savePetName(
+  token: string,
+  pet: PetKind,
+  name: string | null,
+): Promise<void> {
+  return request('PUT', `/me/pet-names/${pet}`, { token, body: { name } });
 }
 
 // 처음 고를 때, 설정에서 바꿀 때, 기기 시간대가 바뀌었을 때 같은 요청이다

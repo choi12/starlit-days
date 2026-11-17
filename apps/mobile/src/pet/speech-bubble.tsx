@@ -1,17 +1,19 @@
 // 펫 말풍선. 칸(unit) 크기로 모서리를 한 칸 깎은 도트 상자에 말을 도트 글꼴로 쓰고, 위 테두리에 말하는 이(펫 이름)의 이름표를 걸치고,
-// 꼬리로 펫을 가리킨다
+// 꼬리로 펫을 가리킨다. onPress가 있으면 누를 수 있는 말풍선이다(이름을 묻는 말풍선)
 import { BUBBLE, bubbleTail } from '@starlit-days/pixel-art';
 import { useEffect } from 'react';
 import {
   AccessibilityInfo,
   PixelRatio,
   Platform,
+  Pressable,
   StyleSheet,
   View,
   type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native';
 import { PixelArt } from '../ui/pixel-art';
+import { useFitText } from './fit-text';
 import { fonts } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -37,6 +39,9 @@ type Props = {
   tailAt?: number;
   style?: ViewStyle;
   onLayout?: (event: LayoutChangeEvent) => void;
+  // 누르면 할 일과, 화면 읽기 프로그램이 읽을 그 설명
+  onPress?: () => void;
+  accessibilityHint?: string;
 };
 
 // 모서리 한 칸을 깎은 도트 상자. 위아래 테두리 줄과 양옆 테두리 줄을 겹쳐 모서리를 비우고 안을 채운다
@@ -63,9 +68,13 @@ export function SpeechBubble({
   tailAt = 0,
   style,
   onLayout,
+  onPress,
+  accessibilityHint,
 }: Props) {
   const u = PixelRatio.roundToNearestPixel(unit);
   const label = `${name}, ${text}`;
+  // 말이 두 줄이 되면 줄바꿈을 직접 넣어 글자 상자가 가장 긴 줄 폭이 되게 한다(오른쪽이 비지 않는다)
+  const fit = useFitText(text);
   // iOS는 aria-live가 없어 새 말을 화면 읽기 프로그램에 직접 알린다(Android·웹은 aria-live가 읽는다)
   useEffect(() => {
     if (Platform.OS === 'ios')
@@ -78,15 +87,8 @@ export function SpeechBubble({
       : { top: '50%', marginTop: -2.5 * u, left: -TAIL_OUT * u };
   // 이름표 높이. 상자 위 테두리 줄에 가운데가 걸치게 위로 올린다(상자는 이름표보다 좁아지지 않는다)
   const tagH = 2 * u + 2 + LINE;
-  return (
-    <View
-      testID="pet-bubble"
-      accessible
-      accessibilityLabel={label}
-      aria-live="polite"
-      onLayout={onLayout}
-      style={[local.box, { padding: u }, style]}
-    >
+  const content = (
+    <>
       <PixelFrame u={u} fill={BUBBLE.fill} />
       <View style={[local.tail, tailStyle]}>
         <PixelArt grid={TAILS[tail]} cell={u} />
@@ -102,9 +104,31 @@ export function SpeechBubble({
       </View>
       {/* 아래 여백은 한 칸 더 둔다 */}
       <View style={[local.words, { paddingBottom: 5 + u }]}>
-        <Text style={local.text}>{text}</Text>
+        <Text style={local.text} {...fit.textProps}>
+          {fit.shown}
+        </Text>
       </View>
-    </View>
+    </>
+  );
+  const box = {
+    testID: 'pet-bubble',
+    accessible: true,
+    accessibilityLabel: label,
+    'aria-live': 'polite' as const,
+    onLayout,
+    style: [local.box, { padding: u }, style],
+  };
+  return onPress ? (
+    <Pressable
+      {...box}
+      accessibilityRole="button"
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View {...box}>{content}</View>
   );
 }
 

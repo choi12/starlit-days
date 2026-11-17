@@ -1,5 +1,6 @@
 // 내 방 세로 장면. 배경(놓인 물건 포함)은 한 장으로 그리고 지금 병·사람·펫·창밖 반짝임만 그 위에 얹어 움직인다.
-// 펫을 누르면 말풍선으로 한마디 하며 반응하고, 그동안 모은 별이 병에 떨어지면 반짝 눈으로 보다가 말한다
+// 펫을 누르면 말풍선으로 한마디 하며 반응하고, 그동안 모은 별이 병에 떨어지면 반짝 눈으로 보다가 말한다.
+// 이름을 묻는 펫은 반짝 눈으로 서서 누를 때까지 말풍선을 띄운다
 import {
   JAR_CAPACITY,
   PET_KINDS,
@@ -29,7 +30,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { DOZE_LINES, TAP_LINES, petName, pickOne } from '../pet/lines';
+import { BUBBLE_MS, DOZE_LINES, TAP_LINES, pickOne } from '../pet/lines';
 import { SpeechBubble, TAIL_INSET, TAIL_OUT } from '../pet/speech-bubble';
 import { PixelArt, fitCell } from '../ui/pixel-art';
 import type { PetCue, PetCueKind } from './star-drop';
@@ -84,8 +85,6 @@ const POSE = {
 // 펫을 누르면 하는 동작. 무작위로 고르되 바로 앞 동작은 고르지 않는다
 const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
 type ReactionKind = (typeof REACTIONS)[number];
-// 말풍선이 떠 있는 시간(ms)
-const BUBBLE_MS = 2600;
 // 동작마다 마디의 길이(ms). 마지막 마디가 끝나면 반응이 끝나고, 펫은 그 자리에서 다시 14초 쉰다
 const TIMELINES: Record<ReactionKind, readonly number[]> = {
   // 위·아래·위로 두 번 폴짝 뛰고 말이 끝날 때까지 웃는다
@@ -97,7 +96,7 @@ const TIMELINES: Record<ReactionKind, readonly number[]> = {
   // 졸다가(zzz) 깜짝 뛰어올라 깨고 말한다
   doze: [1400, 200, BUBBLE_MS],
 };
-// 동작 줄이기를 켰거나 펫이 별·빈 병을 말하면 그 얼굴로 말만 한다
+// 동작 줄이기를 켰거나 펫이 별·빈 병·이름 답을 말하면 그 얼굴로 말만 한다
 const STILL = [BUBBLE_MS];
 // 반짝 눈일 때 머리 위 노란 반짝이 둘은 거의 켜져 있다가 하나씩 잠깐 꺼진다(밝은 바닥에서도 눈에 띄게)
 const SPARKLE_BLINK = [
@@ -156,9 +155,14 @@ type Props = SceneFit & {
   fullJar: boolean;
   // 별을 떨어뜨리는 중인지. 그동안 펫은 반짝 눈으로 보고 사람은 웃는다
   dropping: boolean;
-  // 펫이 할 말(별이 다 떨어진 뒤, 빈 병 안내). 말하기 시작하면 onCueShown을 부른다
+  // 말풍선에 보일 펫 이름
+  name: string;
+  // 펫이 할 말(별이 다 떨어진 뒤, 빈 병 안내, 이름에 답한 뒤). 말하기 시작하면 onCueShown을 부른다
   cue: PetCue | null;
   onCueShown: (id: number) => void;
+  // 펫이 이름을 묻는 말. 다른 말이나 별 떨어지기가 끝나면 누를 때까지 띄우고, 말풍선이나 펫을 누르면 onAsk를 부른다
+  ask: string | null;
+  onAsk: () => void;
   // 방의 칸에 놓인 키울 물건. 배경과 함께 그린다
   items: readonly PlacedItem[];
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
@@ -179,8 +183,11 @@ export function RoomScene({
   fall,
   fullJar,
   dropping,
+  name,
   cue,
   onCueShown,
+  ask,
+  onAsk,
   items,
   animate,
   petActive,
@@ -245,8 +252,11 @@ export function RoomScene({
           animate={animate}
           petActive={petActive}
           dropping={dropping}
+          name={name}
           cue={cue}
           onCueShown={onCueShown}
+          ask={ask}
+          onAsk={onAsk}
         />
       )}
     </View>
@@ -355,6 +365,10 @@ type Reaction = {
   still: boolean;
 };
 
+// 펫이 하는 말(cue)인지. 동작 없이 말만 한다
+const isCue = (kind: Reaction['kind']): kind is PetCueKind =>
+  !(REACTIONS as readonly string[]).includes(kind);
+
 // 반응의 마디(1부터)에서 펫 장 번호와 말풍선이 보이는지
 function reactionFrame(
   { kind, still }: Reaction,
@@ -363,7 +377,7 @@ function reactionFrame(
   // 별이 떨어진 뒤 하는 말은 반짝 눈으로 한다
   if (kind === 'stars' || kind === 'full')
     return { pose: POSE.sparkle, talking: true };
-  if (still || kind === 'empty') return { pose: POSE.happy, talking: true };
+  if (still || isCue(kind)) return { pose: POSE.happy, talking: true };
   if (kind === 'doze')
     return {
       pose: part === 1 ? POSE.doze : part === 2 ? POSE.lift : POSE.happy,
@@ -385,8 +399,11 @@ function Residents({
   animate,
   petActive,
   dropping,
+  name,
   cue,
   onCueShown,
+  ask,
+  onAsk,
 }: {
   avatar: Avatar;
   layout: RoomLayout;
@@ -396,10 +413,12 @@ function Residents({
   animate: boolean;
   petActive: boolean;
   dropping: boolean;
+  name: string;
   cue: PetCue | null;
   onCueShown: (id: number) => void;
+  ask: string | null;
+  onAsk: () => void;
 }) {
-  const name = petName(avatar.pet);
   const petFrames = useMemo(() => {
     const kind = avatar.pet;
     return [
@@ -423,11 +442,13 @@ function Residents({
   const [reaction, setReaction] = useState<Reaction | null>(null);
   const [part, setPart] = useState({ id: 0, part: 1 });
   const [cheer, startCheer] = useCheer();
-  // 별이 떨어지거나 말하는 동안은 걷지 않는다
+  // 이름을 묻는 말풍선은 다른 말과 별 떨어지기가 끝난 뒤 띄운다. 꾸미기 상태에서는 숨긴다
+  const asking = ask !== null && reaction === null && !dropping && petActive;
+  // 별이 떨어지거나 말하거나 이름을 묻는 동안은 걷지 않는다
   const { spot, step } = useWalk(
     animate,
     Math.ceil(distance / PET_STEP),
-    reaction !== null || dropping,
+    reaction !== null || dropping || asking,
     startCheer,
   );
   // 바로 앞 반응의 동작·말과 반응 번호
@@ -436,8 +457,9 @@ function Residents({
     line: string | null;
     id: number;
   }>({ kind: null, line: null, id: 0 });
-  // 말풍선을 잰 크기. 반응마다 다시 잰다
+  // 말풍선을 잰 크기. 반응마다, 묻는 말마다 다시 잰다
   const [bubbleSize, setBubbleSize] = useState({ id: 0, w: 0, h: 0 });
+  const [askSize, setAskSize] = useState({ text: '', w: 0, h: 0 });
   // 말하기 시작한 cue. 말을 시작하면 부모에 알려 cue를 거둔다(탭을 바꿔 다시 그려도 다시 말하지 않는다)
   const [cueSeen, setCueSeen] = useState(0);
   if (cue && cue.id !== cueSeen) {
@@ -458,12 +480,7 @@ function Residents({
   useEffect(() => {
     if (!reaction) return;
     const marks =
-      reaction.still ||
-      reaction.kind === 'stars' ||
-      reaction.kind === 'full' ||
-      reaction.kind === 'empty'
-        ? STILL
-        : TIMELINES[reaction.kind];
+      reaction.still || isCue(reaction.kind) ? STILL : TIMELINES[reaction.kind];
     let elapsed = 0;
     const timers = marks.map((ms, n) => {
       elapsed += ms;
@@ -478,8 +495,12 @@ function Residents({
     return () => timers.forEach(clearTimeout);
   }, [reaction]);
 
-  // 쉬는 펫만 반응한다(걷는 중이나 반응하는 중, 별이 떨어지는 중에 누른 것은 무시한다)
+  // 쉬는 펫만 반응한다(걷는 중이나 반응하는 중, 별이 떨어지는 중에 누른 것은 무시한다). 이름을 묻는 중이면 이름 창을 연다
   function react() {
+    if (asking) {
+      onAsk();
+      return;
+    }
     if (reaction || step > 0 || dropping) return;
     const still = !animate;
     const kind = pickOne(REACTIONS, last.current.kind);
@@ -502,7 +523,7 @@ function Residents({
   const frame = reaction
     ? reactionFrame(reaction, part.id === reaction.id ? part.part : 1)
     : null;
-  const pose = frame?.pose ?? (dropping ? POSE.sparkle : undefined);
+  const pose = frame?.pose ?? (dropping || asking ? POSE.sparkle : undefined);
   // 펫 몸(윤곽선 포함)의 가운데(칸). 그림 오른쪽 끝 한 열은 z를 띄우는 자리라 몸이 없다
   const petMid = petX + (petW - 1) / 2;
   const showHeart = reaction?.kind === 'heart';
@@ -519,7 +540,7 @@ function Residents({
         animate={animate}
         happy={cheer > 0 || dropping}
         petSide={petSide}
-        watching={step > 0 || reaction !== null}
+        watching={step > 0 || reaction !== null || asking}
       />
       <Pet
         frames={petFrames}
@@ -542,7 +563,7 @@ function Residents({
         <Pressable
           testID="room-pet-button"
           accessibilityRole="button"
-          accessibilityLabel={`${name} 쓰다듬기`}
+          accessibilityLabel={asking ? `${name} 이름 짓기` : `${name} 쓰다듬기`}
           onPress={react}
           hitSlop={8}
           style={[
@@ -589,6 +610,22 @@ function Residents({
           onSize={(w, h) => setBubbleSize({ id: reaction.id, w, h })}
         />
       )}
+      {asking && (
+        <PetBubble
+          key={ask}
+          name={name}
+          text={ask}
+          cell={cell}
+          left={left}
+          sceneW={layout.w * cell + 2 * left}
+          side={petSide}
+          anchorY={(from.y + 1) * cell}
+          pointX={left + petMid * cell}
+          size={askSize.text === ask ? askSize : null}
+          onSize={(w, h) => setAskSize({ text: ask, w, h })}
+          onPress={onAsk}
+        />
+      )}
     </>
   );
 }
@@ -606,6 +643,7 @@ function PetBubble({
   pointX,
   size,
   onSize,
+  onPress,
 }: {
   name: string;
   text: string;
@@ -618,6 +656,8 @@ function PetBubble({
   pointX: number;
   size: { w: number; h: number } | null;
   onSize: (w: number, h: number) => void;
+  // 이름을 묻는 말풍선이면 누를 수 있다
+  onPress?: () => void;
 }) {
   const inset = TAIL_INSET * cell;
   // 펫 쪽 끝에서 펼치는 쪽 화면 가장자리까지가 쓸 수 있는 폭이다
@@ -626,14 +666,18 @@ function PetBubble({
       ? pointX + inset - BUBBLE_MARGIN
       : sceneW - BUBBLE_MARGIN - (pointX - inset);
   const maxWidth = Math.min(BUBBLE_MAX_W, room);
-  let style: ViewStyle = { ...local.bubble, maxWidth, opacity: 0 };
+  // 말풍선은 누르기를 아래 펫으로 넘기고, 이름을 묻는 말풍선만 누를 수 있다
+  const bubble: ViewStyle = onPress
+    ? { ...local.bubble, pointerEvents: 'auto' }
+    : local.bubble;
+  let style: ViewStyle = { ...bubble, maxWidth, opacity: 0 };
   let tailAt = 0;
   if (size) {
     const free = side < 0 ? pointX + inset - size.w : pointX - inset;
     // 테두리가 방 그림의 칸 줄에 맞게 왼쪽 끝을 칸 단위로 맞춘다
     const x = left + Math.round((free - left) / cell) * cell;
     style = {
-      ...local.bubble,
+      ...bubble,
       maxWidth,
       left: x,
       top: PixelRatio.roundToNearestPixel(anchorY - TAIL_OUT * cell - size.h),
@@ -651,6 +695,8 @@ function PetBubble({
       onLayout={({ nativeEvent: { layout } }) =>
         onSize(layout.width, layout.height)
       }
+      onPress={onPress}
+      accessibilityHint={onPress && '이름 짓기 창을 열어요'}
     />
   );
 }

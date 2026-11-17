@@ -1,6 +1,13 @@
-// 화면 아래에 붙어 뜨는 창. 바깥을 누르거나, 「닫기」나 기기의 뒤로 가기로 닫는다
+// 화면 아래에 붙어 뜨는 창. 바깥을 누르거나, 「닫기」나 기기의 뒤로 가기로 닫는다. 입력 칸이 있으면 키보드 위로 올라간다
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, styles } from './styles';
 import { Text } from './text';
@@ -21,7 +28,8 @@ export function Sheet({ visible, title, onClose, children }: Props) {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={local.root}>
+      {/* 키보드가 창을 가리지 않게 키보드만큼 아래를 띄운다. Android도 앱이 화면 끝까지 그려서 창이 저절로 줄지 않는다 */}
+      <KeyboardAvoidingView behavior="padding" style={local.root}>
         {/* 바깥 어두운 곳. 화면 읽기 프로그램은 아래 「닫기」 버튼을 쓴다 */}
         <Pressable
           testID="sheet-backdrop"
@@ -36,7 +44,12 @@ export function Sheet({ visible, title, onClose, children }: Props) {
           <Text style={local.title} accessibilityRole="header">
             {title}
           </Text>
-          <ScrollView style={local.list} contentContainerStyle={local.items}>
+          {/* 키보드가 떠 있어도 버튼을 한 번에 누른다(기본값은 첫 누르기로 키보드만 내린다) */}
+          <ScrollView
+            style={local.list}
+            contentContainerStyle={local.items}
+            keyboardShouldPersistTaps="handled"
+          >
             {children}
           </ScrollView>
           <Pressable
@@ -47,7 +60,7 @@ export function Sheet({ visible, title, onClose, children }: Props) {
             <Text style={styles.quietButtonText}>닫기</Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

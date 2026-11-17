@@ -1,4 +1,5 @@
-// 나·펫 꾸미기 화면. 가입 직후(모습 없음)의 「캐릭터 만들기」와 홈의 「캐릭터 꾸미기」가 같이 쓴다. 위에 미리보기를 고정하고 몸·머리·상의·하의·신발·펫 탭으로 나눈다
+// 나·펫 꾸미기 화면. 가입 직후(모습 없음)의 「캐릭터 만들기」와 홈의 「캐릭터 꾸미기」가 같이 쓴다. 위에 미리보기를 고정하고 몸·머리·상의·하의·신발·펫 탭으로 나눈다.
+// 꾸미기에서는 「펫」 탭의 「이름 바꾸기」로 펫마다 이름도 바꾼다(이름 창에서 바로 저장한다. 처음 만들 때는 「내 방」에서 펫이 묻는다)
 import {
   BOTTOM_COLORS,
   BOTTOM_NAMES,
@@ -40,6 +41,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { petName } from '../pet/lines';
+import { PetNameSheet } from '../pet/name-sheet';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
@@ -73,13 +76,17 @@ const PET_THUMBS = Object.fromEntries(
 ) as Record<PetKind, Grid>;
 
 export default function AvatarScreen() {
-  const { status, me, saveAvatar } = useAuth();
+  const { status, me, saveAvatar, savePetName } = useAuth();
   // 가입 직후인지는 처음 열 때 정한다(저장하면 status가 signed-in으로 바뀐다)
   const [firstTime] = useState(() => status === 'needs-avatar');
   // 처음 고를 때는 두 몸의 기본 모습 중 하나를 골라 둔다
   const [avatar, setAvatar] = useState<Avatar>(
     () => me?.avatar ?? DEFAULT_AVATARS[Math.random() < 0.5 ? 'm' : 'f'],
   );
+  // 「이름 바꾸기」로 연 이름 창과 그 저장
+  const [naming, setNaming] = useState(false);
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('body');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +129,20 @@ export default function AvatarScreen() {
       },
       () => indicator.setValue(index),
     );
+  }
+
+  // 지금 고른 펫의 이름을 바로 저장한다. name이 null이면 기본 이름으로 돌린다
+  async function renamePet(name: string | null) {
+    setNameBusy(true);
+    setNameError(null);
+    try {
+      await savePetName(avatar.pet, name);
+      setNaming(false);
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setNameError(errorMessage(caught));
+    } finally {
+      setNameBusy(false);
+    }
   }
 
   async function onSave() {
@@ -316,19 +337,41 @@ export default function AvatarScreen() {
             </>
           )}
           {tab === 'pet' && (
-            <Options title="펫">
-              {PETS.map((kind) => (
-                <Thumb
-                  width={thumbWidth}
-                  key={kind}
-                  label={PET_KINDS[kind].name}
-                  grid={PET_THUMBS[kind]}
-                  cell={3}
-                  selected={avatar.pet === kind}
-                  onPress={() => choose('pet', kind)}
-                />
-              ))}
-            </Options>
+            <>
+              <Options title="펫">
+                {PETS.map((kind) => (
+                  <Thumb
+                    width={thumbWidth}
+                    key={kind}
+                    label={petName(kind, me?.petNames)}
+                    grid={PET_THUMBS[kind]}
+                    cell={3}
+                    selected={avatar.pet === kind}
+                    onPress={() => choose('pet', kind)}
+                  />
+                ))}
+              </Options>
+              {!firstTime && (
+                <View style={local.group}>
+                  <Text style={local.groupTitle}>이름</Text>
+                  <View style={local.nameRow}>
+                    <Text style={local.name}>
+                      {petName(avatar.pet, me?.petNames)}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setNameError(null);
+                        setNaming(true);
+                      }}
+                      style={styles.smallButton}
+                    >
+                      <Text style={styles.smallButtonText}>이름 바꾸기</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </>
           )}
         </View>
       </ScrollView>
@@ -358,6 +401,15 @@ export default function AvatarScreen() {
           <Text style={styles.quietButtonText}>취소</Text>
         </Pressable>
       )}
+      <PetNameSheet
+        kind={naming ? avatar.pet : null}
+        mode="rename"
+        current={me?.petNames[avatar.pet]}
+        busy={nameBusy}
+        error={nameError}
+        onAnswer={renamePet}
+        onClose={() => setNaming(false)}
+      />
     </View>
   );
 }
@@ -517,6 +569,18 @@ const local = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
     fontWeight: '700',
+    color: colors.text,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  name: {
+    flexShrink: 1,
+    fontFamily: fonts.body,
+    fontSize: 16,
     color: colors.text,
   },
   options: {

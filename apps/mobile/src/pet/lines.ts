@@ -1,5 +1,9 @@
 // 펫이 말풍선으로 하는 말 목록과, 바로 앞에 고른 것을 피해 하나를 고르는 함수. 다정한 반말로 쓰고 네 펫이 같이 쓴다
 import { PET_KINDS, type PetKind } from '@starlit-days/pixel-art';
+import type { PetNames } from '../auth/api';
+
+// 말풍선 하나가 떠 있는 시간(ms). 이름을 묻는 말풍선만 누를 때까지 떠 있다
+export const BUBBLE_MS = 2600;
 
 // 「내 방」에서 펫을 누르면 하는 말(폴짝·하트·같이 콩콩)
 export const TAP_LINES = [
@@ -73,5 +77,24 @@ export function pickOne<T>(
   return rest[Math.floor(random() * rest.length)];
 }
 
-// 말하는 이로 보일 펫 이름. 아직 회원이 짓지 않아서 기본 이름이다
-export const petName = (kind: PetKind): string => PET_KINDS[kind].name;
+// 말하는 이로 보일 펫 이름. 회원이 지은 이름이 없으면 기본 이름이다
+export const petName = (kind: PetKind, names: PetNames = {}): string =>
+  names[kind] ?? PET_KINDS[kind].name;
+
+// 아직 이름을 묻지 않은 펫이 「내 방」에서 묻는 말. 답할 때까지 말풍선이 떠 있다.
+// 기본 이름은 모두 받침 없이 끝나서 「야」를 붙인다
+export const askNameLine = (kind: PetKind): string =>
+  `나는 ${PET_KINDS[kind].name}야! 다른 이름으로 불러 줄래?`;
+
+// 새 이름을 지어 주면 하는 말(이름표에 새 이름이 보인다)
+export const NAMED_LINES = [
+  '새 이름 고마워!',
+  '와, 멋진 이름이다!',
+  '새 이름 마음에 쏙 들어!',
+] as const;
+
+// 「그대로 둘래」를 고르면 하는 말
+export const KEPT_LINES = [
+  '좋아, 지금 이름 그대로!',
+  '응! 이 이름도 좋아',
+] as const;
