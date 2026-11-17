@@ -1,0 +1,27 @@
+// 소식 api(받은 소식 목록 받기, 본 소식 시각 남기기)를 부른다
+import type { Avatar } from '@starlit-days/pixel-art';
+import { request } from '../auth/api';
+
+// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃의 모습(늦게 응원한 순)이다
+export type NewsDay = {
+  day: string;
+  visitors: number;
+  cheers: Avatar[];
+};
+
+// today는 서버가 센 내 오늘(YYYY-MM-DD)이고, days는 최근 30일 가운데 방문이 있었던 날만 최근 날부터다.
+// latest는 가장 늦은 방문·응원 시각(ISO 8601)이고 소식이 없으면 null이다
+export type News = {
+  today: string;
+  days: NewsDay[];
+  latest: string | null;
+};
+
+export function fetchNews(token: string): Promise<News> {
+  return request('GET', '/me/news', { token });
+}
+
+// 받은 목록의 latest를 그대로 보낸다. 목록을 받은 뒤 온 소식은 다음에 새 소식으로 남는다
+export function markNewsSeen(token: string, latest: string): Promise<void> {
+  return request('PUT', '/me/news/seen', { token, body: { latest } });
+}

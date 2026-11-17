@@ -1,6 +1,6 @@
 // 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
-// 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼고,
-// 그동안 모은 별을 병에 떨어뜨리고 펫이 말하며, 별이 없으면 펫이 별을 모으는 방법을 알리고,
+// 탭으로 돌아오면 다시 받고, 설정으로 가고, 새 소식이면 소식 버튼에 점을 띄우고 소식 화면으로 가고,
+// 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼고, 그동안 모은 별을 병에 떨어뜨리고 펫이 말하며, 별이 없으면 펫이 별을 모으는 방법을 알리고,
 // 이름을 묻지 않은 펫이 별 다음에 이름을 묻고 답을 저장하는지 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -206,6 +206,45 @@ test('설정 버튼으로 설정 화면을 연다', async () => {
   expect(mockRouter.push).toHaveBeenCalledWith('/settings');
 });
 
+// 새로 모은 별이 없고 news로 새 소식 여부를 차례로 답하는 방(별이 떨어지거나 펫이 말하지 않는다)
+async function newsRoom(...replies: boolean[]) {
+  await seen(3);
+  const calls = mockApi(() => [
+    200,
+    {
+      stars: 3,
+      items: [],
+      news: replies.length > 1 ? replies.shift() : replies[0],
+    },
+  ]);
+  await renderRoom();
+  return calls;
+}
+
+test('본 적 없는 소식이 있으면 소식 버튼에 빨간 점이 뜨고, 소식 화면을 보고 돌아오면 다시 받아 점이 사라진다', async () => {
+  const calls = await newsRoom(true, false);
+
+  await fireEvent.press(
+    await screen.findByRole('button', { name: '소식, 새 소식 있음' }),
+  );
+  expect(screen.getByTestId('news-dot')).toBeOnTheScreen();
+  expect(mockRouter.push).toHaveBeenCalledWith('/news');
+
+  mockFocused = false;
+  await screen.rerender(room());
+  mockFocused = true;
+  await screen.rerender(room());
+  expect(await screen.findByRole('button', { name: '소식' })).toBeOnTheScreen();
+  expect(screen.queryByTestId('news-dot')).toBeNull();
+  expect(calls).toHaveLength(2);
+});
+
+test('새 소식이 없으면 소식 버튼에 점이 없다', async () => {
+  await newsRoom(false);
+  expect(await screen.findByRole('button', { name: '소식' })).toBeOnTheScreen();
+  expect(screen.queryByTestId('news-dot')).toBeNull();
+});
+
 describe('꾸미기', () => {
   // 화분 칸 1에 「물 마시기」가 놓여 있고, 「스트레칭」 화분과 「그림 그리기」 액자는 모아만 두었다
   const ITEMS = [
@@ -263,6 +302,7 @@ describe('꾸미기', () => {
       expect(screen.getByRole('button', { name })).toBeOnTheScreen();
     expect(screen.queryByLabelText(stats(3, 0))).toBeNull();
     expect(screen.queryByRole('button', { name: '설정' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^소식/ })).toBeNull();
     expect(requests(calls)).toEqual(['GET /me/room', 'GET /me/items']);
 
     await fireEvent.press(screen.getByRole('button', { name: '완료' }));
@@ -368,7 +408,12 @@ describe('꾸미기', () => {
 
 describe('움직임', () => {
   beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  // 가짜 타이머가 켜진 채로 화면을 내려 움직임 타이머를 정리한 뒤 실제 타이머로 돌아간다.
+  // 실제 타이머로 먼저 돌아가면 다른 테스트 파일 뒤에 같은 프로세스에서 돌 때 자동 정리가 멈추기도 했다
+  afterEach(async () => {
+    await screen.unmount();
+    jest.useRealTimers();
+  });
 
   // 겹쳐 둔 장 가운데 보이는 장의 번호
   function shown(testID: string): number {

@@ -282,6 +282,32 @@ const GEAR_ROWS = [
 export const gear = (): Grid =>
   sprite(13, 13, [layer(0, GEAR_ROWS)], { g: '#fff4dc' }, null);
 
+// 내 방 위 소식 버튼의 편지 13×10. 톱니바퀴와 같은 크림색으로 채우고 덮개 선은 비워 버튼 바탕이 보이게 한다
+const LETTER_ROWS = [
+  'ccccccccccccc',
+  'c.ccccccccc.c',
+  'cc.ccccccc.cc',
+  'ccc.ccccc.ccc',
+  'cccc.ccc.cccc',
+  'ccccc...ccccc',
+  'ccccccccccccc',
+  'ccccccccccccc',
+  'ccccccccccccc',
+  'ccccccccccccc',
+];
+export const letter = (): Grid =>
+  sprite(13, 10, [layer(0, LETTER_ROWS)], { c: '#fff4dc' }, null);
+
+// 새 소식이 있을 때 편지 오른쪽 위에 겹치는 빨간 점 4×4
+export const newsDot = (): Grid =>
+  sprite(
+    4,
+    4,
+    [layer(0, ['.rr.', 'rrrr', 'rrrr', '.rr.'])],
+    { r: '#ff4d4d' },
+    null,
+  );
+
 // 꾸미기 상태에서 물건 칸 둘레에 두르는 점선. 칸보다 사방 한 칸씩 커서(w+2 × h+2) 칸의 왼쪽 위에서
 // 한 칸 왼쪽 위에 얹는다. 밝은 벽·바닥과 어두운 밤 창문 위에서 모두 보이게 어두운 점과 크림 점을 번갈아 찍는다
 export const SLOT_LINE = ['#231a4a', '#fff4dc'] as const;

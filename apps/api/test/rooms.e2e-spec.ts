@@ -151,6 +151,7 @@ describe('내 방', () => {
     expect(res.json()).toEqual({
       stars: 0,
       items: [{ kind: 'pot', slot: 0, days: 0 }],
+      news: false,
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });

@@ -13,6 +13,7 @@ import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
 import { HealthModule } from './health/health.module.js';
 import { NeighborsModule } from './neighbors/neighbors.module.js';
+import { NewsModule } from './news/news.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { SignupsModule } from './signups/signups.module.js';
 import { TodosModule } from './todos/todos.module.js';
@@ -46,6 +47,7 @@ import { VisitsModule } from './visits/visits.module.js';
     TodosModule,
     RoomsModule,
     NeighborsModule,
+    NewsModule,
     AdminAuthModule,
     AdminStatsModule,
     AdminSignupsModule,

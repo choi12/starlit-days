@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
+import { NewsModule } from '../news/news.module.js';
 import { TodoCompletion } from '../todos/todo-completion.entity.js';
 import { Todo } from '../todos/todo.entity.js';
 import { UsersModule } from '../users/users.module.js';
@@ -14,7 +15,11 @@ import { RoomController } from './room.controller.js';
 import { RoomsService } from './rooms.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TodoCompletion, Todo]), UsersModule],
+  imports: [
+    TypeOrmModule.forFeature([TodoCompletion, Todo]),
+    UsersModule,
+    NewsModule,
+  ],
   controllers: [RoomController, ItemsController],
   providers: [RoomsService],
   // 이웃 방 구경이 이웃의 방을 같은 방식으로 센다

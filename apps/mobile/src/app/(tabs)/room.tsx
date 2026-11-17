@@ -1,4 +1,5 @@
-// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·설정 버튼을 둔다.
+// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·소식·설정 버튼을 둔다.
+// 소식 화면에서 보지 않은 방문·응원이 있으면 소식 버튼에 빨간 점이 뜬다.
 // 열 때마다 그동안 모은 별을 병에 떨어뜨리고, 펫이 아직 이름을 묻지 않았으면 그 뒤에 묻는다(누르면 이름 창).
 // 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
@@ -6,7 +7,9 @@ import {
   ROOM_ITEM_KINDS,
   ROOM_ITEM_NAMES,
   gear,
+  letter,
   miniJar,
+  newsDot,
   spark,
   type PlacedItem,
 } from '@starlit-days/pixel-art';
@@ -34,6 +37,8 @@ import { Text } from '../../ui/text';
 const STAR_ICON = spark(5);
 const JAR_ICON = miniJar();
 const GEAR_ICON = gear();
+const LETTER_ICON = letter();
+const NEWS_DOT = newsDot();
 // 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
 const NO_ITEMS: PlacedItem[] = [];
 
@@ -267,13 +272,22 @@ export default function RoomScreen() {
                   <View
                     accessible
                     accessibilityLabel={`별 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 병 ${full}개`}
-                    style={hud.pill}
+                    style={[hud.pill, local.stats]}
                   >
-                    <PixelArt grid={STAR_ICON} cell={3} />
-                    <Text style={hud.count}>{`${inJar}/${JAR_CAPACITY}`}</Text>
-                    <View style={local.spacer} />
-                    <PixelArt grid={JAR_ICON} cell={2} />
-                    <Text style={hud.count}>{`×${full}`}</Text>
+                    <View style={local.statRow}>
+                      <View style={local.statIcon}>
+                        <PixelArt grid={STAR_ICON} cell={3} />
+                      </View>
+                      <Text
+                        style={hud.count}
+                      >{`${inJar}/${JAR_CAPACITY}`}</Text>
+                    </View>
+                    <View style={local.statRow}>
+                      <View style={local.statIcon}>
+                        <PixelArt grid={JAR_ICON} cell={2} />
+                      </View>
+                      <Text style={hud.count}>{`×${full}`}</Text>
+                    </View>
                   </View>
                 ) : (
                   <View />
@@ -286,6 +300,21 @@ export default function RoomScreen() {
                     style={hud.pill}
                   >
                     <Text style={hud.count}>꾸미기</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      room?.news ? '소식, 새 소식 있음' : '소식'
+                    }
+                    onPress={() => router.push('/news')}
+                    style={[hud.pill, local.square]}
+                  >
+                    <PixelArt grid={LETTER_ICON} cell={2} />
+                    {room?.news && (
+                      <View testID="news-dot" style={local.dot}>
+                        <PixelArt grid={NEWS_DOT} cell={2} />
+                      </View>
+                    )}
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -349,7 +378,28 @@ const local = StyleSheet.create({
     paddingHorizontal: 0,
     justifyContent: 'center',
   },
-  spacer: {
-    width: 4,
+  // 좁은 화면(320dp)에서도 오른쪽 버튼 셋이 들어가게 별 수와 가득 찬 병 수를 두 줄로 쌓는다.
+  // 높이 44 안에 글자 줄(20)과 병 아이콘(22)이 들어간다
+  stats: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 0,
+  },
+  statRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  // 별(15dp)과 병(18dp) 아이콘의 폭을 맞춰 숫자가 같은 줄에서 시작한다
+  statIcon: {
+    width: 18,
+    alignItems: 'center',
+  },
+  // 편지(26×20dp, 버튼 가운데) 오른쪽 위 모서리에 겹친다
+  dot: {
+    position: 'absolute',
+    top: 6,
+    right: 4,
   },
 });

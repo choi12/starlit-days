@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
+import { NewsModule } from '../news/news.module.js';
 import { RoomsModule } from '../rooms/rooms.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { NeighborRoomsController } from './neighbor-rooms.controller.js';
@@ -20,6 +21,7 @@ import { UserNeighbor } from './user-neighbor.entity.js';
     TypeOrmModule.forFeature([UserNeighbor, RoomVisit]),
     UsersModule,
     RoomsModule,
+    NewsModule,
   ],
   controllers: [NeighborsController, NeighborRoomsController],
   providers: [NeighborsService, NeighborRoomsService],

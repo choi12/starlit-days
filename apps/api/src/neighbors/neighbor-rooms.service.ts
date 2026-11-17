@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
+import { NewsService } from '../news/news.service.js';
 import { type Room, RoomsService } from '../rooms/rooms.service.js';
 import { todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
@@ -24,16 +25,20 @@ export class NeighborRoomsService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly rooms: RoomsService,
+    private readonly news: NewsService,
   ) {}
 
-  // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다
+  // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
+  // 남긴 뒤 소식 목록에 보이지 않을 지난 방문 기록을 지운다
   async visit(userId: number, slot: number): Promise<NeighborRoom> {
     const { ownerId, day } = await this.target(userId, slot);
+    const now = new Date();
     await this.dataSource.query(
       'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`) VALUES (?, ?, ?, ?) ' +
         'ON DUPLICATE KEY UPDATE `visited_at` = `visited_at`',
-      [ownerId, day, userId, new Date()],
+      [ownerId, day, userId, now],
     );
+    await this.news.purge(now);
     const { manager } = this.dataSource;
     const [avatar, room, visit] = await Promise.all([
       manager.findOneBy(UserAvatar, { userId: ownerId }),
