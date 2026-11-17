@@ -60,6 +60,16 @@ export class User {
   })
   newsSeenAt!: Date | null;
 
+  // 내 방명록에서 마지막으로 본 글의 쓴 시각. 이보다 늦게 쓴 글이 있으면 내 방 「방명록」 버튼에 새 글 점이 뜬다.
+  // 비어 있으면 아직 내 방명록을 본 적이 없다
+  @Column({
+    name: 'guestbook_seen_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  guestbookSeenAt!: Date | null;
+
   // 다른 회원에게 보이는 이름(그림 패키지 normalizeName으로 맞추고 금칙어를 거친 것). 겹쳐도 된다.
   // 비어 있으면 아직 짓지 않은 회원이라 남의 건물에 새로 들어가지 않는다
   @Column({ type: 'varchar', length: NAME_MAX_LENGTH, nullable: true })

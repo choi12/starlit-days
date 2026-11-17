@@ -1,4 +1,4 @@
-// 이웃 방 방명록 글을 나눠 보여 주고, 쓰고(이용 규칙 동의와 쓰기 횟수를 검사한다), 지운다
+// 이웃 방 방명록 글을 나눠 보여 주고, 쓰고(이용 규칙 동의와 쓰기 횟수를 검사한다), 지우고, 방 주인이 본 적 없는 글이 있는지 센다
 import {
   ConflictException,
   HttpException,
@@ -93,6 +93,43 @@ export class GuestbookService {
       throw new ConflictException({ error: 'day-settings-required' });
     const today = todayFor(new Date(), user.timeZone, user.dayStartHour);
     return this.list(userId, userId, today, before);
+  }
+
+  // 내 방명록에서 본 가장 늦은 글의 쓴 시각을 남긴다. 지금보다 늦은 값은 지금으로 줄이고, 이미 남긴 값보다 이르면 그대로 둔다
+  async markSeen(userId: number, latest: Date): Promise<void> {
+    const now = new Date();
+    const seen = latest > now ? now : latest;
+    await this.dataSource.query(
+      'UPDATE `users` SET `guestbook_seen_at` = GREATEST(COALESCE(`guestbook_seen_at`, ?), ?) WHERE `id` = ?',
+      [seen, seen, userId],
+    );
+  }
+
+  // 내 방명록에 본 적 없는 글(지운 글 빼고, 목록과 같은 30일)이 있는지. 하루 시각을 아직 고르지 않은 회원은 내 방명록을 열 수 없어 없다고 본다
+  async hasUnseen(userId: number): Promise<boolean> {
+    const user = await this.dataSource.manager.findOne(User, {
+      select: {
+        id: true,
+        timeZone: true,
+        dayStartHour: true,
+        guestbookSeenAt: true,
+      },
+      where: { id: userId },
+    });
+    if (!user?.timeZone || user.dayStartHour === null) return false;
+    const today = todayFor(new Date(), user.timeZone, user.dayStartHour);
+    const entries = this.dataSource.manager
+      .createQueryBuilder(GuestbookEntry, 'entry')
+      .where('entry.ownerId = :userId', { userId })
+      .andWhere('entry.day >= :oldest', {
+        oldest: addDays(today, -(NEWS_DAYS - 1)),
+      })
+      .andWhere('entry.body IS NOT NULL');
+    if (user.guestbookSeenAt)
+      entries.andWhere('entry.createdAt > :seen', {
+        seen: user.guestbookSeenAt,
+      });
+    return entries.getExists();
   }
 
   // 방 주인의 그날(day)로 글을 남긴다. 지금 판의 이용 규칙에 동의하지 않았으면 409, 쓰기 횟수를 넘으면 429다.

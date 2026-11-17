@@ -20,7 +20,7 @@ import { GuestbookService } from './guestbook.service.js';
   ],
   controllers: [GuestbookController],
   providers: [GuestbookService],
-  // 이웃 방 구경이 칸 번호로 그 이웃의 방명록을 보이고 글을 남긴다
+  // 이웃 방 구경이 칸 번호로 그 이웃의 방명록을 보이고 글을 남기고, 내 방 응답이 새 글 표시를 담는다
   exports: [GuestbookService],
 })
 export class GuestbookModule implements NestModule {

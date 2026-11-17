@@ -152,6 +152,7 @@ describe('내 방', () => {
       stars: 0,
       items: [{ kind: 'pot', slot: 0, days: 0 }],
       news: false,
+      guestbook: false,
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });

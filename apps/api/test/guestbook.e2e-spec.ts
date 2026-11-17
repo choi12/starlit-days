@@ -1,5 +1,6 @@
 // 실제 MySQL로 이웃 방 방명록을 칸 번호로 보고 쓰는지(방 주인의 하루, 이용 규칙 동의, 글 규칙·욕설, 1분 3개·24시간 50개),
-// 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지 확인한다
+// 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지,
+// 본 시각을 남기면 내 방의 새 글 표시가 꺼지고 그 뒤 글에 다시 켜지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import {
@@ -74,7 +75,7 @@ describe('방명록', () => {
   let ownerToken = '';
 
   function call(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     url: string,
     { as = token, body }: { as?: string; body?: unknown } = {},
   ) {
@@ -185,6 +186,23 @@ describe('방명록', () => {
 
   const bodies = (rows: { body: string | null }[]) => rows.map((r) => r.body);
 
+  // 내 방명록 첫 쪽에서 가장 늦게 쓴 글의 쓴 시각을 본 시각으로 남긴다
+  async function seen(latest: string, as = ownerToken): Promise<void> {
+    const res = await call('PUT', '/me/guestbook/seen', {
+      as,
+      body: { latest },
+    });
+    expect(res.statusCode, res.body).toBe(204);
+    expect(res.body).toBe('');
+  }
+
+  // 내 방 응답의 새 글 표시
+  async function unseen(as = ownerToken): Promise<boolean> {
+    const res = await call('GET', '/me/room', { as });
+    expect(res.statusCode).toBe(200);
+    return res.json<{ guestbook: boolean }>().guestbook;
+  }
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -228,6 +246,7 @@ describe('방명록', () => {
       ['GET', '/me/neighbors/0/guestbook'],
       ['POST', '/me/neighbors/0/guestbook'],
       ['GET', '/me/guestbook'],
+      ['PUT', '/me/guestbook/seen'],
       ['DELETE', `/guestbook-entries/${id}`],
     ] as const) {
       const res = await call(method, url, {
@@ -566,5 +585,87 @@ describe('방명록', () => {
       '남길 글',
       '새 글',
     ]);
+  });
+
+  it('본 적 없는 글이 있으면 방 주인의 내 방에만 새 글 표시가 켜지고, 본 시각을 남기면 꺼지며, 지운 글로는 켜지지 않는다', async () => {
+    expect(await unseen()).toBe(false);
+    await write('안녕');
+    expect(await unseen()).toBe(true);
+    // 쓴 사람의 내 방에는 켜지지 않는다
+    expect(await unseen(token)).toBe(false);
+
+    await seen((await page('/me/guestbook', ownerToken)).entries[0].createdAt);
+    expect(await unseen()).toBe(false);
+
+    later(1);
+    const next = await write('또 왔어요');
+    expect(await unseen()).toBe(true);
+    const res = await call('DELETE', `/guestbook-entries/${next.id}`, {
+      as: ownerToken,
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await unseen()).toBe(false);
+  });
+
+  it('목록을 받은 뒤 들어온 글은 그 목록으로 본 시각을 남겨도 새 글로 남는다', async () => {
+    const [, dogBoy] = await writer({ avatar: DOG_BOY });
+    await write('먼저 쓴 글');
+    const { entries: shown } = await page('/me/guestbook', ownerToken);
+
+    later(1);
+    await write('늦게 쓴 글', { as: dogBoy });
+    await seen(shown[0].createdAt);
+    expect(await unseen()).toBe(true);
+  });
+
+  it('본 시각은 앞으로 돌아가지 않고, 지금보다 늦은 값은 지금으로 남는다', async () => {
+    await write('안녕');
+    await seen((await page('/me/guestbook', ownerToken)).entries[0].createdAt);
+
+    await seen('2026-11-01T00:00:00Z');
+    expect(await unseen()).toBe(false);
+    const seenAt = async () =>
+      (await users.findOneByOrFail({ id: owner })).guestbookSeenAt;
+    expect(await seenAt()).toEqual(WED_NOON);
+
+    later(1);
+    const now = new Date();
+    await seen('2027-01-01T00:00:00.000Z');
+    expect(await seenAt()).toEqual(now);
+    // 지금 뒤에 쓴 글은 새 글이다
+    later(1);
+    await write('또 왔어요');
+    expect(await unseen()).toBe(true);
+  });
+
+  it('본 시각이 ISO 8601 시각이 아니면 400이고 남기지 않는다', async () => {
+    for (const body of [
+      {},
+      { latest: null },
+      { latest: 1763434800000 },
+      { latest: '2026-11-18' },
+      { latest: 'yesterday' },
+    ]) {
+      const res = await call('PUT', '/me/guestbook/seen', {
+        as: ownerToken,
+        body,
+      });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(
+      (await users.findOneByOrFail({ id: owner })).guestbookSeenAt,
+    ).toBeNull();
+  });
+
+  it('30일보다 지난 글만으로는 새 글 표시가 켜지지 않고, 하루 시각을 고르지 않은 회원은 켜지지 않는다', async () => {
+    await record(owner, me, '2026-10-19');
+    expect(await unseen()).toBe(false);
+    await record(owner, me, '2026-10-20');
+    expect(await unseen()).toBe(true);
+
+    const unset = await member({ timeZone: null, dayStartHour: null });
+    await record(unset, me, '2026-11-18');
+    expect(await unseen(await session(unset))).toBe(false);
   });
 });
