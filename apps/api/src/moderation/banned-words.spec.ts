@@ -1,11 +1,17 @@
-// 닉네임 금칙어 검사가 막는 말과 막지 않는 보통 말을 DB 없이 확인하는 단위 테스트
+// 닉네임·방명록 금칙어 검사가 막는 말과 막지 않는 보통 말을 DB 없이 확인하는 단위 테스트
 import { describe, expect, it } from 'vitest';
 import {
-  BANNED_ALONE,
-  BANNED_ANYWHERE,
   compact,
   hasBannedWord,
+  hasProfanity,
+  IMPERSONATION_ALONE,
+  IMPERSONATION_ANYWHERE,
+  PROFANITY_ALONE,
+  PROFANITY_ANYWHERE,
 } from './banned-words.js';
+
+const BANNED_ANYWHERE = [...PROFANITY_ANYWHERE, ...IMPERSONATION_ANYWHERE];
+const BANNED_ALONE = [...PROFANITY_ALONE, ...IMPERSONATION_ALONE];
 
 describe('금칙어 목록', () => {
   it('비교하는 꼴(소문자, 띄어쓰기 없음)로 적혀 있고 겹치지 않는다', () => {
@@ -73,5 +79,49 @@ describe('hasBannedWord', () => {
       'ㅋㅋ',
     ])
       expect(hasBannedWord(value), value).toBe(false);
+  });
+});
+
+describe('hasProfanity', () => {
+  it('욕설·비하어 목록의 말은 그대로 쓰면 막는다', () => {
+    for (const word of [...PROFANITY_ANYWHERE, ...PROFANITY_ALONE])
+      expect(hasProfanity(word), word).toBe(true);
+  });
+
+  it('어디에 들어 있어도 막는 욕설은 글 안에 있거나 대문자로 써도 막는다', () => {
+    for (const value of [
+      '진짜 씨발 짜증나',
+      '너 병신이야?',
+      'What the FUCK',
+      '씨발'.normalize('NFD'),
+    ])
+      expect(hasProfanity(value), value).toBe(true);
+  });
+
+  it('그 말만 쓸 때 막는 욕설은 글 전체가 그 말일 때만 막는다', () => {
+    for (const value of ['미친', ' 새끼 ', 'SEX'])
+      expect(hasProfanity(value), value).toBe(true);
+    for (const value of ['미친 듯이 웃었어요', '새끼 고양이 귀여워', '껌 씹기'])
+      expect(hasProfanity(value), value).toBe(false);
+  });
+
+  it('띄어쓰기를 지우지 않아서 보통 문장은 막지 않는다', () => {
+    for (const value of [
+      '유리병 신기해요',
+      '씨 발라 먹기',
+      '새끼 고양이 귀여워',
+      '오늘도 할 일 다 끝내셨네요! 내일도 같이 힘내요 :)',
+    ])
+      expect(hasProfanity(value), value).toBe(false);
+  });
+
+  it('사칭어는 글에서 막지 않는다', () => {
+    for (const value of [
+      'Starlit Days 최고!',
+      '운영자님 고마워요',
+      '관리자',
+      '공식',
+    ])
+      expect(hasProfanity(value), value).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-// 앱 회원의 「이웃」 탭 건물(이웃 목록, 창문 불빛, 새로고침)과 이웃 방 구경·응원
+// 앱 회원의 「이웃」 탭 건물(이웃 목록, 창문 불빛, 새로고침)과 이웃 방 구경·응원·방명록
 import {
   type MiddlewareConsumer,
   Module,
@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
+import { GuestbookModule } from '../guestbook/guestbook.module.js';
 import { NewsModule } from '../news/news.module.js';
 import { RoomsModule } from '../rooms/rooms.module.js';
 import { UsersModule } from '../users/users.module.js';
@@ -22,6 +23,7 @@ import { UserNeighbor } from './user-neighbor.entity.js';
     UsersModule,
     RoomsModule,
     NewsModule,
+    GuestbookModule,
   ],
   controllers: [NeighborsController, NeighborRoomsController],
   providers: [NeighborsService, NeighborRoomsService],

@@ -19,12 +19,16 @@ import {
   bubbleTail,
   gear,
   glassJar,
+  guestbookIcon,
   heart,
   letter,
   miniJar,
   newsDot,
   pet,
   petTopLeft,
+  RIBBON_COLOR,
+  RIBBON_H,
+  ribbonEnd,
   roomBackground,
   itemStage,
   roomItem,
@@ -32,7 +36,9 @@ import {
   slotOutline,
   starFall,
   starJar,
+  trashIcon,
   twinkle,
+  visitIcon,
   type Grid,
   type ItemStage,
   type PetKind,
@@ -493,6 +499,47 @@ test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
   ])
     assert.equal(g[y][x], null);
   assert.equal(g.flat().filter((c) => c !== null).length, 12);
+});
+
+test('방명록 말풍선·놀러 옴 집·휴지통은 정한 크기에 빠진 색이 없고, 집과 휴지통은 좌우가 대칭이다', () => {
+  for (const [name, g, w, h] of [
+    ['말풍선', guestbookIcon(), 10, 9],
+    ['집', visitIcon(), 10, 9],
+    ['휴지통', trashIcon(), 9, 10],
+  ] as const) {
+    assert.equal(g.length, h, `${name} 높이`);
+    g.forEach((row, y) => {
+      assert.equal(row.length, w, `${name} ${y}줄 폭`);
+      for (const c of row)
+        assert.notEqual(c, MISSING, `${name} ${y}줄 빠진 색`);
+    });
+  }
+  for (const g of [visitIcon(), trashIcon()])
+    g.forEach((row, y) =>
+      assert.deepEqual(row, [...row].reverse(), `${y}줄 좌우`),
+    );
+  // 말풍선 꼬리는 왼쪽 아래로 나온다
+  const bubble = guestbookIcon();
+  assert.notEqual(bubble[7][3], null);
+  assert.equal(bubble[7][7], null);
+});
+
+test('리본 끝 조각은 6×20칸 한 색이고, 바깥쪽 가운데만 4칸 깊이로 파이며, 오른쪽은 왼쪽을 뒤집은 것이다', () => {
+  const left = ribbonEnd('left');
+  const right = ribbonEnd('right');
+  assert.equal(left.length, RIBBON_H);
+  left.forEach((row, y) => {
+    assert.equal(row.length, 6, `${y}줄 폭`);
+    assert.deepEqual(right[y], [...row].reverse(), `${y}줄 뒤집기`);
+    // 리본 가운데 상자와 맞닿는 안쪽 칸은 모두 채운다
+    assert.equal(row[5], RIBBON_COLOR, `${y}줄 안쪽`);
+    for (const c of row) assert.ok(c === null || c === RIBBON_COLOR);
+  });
+  // 위아래 끝 줄은 꽉 차고, 가운데 줄은 4칸이 빈다
+  assert.equal(left[0][0], RIBBON_COLOR);
+  assert.equal(left[RIBBON_H - 1][0], RIBBON_COLOR);
+  assert.deepEqual(left[9].slice(0, 5), [null, null, null, null, RIBBON_COLOR]);
+  assert.deepEqual(left[10], left[9]);
 });
 
 test('꾸미기 칸 테두리는 칸보다 사방 한 칸 크고, 둘레에만 어두운 점과 밝은 점을 번갈아 찍으며, 칸마다 서로 겹치지 않는다', () => {

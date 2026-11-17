@@ -1,4 +1,4 @@
-// 방 주인이 받은 소식(그날 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임)을 날마다 모으고, 본 시각을 남기고, 지난 방문 기록을 지운다
+// 방 주인이 받은 소식(그날 놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습·닉네임)을 날마다 모으고, 본 시각을 남기고, 지난 방문 기록·방명록 글을 지운다
 import {
   ConflictException,
   Injectable,
@@ -6,27 +6,30 @@ import {
 } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
+import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../neighbors/room-visit.entity.js';
 import { addDays, todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
 
-// 소식은 방 주인의 오늘부터 이 날 수만큼(오늘 − 29일까지) 보이고, 그보다 지난 방문 기록은 지운다
+// 소식은 방 주인의 오늘부터 이 날 수만큼(오늘 − 29일까지) 보이고, 그보다 지난 방문 기록·방명록 글은 지운다
 export const NEWS_DAYS = 30;
 
 // 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다
 export type Cheerer = { avatar: Avatar; nickname: string | null };
 
-// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원한 이웃 포함), cheers는 응원한 이웃(늦게 응원한 순)이다
+// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원·방명록을 남긴 이웃 포함), guestbook은 그날 받은 방명록 글 수(지운 글 빼고),
+// cheers는 응원한 이웃(늦게 응원한 순)이다
 export type NewsDay = {
   day: string;
   visitors: number;
+  guestbook: number;
   cheers: Cheerer[];
 };
 
 // today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다.
-// latest는 가장 늦은 방문·응원 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다
+// latest는 가장 늦은 방문·응원·방명록 글 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다
 export type News = {
   today: string;
   days: NewsDay[];
@@ -43,7 +46,7 @@ export class NewsService {
       throw new ConflictException({ error: 'day-settings-required' });
     const oldest = addDays(today, -(NEWS_DAYS - 1));
     const { manager } = this.dataSource;
-    const [days, cheers] = await Promise.all([
+    const [days, entries, cheers] = await Promise.all([
       manager
         .createQueryBuilder(RoomVisit, 'visit')
         .select("DATE_FORMAT(visit.day, '%Y-%m-%d')", 'day')
@@ -56,6 +59,17 @@ export class NewsService {
         .orderBy('visit.day', 'DESC')
         // MySQL 드라이버는 COUNT 결과(BIGINT)를 글자로 준다
         .getRawMany<{ day: string; visitors: string; latest: Date }>(),
+      // 글을 쓰면 그날 방문 줄도 남아서, 글이 있는 날은 위 날 목록에 들어 있다
+      manager
+        .createQueryBuilder(GuestbookEntry, 'entry')
+        .select("DATE_FORMAT(entry.day, '%Y-%m-%d')", 'day')
+        .addSelect('COUNT(*)', 'entries')
+        .addSelect('MAX(entry.createdAt)', 'latest')
+        .where('entry.ownerId = :userId', { userId })
+        .andWhere('entry.day >= :oldest', { oldest })
+        .andWhere('entry.body IS NOT NULL')
+        .groupBy('entry.day')
+        .getRawMany<{ day: string; entries: string; latest: Date }>(),
       manager
         .createQueryBuilder(RoomVisit, 'visit')
         .select("DATE_FORMAT(visit.day, '%Y-%m-%d')", 'day')
@@ -81,11 +95,13 @@ export class NewsService {
       avatarRows.map((row) => [row.userId, toAvatar(row)]),
     );
     const nicknames = new Map(members.map((m) => [m.id, m.nickname]));
+    const counts = new Map(entries.map((e) => [e.day, Number(e.entries)]));
     return {
       today,
       days: days.map(({ day, visitors }) => ({
         day,
         visitors: Number(visitors),
+        guestbook: counts.get(day) ?? 0,
         // 이웃 방을 여는 회원은 모습이 있다. 그 사이 탈퇴했으면 그 줄도 지워졌다
         cheers: cheers.flatMap((c) => {
           const avatar = c.day === day ? avatars.get(c.visitorId) : undefined;
@@ -94,7 +110,7 @@ export class NewsService {
             : [];
         }),
       })),
-      latest: days.reduce<Date | null>(
+      latest: [...days, ...entries].reduce<Date | null>(
         (max, { latest }) => (max && max >= latest ? max : latest),
         null,
       ),
@@ -124,29 +140,45 @@ export class NewsService {
     });
     if (!user?.timeZone || user.dayStartHour === null) return false;
     const today = todayFor(new Date(), user.timeZone, user.dayStartHour);
-    const query = this.dataSource.manager
+    const oldest = addDays(today, -(NEWS_DAYS - 1));
+    const { manager } = this.dataSource;
+    const visits = manager
       .createQueryBuilder(RoomVisit, 'visit')
       .where('visit.ownerId = :userId', { userId })
-      .andWhere('visit.day >= :oldest', {
-        oldest: addDays(today, -(NEWS_DAYS - 1)),
+      .andWhere('visit.day >= :oldest', { oldest });
+    const entries = manager
+      .createQueryBuilder(GuestbookEntry, 'entry')
+      .where('entry.ownerId = :userId', { userId })
+      .andWhere('entry.day >= :oldest', { oldest })
+      .andWhere('entry.body IS NOT NULL');
+    if (user.newsSeenAt) {
+      const seen = user.newsSeenAt;
+      visits.andWhere('(visit.visitedAt > :seen OR visit.cheeredAt > :seen)', {
+        seen,
       });
-    if (user.newsSeenAt)
-      query.andWhere('(visit.visitedAt > :seen OR visit.cheeredAt > :seen)', {
-        seen: user.newsSeenAt,
-      });
-    return await query.getExists();
+      entries.andWhere('entry.createdAt > :seen', { seen });
+    }
+    const [visited, wrote] = await Promise.all([
+      visits.getExists(),
+      entries.getExists(),
+    ]);
+    return visited || wrote;
   }
 
-  // 누구의 소식 목록에도 보이지 않는 지난 방문 기록을 지운다. 범위 삭제가 방문 기록과 잠금을 다투지 않게 트랜잭션 밖에서 부른다.
+  // 누구의 소식 목록에도 보이지 않는 지난 방문 기록·방명록 글을 지운다. 범위 삭제가 방문·글 기록과 잠금을 다투지 않게 트랜잭션 밖에서 부른다.
   // 회원의 오늘은 UTC 날짜보다 하루까지 늦어서(UTC−12 시간대, 하루 시각은 6시까지), 가장 오래 보이는 날은 UTC 날짜 − 30일이다
   async purge(now: Date): Promise<void> {
-    const utcToday = now.toISOString().slice(0, 10);
-    await this.dataSource.manager
-      .createQueryBuilder()
-      .delete()
-      .from(RoomVisit)
-      .where('day < :oldest', { oldest: addDays(utcToday, -NEWS_DAYS) })
-      .execute();
+    const oldest = addDays(now.toISOString().slice(0, 10), -NEWS_DAYS);
+    await Promise.all(
+      [RoomVisit, GuestbookEntry].map((table) =>
+        this.dataSource.manager
+          .createQueryBuilder()
+          .delete()
+          .from(table)
+          .where('day < :oldest', { oldest })
+          .execute(),
+      ),
+    );
   }
 
   // 회원의 오늘. 하루 시각을 아직 고르지 않았으면 null이다

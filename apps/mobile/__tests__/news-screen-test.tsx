@@ -1,4 +1,4 @@
-// 「소식」 화면이 날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보이고, 받은 목록의 가장 늦은 소식 시각으로
+// 「소식」 화면이 날마다 놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보이고, 받은 목록의 가장 늦은 소식 시각으로
 // 본 시각을 남기며, 빈 목록·오류를 알리고, 본 시각을 남기지 못해도 화면은 그대로인지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -29,13 +29,18 @@ const DOG_BOY = {
   nickname: '콩떡',
 } as const;
 
-// 2026-11-18(수)이 오늘인 소식. 오늘·어제·11월 9일에 이웃이 다녀갔다
+// 2026-11-18(수)이 오늘인 소식. 오늘·어제·11월 9일에 이웃이 다녀갔고, 오늘·11월 9일에 방명록 글을 받았다
 const NEWS: News = {
   today: '2026-11-18',
   days: [
-    { day: '2026-11-18', visitors: 3, cheers: [CAT_GIRL, DOG_BOY] },
-    { day: '2026-11-17', visitors: 1, cheers: [] },
-    { day: '2026-11-09', visitors: 2, cheers: [DOG_BOY] },
+    {
+      day: '2026-11-18',
+      visitors: 3,
+      guestbook: 2,
+      cheers: [CAT_GIRL, DOG_BOY],
+    },
+    { day: '2026-11-17', visitors: 1, guestbook: 0, cheers: [] },
+    { day: '2026-11-09', visitors: 2, guestbook: 1, cheers: [DOG_BOY] },
   ],
   latest: '2026-11-18T03:04:00.000Z',
 };
@@ -92,6 +97,33 @@ test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임�
   expect(screen.getAllByText(/명이 응원했어요$/)).toHaveLength(2);
 });
 
+test('방명록 글을 받은 날에만 그날 받은 글 수를 보인다', async () => {
+  serve([NEWS]);
+  await renderNews();
+  await screen.findByText('이웃 3명이 놀러 왔어요');
+
+  const lines = screen.getAllByText(/^방명록에 글 \d+개를 남겼어요$/);
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toHaveTextContent('방명록에 글 2개를 남겼어요');
+  expect(lines[1]).toHaveTextContent('방명록에 글 1개를 남겼어요');
+});
+
+test('사람 수와 글 수는 굵게 보인다', async () => {
+  serve([NEWS]);
+  await renderNews();
+  await screen.findByText('이웃 3명이 놀러 왔어요');
+
+  // 오늘 「이웃 3명」·「글 2개」·「그중 2명」, 11월 9일 「이웃 2명」·「글 1개」·「그중 1명」
+  for (const count of ['3명', '2개', '2명', '1개', '1명'])
+    for (const node of screen.getAllByText(count))
+      expect(node).toHaveStyle({ fontWeight: '700' });
+  expect(screen.getAllByText(/^\d+[명개]$/)).toHaveLength(7);
+  // 나머지 말은 굵지 않다
+  expect(screen.getByText('이웃 3명이 놀러 왔어요')).not.toHaveStyle({
+    fontWeight: '700',
+  });
+});
+
 test('닉네임을 아직 짓지 않은 이웃은 「이웃」으로 보인다', async () => {
   serve([
     {
@@ -100,6 +132,7 @@ test('닉네임을 아직 짓지 않은 이웃은 「이웃」으로 보인다',
         {
           day: '2026-11-18',
           visitors: 1,
+          guestbook: 0,
           cheers: [{ ...CAT_GIRL, nickname: null }],
         },
       ],
@@ -129,7 +162,7 @@ test('소식이 없으면 알리고 본 시각은 남기지 않는다', async ()
 
   expect(
     await screen.findByText(
-      '아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하면 여기에 모여요.',
+      '아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하거나 방명록에 글을 남기면 여기에 모여요.',
     ),
   ).toBeOnTheScreen();
   expect(requests(calls)).toEqual(['GET /me/news']);

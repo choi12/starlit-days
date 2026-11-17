@@ -1,5 +1,5 @@
-// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·소식·설정 버튼을 둔다.
-// 소식 화면에서 보지 않은 방문·응원이 있으면 소식 버튼에 빨간 점이 뜬다.
+// 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·소식·설정 버튼, 그 아래 오른쪽에 「방명록」 버튼을 둔다.
+// 소식 화면에서 보지 않은 방문·응원·방명록 글이 있으면 소식 버튼에 빨간 점이 뜬다.
 // 열 때마다 그동안 모은 별을 병에 떨어뜨리고, 펫이 아직 이름을 묻지 않았으면 그 뒤에 묻는다(누르면 이름 창).
 // 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
@@ -21,6 +21,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import {
+  GuestbookButton,
+  belowGuestbookButton,
+} from '../../guestbook/guestbook-button';
 import { askNameLine, petName } from '../../pet/lines';
 import { PetNameSheet } from '../../pet/name-sheet';
 import * as api from '../../room/api';
@@ -329,8 +333,21 @@ export default function RoomScreen() {
             )}
           </View>
 
+          {/* 꾸미기 상태에서는 물건 칸을 가리지 않게 뺀다 */}
+          {!editing && (
+            <GuestbookButton
+              top={inset}
+              onPress={() => router.push('/guestbook')}
+            />
+          )}
+
           {error && (
-            <View style={[hud.notice, { top: inset }]}>
+            <View
+              style={[
+                hud.notice,
+                { top: editing ? inset : belowGuestbookButton(inset) },
+              ]}
+            >
               <Text style={styles.error} accessibilityRole="alert">
                 {error}
               </Text>

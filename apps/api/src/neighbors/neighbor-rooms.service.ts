@@ -1,7 +1,12 @@
-// 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고(방문을 기록한다) 응원한다
+// 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓴다
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
+import {
+  type GuestbookEntryView,
+  type GuestbookPage,
+  GuestbookService,
+} from '../guestbook/guestbook.service.js';
 import { NewsService } from '../news/news.service.js';
 import { type Room, RoomsService } from '../rooms/rooms.service.js';
 import { todayFor } from '../todos/days.js';
@@ -27,6 +32,7 @@ export class NeighborRoomsService {
     private readonly dataSource: DataSource,
     private readonly rooms: RoomsService,
     private readonly news: NewsService,
+    private readonly guestbooks: GuestbookService,
   ) {}
 
   // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
@@ -65,6 +71,26 @@ export class NeighborRoomsService {
         'ON DUPLICATE KEY UPDATE `cheered_at` = COALESCE(`cheered_at`, ?)',
       [ownerId, day, userId, now, now, now],
     );
+  }
+
+  // 그 칸 이웃 방의 방명록. 날은 방문과 같이 센다
+  async guestbook(
+    userId: number,
+    slot: number,
+    before?: number,
+  ): Promise<GuestbookPage> {
+    const { ownerId, day } = await this.target(userId, slot);
+    return this.guestbooks.list(ownerId, userId, day, before);
+  }
+
+  // 그 칸 이웃 방에 글을 남긴다
+  async writeGuestbook(
+    userId: number,
+    slot: number,
+    body: string,
+  ): Promise<GuestbookEntryView> {
+    const { ownerId, day } = await this.target(userId, slot);
+    return this.guestbooks.write(userId, ownerId, day, body);
   }
 
   // 칸에 사는 이웃과 그 이웃의 오늘. 빈 칸이면 404다

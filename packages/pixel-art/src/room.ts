@@ -308,6 +308,80 @@ export const newsDot = (): Grid =>
     null,
   );
 
+// 「방명록」 버튼(내 방·이웃 방)과 소식의 방명록 글 수 줄에 쓰는 말풍선 10×9(윤곽선 포함). 크림 말풍선에 보라 글줄, 꼬리는 왼쪽 아래
+export const guestbookIcon = (): Grid =>
+  sprite(
+    10,
+    9,
+    [
+      layer(1, [
+        '.wwwwwwww',
+        '.wllllllw',
+        '.wwwwwwww',
+        '.wlllwwww',
+        '.wwwwwwww',
+        '..ww',
+        '..w',
+      ]),
+    ],
+    { w: '#fff4dc', l: '#9c8fe0' },
+  );
+
+// 소식의 「이웃 n명이 놀러 왔어요」 줄에 쓰는 집 10×9(윤곽선 포함). 하트와 같은 분홍 지붕에 크림 벽, 노란 문
+export const visitIcon = (): Grid =>
+  sprite(
+    10,
+    9,
+    [
+      layer(1, [
+        '....pp',
+        '...pppp',
+        '..pppppp',
+        '.pppppppp',
+        '..wwwwww',
+        '..wwyyww',
+        '..wwyyww',
+      ]),
+    ],
+    { p: '#f2457a', w: '#fff4dc', y: '#ffd27a' },
+  );
+
+// 방명록 글을 지우는 휴지통 9×10. 어두운 글 바탕 위에 흐린 보라로 칠하고 윤곽선은 두지 않는다
+export const trashIcon = (): Grid =>
+  sprite(
+    9,
+    10,
+    [
+      layer(0, [
+        '...ccc...',
+        'ccccccccc',
+        '.........',
+        '.ccccccc.',
+        '.c.c.c.c.',
+        '.c.c.c.c.',
+        '.c.c.c.c.',
+        '.c.c.c.c.',
+        '.ccccccc.',
+      ]),
+    ],
+    { c: '#c4bce8' },
+    null,
+  );
+
+// 이웃 방 아래 가운데 이름표 리본의 높이(칸)와 색. 가운데는 앱이 같은 색 상자로 채우고 양끝에 홈이 파인 끝 조각을 붙인다
+export const RIBBON_H = 20;
+export const RIBBON_COLOR = '#f2457a';
+// 리본 끝 조각 6×20. 바깥쪽 가운데가 두 줄마다 한 칸씩 4칸 깊이로 파인다. 'left'는 왼쪽 끝, 'right'는 그 좌우를 뒤집은 것이다
+export function ribbonEnd(side: 'left' | 'right'): Grid {
+  const g = blank(6, RIBBON_H);
+  for (let y = 0; y < RIBBON_H; y++) {
+    const depth = Math.floor(Math.min(y, RIBBON_H - 1 - y) / 2);
+    for (let x = depth; x < 6; x++)
+      g[y][side === 'left' ? x : 5 - x] = RIBBON_COLOR;
+  }
+  return g;
+}
+
 // 꾸미기 상태에서 물건 칸 둘레에 두르는 점선. 칸보다 사방 한 칸씩 커서(w+2 × h+2) 칸의 왼쪽 위에서
 // 한 칸 왼쪽 위에 얹는다. 밝은 벽·바닥과 어두운 밤 창문 위에서 모두 보이게 어두운 점과 크림 점을 번갈아 찍는다
 export const SLOT_LINE = ['#231a4a', '#fff4dc'] as const;

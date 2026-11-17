@@ -1,5 +1,11 @@
-// 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 보여 주고, 본 소식의 시각을 서버에 남긴다
-import { avatarWithPet, heart } from '@starlit-days/pixel-art';
+// 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습·닉네임을 줄마다 아이콘(집·말풍선·하트)과 함께 보여 주고,
+// 본 소식의 시각을 서버에 남긴다
+import {
+  avatarWithPet,
+  guestbookIcon,
+  heart,
+  visitIcon,
+} from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -14,6 +20,8 @@ import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
 const HEART = heart();
+const HOUSE = visitIcon();
+const BUBBLE = guestbookIcon();
 // 닉네임이 생기기 전에 응원하고 아직 짓지 않은 이웃을 부르는 이름
 const NO_NAME = '이웃';
 
@@ -87,26 +95,48 @@ export default function NewsScreen() {
 
       {news?.days.length === 0 && (
         <Text style={styles.body}>
-          아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하면 여기에
-          모여요.
+          아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하거나
+          방명록에 글을 남기면 여기에 모여요.
         </Text>
       )}
 
-      {news?.days.map(({ day, visitors, cheers }) => (
+      {news?.days.map(({ day, visitors, guestbook, cheers }) => (
         <View key={day} style={local.group}>
           <Text style={local.heading} accessibilityRole="header">
             {dayName(day, news.today)}
           </Text>
           <View style={local.card}>
-            <Text
-              style={styles.body}
-            >{`이웃 ${visitors}명이 놀러 왔어요`}</Text>
+            <View style={local.line}>
+              <View style={local.icon}>
+                <PixelArt grid={HOUSE} cell={2} />
+              </View>
+              <Text style={styles.body}>
+                이웃 <Text style={local.strong}>{`${visitors}명`}</Text>이 놀러
+                왔어요
+              </Text>
+            </View>
+            {guestbook > 0 && (
+              <View style={local.line}>
+                <View style={local.icon}>
+                  <PixelArt grid={BUBBLE} cell={2} />
+                </View>
+                <Text style={styles.body}>
+                  방명록에 글{' '}
+                  <Text style={local.strong}>{`${guestbook}개`}</Text>를
+                  남겼어요
+                </Text>
+              </View>
+            )}
             {cheers.length > 0 && (
               <>
-                <View style={local.cheerLine}>
-                  <PixelArt grid={HEART} cell={2} />
+                <View style={local.line}>
+                  <View style={local.icon}>
+                    <PixelArt grid={HEART} cell={2} />
+                  </View>
                   <Text style={styles.body}>
-                    {`그중 ${cheers.length}명이 응원했어요`}
+                    그중{' '}
+                    <Text style={local.strong}>{`${cheers.length}명`}</Text>이
+                    응원했어요
                   </Text>
                 </View>
                 <View
@@ -182,10 +212,19 @@ const local = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: colors.surface,
   },
-  cheerLine: {
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  // 사람 수·글 수는 굵게 한다
+  strong: {
+    fontWeight: '700',
+  },
+  // 아이콘마다 폭이 달라도(하트 7칸, 집·말풍선 10칸) 글이 같은 자리에서 시작한다
+  icon: {
+    width: 20,
+    alignItems: 'center',
   },
   cheers: {
     flexDirection: 'row',

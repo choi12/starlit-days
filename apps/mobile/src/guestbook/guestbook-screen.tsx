@@ -1,0 +1,511 @@
+// 방명록 화면. 손님(이웃 방의 「방명록」 버튼, slot이 그 칸 번호)과 방 주인(소식 화면의 「방명록」 버튼, slot이 null)이 같이 쓴다.
+// 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다
+import {
+  GUESTBOOK_MAX_LENGTH,
+  flattenGuestbookText,
+  guestbookLength,
+  normalizeGuestbookText,
+} from '@starlit-days/shared';
+import {
+  avatarWithPet,
+  guestbookIcon,
+  trashIcon,
+} from '@starlit-days/pixel-art';
+import { router } from 'expo-router';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ApiError, isUnauthenticated } from '../auth/api';
+import { useAuth } from '../auth/auth-context';
+import { errorMessage } from '../auth/messages';
+import { confirm } from '../ui/confirm';
+import { PixelArt } from '../ui/pixel-art';
+import { colors, fonts, styles } from '../ui/styles';
+import { Text } from '../ui/text';
+import * as api from './api';
+import { timeAgo } from './time-ago';
+
+// 닉네임이 생기기 전에 쓰고 아직 짓지 않은 이웃을 부르는 이름
+const NO_NAME = '이웃';
+const TRASH = trashIcon();
+const BUBBLE = guestbookIcon();
+
+type Props = {
+  // 손님으로 연 이웃 방의 건물 칸 번호. 내 방명록이면 null이다
+  slot: number | null;
+  // 손님으로 열 때 안내에 쓸 방 주인 닉네임
+  owner?: string | null;
+};
+
+// 그 칸의 이웃이 바뀌었거나(다른 기기에서 이웃 바꾸기) 탈퇴했으면 404다
+function loadError(error: unknown): string {
+  return error instanceof ApiError && error.status === 404
+    ? '이 이웃은 이제 건물에 없어요. 건물로 돌아가 다시 골라 주세요.'
+    : errorMessage(error);
+}
+
+// 서버가 받지 않은 까닭을 문구로 바꾼다. 욕설은 어느 말인지 알려 주지 않는다
+function writeError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'banned-word')
+      return '쓸 수 없는 말이 들어 있어요. 고쳐서 다시 남겨 주세요.';
+    if (error.code === 'too-fast')
+      return '조금 천천히 남겨 주세요. 1분에 3개까지 남길 수 있어요.';
+    if (error.code === 'daily-limit')
+      return '오늘은 더 남길 수 없어요. 24시간에 50개까지 남길 수 있어요.';
+    if (error.code === 'rules-required')
+      return '이용 규칙이 바뀌었어요. 앱을 업데이트한 뒤 다시 해 주세요.';
+  }
+  return loadError(error);
+}
+
+export function GuestbookScreen({ slot, owner }: Props) {
+  const { withSession, reloadMe } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [entries, setEntries] = useState<api.GuestbookEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // 「n분 전」을 셀 기기 시각. 목록을 받거나 글을 남길 때 바꾼다
+  const [now, setNow] = useState(0);
+  // 늦게 온 앞 응답을 버린다
+  const latest = useRef(0);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const guest = slot !== null;
+
+  function fetchPage(token: string, before?: number) {
+    return slot === null
+      ? api.fetchMyGuestbook(token, before)
+      : api.fetchGuestbook(token, slot, before);
+  }
+
+  // before가 없으면 처음부터, 있으면 그 글 앞의 글을 이어 붙인다
+  function load(before?: number): Promise<void> {
+    const request = ++latest.current;
+    return withSession((token) => fetchPage(token, before)).then(
+      (page) => {
+        if (request !== latest.current) return;
+        setEntries((shown) =>
+          before === undefined
+            ? page.entries
+            : [...(shown ?? []), ...page.entries],
+        );
+        setMore(page.more);
+        setNow(Date.now());
+        setError(null);
+      },
+      (caught: unknown) => {
+        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+        if (request === latest.current && !isUnauthenticated(caught))
+          setError(loadError(caught));
+      },
+    );
+  }
+
+  const loadFirst = useEffectEvent(() => {
+    void load();
+  });
+  useEffect(() => {
+    loadFirst();
+  }, []);
+
+  async function loadMore() {
+    const last = entries?.at(-1);
+    if (!last) return;
+    setLoadingMore(true);
+    await load(last.id);
+    setLoadingMore(false);
+  }
+
+  // 남긴 글을 목록 맨 위에 두고 그리로 올라간다. 남기면 null, 못 남기면 입력 칸에 보일 문구다
+  async function write(body: string): Promise<string | null> {
+    if (slot === null) return null;
+    try {
+      const entry = await withSession((token) =>
+        api.writeGuestbook(token, slot, body),
+      );
+      setEntries((shown) => [entry, ...(shown ?? [])]);
+      setNow(Date.now());
+      scroll.current?.scrollTo({ y: 0 });
+      return null;
+    } catch (caught) {
+      // 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 보일 문구가 없다
+      if (isUnauthenticated(caught)) return '';
+      // 동의하지 않은 판이 있으면 내 정보를 다시 받아 닉네임·이용 규칙 화면으로 간다.
+      // 앱에 든 판이 서버보다 옛것이면 화면이 바뀌지 않아 업데이트 안내가 남는다
+      if (caught instanceof ApiError && caught.code === 'rules-required')
+        await reloadMe().catch(() => {});
+      return writeError(caught);
+    }
+  }
+
+  async function remove(entry: api.GuestbookEntry) {
+    const ok = await confirm(
+      '이 글을 지울까요?',
+      '지운 글은 되돌릴 수 없어요.',
+      '지우기',
+    );
+    if (!ok) return;
+    const drop = () =>
+      setEntries((shown) => shown?.filter(({ id }) => id !== entry.id) ?? null);
+    try {
+      await withSession((token) => api.deleteGuestbookEntry(token, entry.id));
+      drop();
+    } catch (caught) {
+      // 다른 기기에서나 방 주인이 먼저 지웠으면 목록에서 빼기만 한다
+      if (caught instanceof ApiError && caught.status === 404) drop();
+      else if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+    }
+  }
+
+  // 제목 글꼴(써라운드)은 빠진 글자가 있어 정해진 문구만 쓰고, 회원이 지은 닉네임은 안내(본문 글꼴)에 둔다
+  const title = guest ? '방명록' : '내 방명록';
+  return (
+    <KeyboardAvoidingView behavior="padding" style={local.screen}>
+      {/* 키보드가 떠 있어도 「지우기」·「더 보기」를 한 번에 누른다 */}
+      <ScrollView
+        ref={scroll}
+        style={local.scroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          local.content,
+          {
+            paddingTop: insets.top + 16,
+            paddingBottom: guest ? 16 : insets.bottom + 24,
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={[styles.smallButton, local.back]}
+        >
+          <Text style={styles.smallButtonText}>돌아가기</Text>
+        </Pressable>
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+        <Text style={styles.note}>
+          {guest
+            ? `${owner || NO_NAME}의 방에 최근 30일 동안 남긴 글이에요. 방 주인과 놀러 온 이웃 모두 볼 수 있어요.`
+            : '최근 30일 동안 내 방에 남긴 글이에요. 놀러 온 이웃도 같이 봐요. 마음에 들지 않는 글은 지울 수 있어요.'}
+        </Text>
+
+        {entries?.length === 0 && (
+          <Text style={styles.body}>
+            {guest
+              ? '아직 남긴 글이 없어요. 첫 글을 남겨 보세요.'
+              : '아직 받은 글이 없어요. 이웃이 내 방에 글을 남기면 여기에 모여요.'}
+          </Text>
+        )}
+
+        {entries?.map((entry) => (
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            now={now}
+            // 손님은 내 글만, 방 주인은 모든 글을 지운다
+            onRemove={guest && !entry.mine ? null : () => void remove(entry)}
+          />
+        ))}
+
+        {more && (
+          <Pressable
+            accessibilityRole="button"
+            aria-disabled={loadingMore}
+            disabled={loadingMore}
+            onPress={() => void loadMore()}
+            style={[styles.quietButton, loadingMore && styles.disabled]}
+          >
+            <Text style={styles.quietButtonText}>더 보기</Text>
+          </Pressable>
+        )}
+
+        {error && (
+          <View style={local.group}>
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
+            </Text>
+            {!entries && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void load()}
+                style={styles.quietButton}
+              >
+                <Text style={styles.quietButtonText}>다시 불러오기</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {guest && entries && <Composer onSend={write} bottom={insets.bottom} />}
+    </KeyboardAvoidingView>
+  );
+}
+
+type EntryRowProps = {
+  entry: api.GuestbookEntry;
+  now: number;
+  // 지울 수 없는 글이면 null이다
+  onRemove: (() => void) | null;
+};
+
+// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통, 그 아래 크림색 말풍선에 글을 둔다
+function EntryRow({ entry, now, onRemove }: EntryRowProps) {
+  const name = entry.nickname ?? NO_NAME;
+  return (
+    <View style={local.entry}>
+      <View style={local.art}>
+        <PixelArt grid={avatarWithPet(entry.avatar)} cell={1} />
+      </View>
+      <View style={local.entryText}>
+        <View style={local.meta}>
+          <Text style={local.name}>{name}</Text>
+          <Text style={local.time}>{timeAgo(entry.createdAt, now)}</Text>
+          {onRemove && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${name}의 글 지우기`}
+              onPress={onRemove}
+              hitSlop={10}
+            >
+              <PixelArt grid={TRASH} cell={2} />
+            </Pressable>
+          )}
+        </View>
+        {/* 말풍선의 왼쪽 위 모서리만 덜 둥글게 해 쓴 사람 쪽을 가리킨다 */}
+        <View style={local.say}>
+          <Text style={local.sayText}>{entry.body}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+type ComposerProps = {
+  // 남기면 null, 못 남기면 보일 문구다(빈 문구면 보일 것이 없다)
+  onSend: (body: string) => Promise<string | null>;
+  bottom: number;
+};
+
+// 화면 아래 떠 있는 판. 「방명록 남기기」 제목, 글 입력 칸과 남은 글자 수, 「남기기」 버튼. 입력은 이 안에서만 다시 그린다
+function Composer({ onSend, bottom }: ComposerProps) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const length = guestbookLength(flattenGuestbookText(text));
+  const over = length > GUESTBOOK_MAX_LENGTH;
+  const blocked = busy || length === 0;
+
+  async function send() {
+    if (blocked) return;
+    const body = normalizeGuestbookText(text);
+    if (body === null) {
+      setError(
+        over
+          ? `${GUESTBOOK_MAX_LENGTH}자까지 남길 수 있어요.`
+          : '쓸 수 없는 글자가 들어 있어요.',
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const failure = await onSend(body);
+    if (failure === null) setText('');
+    else setError(failure || null);
+    setBusy(false);
+  }
+
+  return (
+    <View style={[local.composer, { paddingBottom: bottom + 16 }]}>
+      <View style={local.composerInner}>
+        <View style={local.composerTitle}>
+          <PixelArt grid={BUBBLE} cell={2} />
+          <Text style={local.composerTitleText}>방명록 남기기</Text>
+        </View>
+        <TextInput
+          accessibilityLabel="방명록 글"
+          value={text}
+          onChangeText={setText}
+          placeholder="따뜻한 한마디를 남겨 주세요"
+          placeholderTextColor={colors.muted}
+          multiline
+          // 줄바꿈은 띄어쓰기로 바뀌니 엔터는 보내기로 쓴다
+          submitBehavior="submit"
+          returnKeyType="send"
+          onSubmitEditing={() => void send()}
+          style={local.input}
+        />
+        <View style={local.composerRow}>
+          <Text
+            style={[local.count, over && local.countOver]}
+            accessibilityLabel={`${length}자, ${GUESTBOOK_MAX_LENGTH}자까지`}
+          >
+            {`${length}/${GUESTBOOK_MAX_LENGTH}`}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            aria-disabled={blocked}
+            disabled={blocked}
+            onPress={() => void send()}
+            style={[styles.smallButton, local.send, blocked && styles.disabled]}
+          >
+            <Text style={local.sendText}>남기기</Text>
+          </Pressable>
+        </View>
+        {error && (
+          <Text style={styles.error} accessibilityRole="alert">
+            {error}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const local = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  scroll: {
+    flex: 1,
+  },
+  // 넓은 웹 화면에서도 목록이 한 줄로 길게 늘어나지 않게 폭을 둔다
+  content: {
+    gap: 16,
+    paddingHorizontal: 24,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  back: {
+    alignSelf: 'flex-start',
+  },
+  group: {
+    gap: 8,
+  },
+  entry: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  // 도트 캐릭터는 밝은 보라 상자 위에 그린다
+  art: {
+    padding: 4,
+    borderRadius: 10,
+    backgroundColor: colors.artBackdrop,
+  },
+  entryText: {
+    flex: 1,
+    gap: 6,
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  name: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  time: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.muted,
+  },
+  say: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
+    backgroundColor: colors.cream,
+  },
+  sayText: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 23,
+    color: colors.onPrimary,
+  },
+  // 위 모서리가 둥글고 그림자로 목록 위에 떠 있는 판
+  composer: {
+    paddingTop: 14,
+    paddingHorizontal: 24,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    backgroundColor: colors.raised,
+    boxShadow: '0 -6px 16px rgba(0, 0, 0, 0.35)',
+  },
+  composerTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  composerTitleText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  composerInner: {
+    gap: 10,
+    width: '100%',
+    maxWidth: 592,
+    alignSelf: 'center',
+  },
+  input: {
+    minHeight: 52,
+    maxHeight: 120,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.outline,
+    // 판보다 어둡게 해 쓰는 곳이 드러나게 한다
+    backgroundColor: colors.background,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.text,
+    textAlignVertical: 'top',
+  },
+  composerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  count: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+  },
+  countOver: {
+    color: colors.danger,
+  },
+  send: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  sendText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.onPrimary,
+  },
+});
