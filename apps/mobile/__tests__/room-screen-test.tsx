@@ -206,6 +206,13 @@ test('설정 버튼으로 설정 화면을 연다', async () => {
   expect(mockRouter.push).toHaveBeenCalledWith('/settings');
 });
 
+test('위 줄 아래 오른쪽 「방명록」 버튼으로 내 방명록을 연다', async () => {
+  serve(0);
+  await renderRoom();
+  await fireEvent.press(await screen.findByRole('button', { name: '방명록' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/guestbook');
+});
+
 // 새로 모은 별이 없고 news로 새 소식 여부를 차례로 답하는 방(별이 떨어지거나 펫이 말하지 않는다)
 async function newsRoom(...replies: boolean[]) {
   await seen(3);
@@ -303,12 +310,15 @@ describe('꾸미기', () => {
     expect(screen.queryByLabelText(stats(3, 0))).toBeNull();
     expect(screen.queryByRole('button', { name: '설정' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^소식/ })).toBeNull();
+    // 칸을 가리지 않게 방명록 버튼도 뺀다
+    expect(screen.queryByRole('button', { name: '방명록' })).toBeNull();
     expect(requests(calls)).toEqual(['GET /me/room', 'GET /me/items']);
 
     await fireEvent.press(screen.getByRole('button', { name: '완료' }));
     expect(screen.queryByTestId('slot-pot-0')).toBeNull();
     expect(screen.getByLabelText(stats(3, 0))).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: '방 꾸미기' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '방명록' })).toBeOnTheScreen();
     expect(
       screen.getByRole('button', { name: '콩이 쓰다듬기' }),
     ).toBeOnTheScreen();

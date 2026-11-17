@@ -1,6 +1,6 @@
-// 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 이름표, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
+// 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 아래 이름 리본, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
 // 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
-// 펫을 누르면 말없이 동작만 하고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
+// 펫을 누르면 말없이 동작만 하고, 「방명록」으로 그 칸의 방명록을 열고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
   DEFAULT_AVATARS,
@@ -47,12 +47,12 @@ const { roomBackground: mockRoomBackground, starJar: mockStarJar } =
   }>('@starlit-days/pixel-art');
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), push: jest.fn() },
   useIsFocused: () => true,
   useLocalSearchParams: () => ({ slot: '3' }),
 }));
 const { router: mockRouter } = jest.requireMock<{
-  router: { back: jest.Mock };
+  router: { back: jest.Mock; push: jest.Mock };
 }>('expo-router');
 // 기기의 동작 줄이기는 테스트가 바꾼다(처음에는 켜져 있어 움직이지 않는다)
 let mockReduce = true;
@@ -154,7 +154,7 @@ test('화면을 잰 뒤 칸 번호로 이웃 방을 받아, 주인이 꾸민 방
   expect(cheerButton()).toBeEnabled();
 });
 
-test('위 줄 아래에 주인 닉네임 이름표를 두고, 아직 짓지 않은 주인은 「이웃」이라 부른다', async () => {
+test('아래 가운데 리본에 주인 닉네임을 붙여 「○○의 방」으로 쓰고, 아직 짓지 않은 주인은 「이웃」이라 부른다', async () => {
   serve([neighborRoom()]);
   await renderVisit();
   expect(await screen.findByText('별빛의 방')).toBeOnTheScreen();
@@ -184,6 +184,7 @@ test('받기 전에는 빈 방만 그리고 사람·펫·응원 버튼·이름�
   expect(screen.queryByTestId('visit-guest')).toBeNull();
   expect(screen.queryByTestId('visit-jar')).toBeNull();
   expect(screen.queryByRole('button', { name: '응원하기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '방명록' })).toBeNull();
   expect(screen.getByRole('button', { name: '돌아가기' })).toBeOnTheScreen();
 });
 
@@ -279,6 +280,26 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async
   expect(await screen.findByTestId('visit-guest')).toBeOnTheScreen();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(calls).toHaveLength(2);
+});
+
+test('「방명록」으로 그 칸의 방명록을 주인 닉네임과 함께 연다', async () => {
+  serve([neighborRoom()]);
+  await renderVisit();
+  await fireEvent.press(await screen.findByRole('button', { name: '방명록' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/guestbook/[slot]',
+    params: { slot: '3', owner: '별빛' },
+  });
+  await screen.unmount();
+
+  // 닉네임을 아직 짓지 않은 주인은 빈 이름으로 넘겨 방명록이 「이웃」이라 부른다
+  serve([neighborRoom({ nickname: null })]);
+  await renderVisit();
+  await fireEvent.press(await screen.findByRole('button', { name: '방명록' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/guestbook/[slot]',
+    params: { slot: '3', owner: '' },
+  });
 });
 
 test('돌아가기로 건물로 돌아간다', async () => {

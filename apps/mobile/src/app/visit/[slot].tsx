@@ -1,5 +1,6 @@
 // 이웃 방 화면. 「이웃」 탭 건물에서 이웃 창문을 누르면 열린다. 주인이 꾸민 방에 내 사람·펫이 손님으로 서 있고,
-// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 주인 닉네임 이름표를 둔다. 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다
+// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 오른쪽에 「방명록」 버튼, 아래 가운데에 주인 닉네임 리본을 둔다.
+// 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다
 import { ROOM_ITEM_KINDS, ROOM_ITEM_NAMES } from '@starlit-days/pixel-art';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -9,17 +10,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import {
+  GuestbookButton,
+  belowGuestbookButton,
+} from '../../guestbook/guestbook-button';
 import * as api from '../../neighbors/api';
+import { NameRibbon } from '../../neighbors/name-ribbon';
 import { VisitScene } from '../../neighbors/visit-scene';
 import { HEART, MAX_SCENE_WIDTH, fitScene } from '../../room/scene';
-import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
+import { HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
-// 이름표와 그 아래 안내 사이 간격
-const PLATE_GAP = 8;
+// 화면 아래에서 이름 리본까지(안전 영역 위)
+const RIBBON_BOTTOM = 24;
 
 // 그 칸의 이웃이 바뀌었거나(다른 기기에서 이웃 바꾸기) 탈퇴했으면 404다
 function visitError(error: unknown): string {
@@ -147,17 +153,29 @@ export default function VisitScreen() {
             )}
           </View>
 
-          {owner && (
-            <View style={[hud.pill, local.plate, { top: inset }]}>
-              <Text style={hud.count}>{owner}</Text>
-            </View>
+          {room && (
+            <GuestbookButton
+              top={inset}
+              onPress={() =>
+                router.push({
+                  pathname: '/guestbook/[slot]',
+                  params: { slot: String(slot), owner: room.nickname ?? '' },
+                })
+              }
+            />
+          )}
+          {room && (
+            <NameRibbon
+              nickname={room.nickname}
+              bottom={insets.bottom + RIBBON_BOTTOM}
+            />
           )}
 
           {error && (
             <View
               style={[
                 hud.notice,
-                { top: owner ? inset + HUD_HEIGHT + PLATE_GAP : inset },
+                { top: room ? belowGuestbookButton(inset) : inset },
               ]}
             >
               <Text style={styles.error} accessibilityRole="alert">
@@ -181,7 +199,6 @@ export default function VisitScreen() {
 }
 
 const local = StyleSheet.create({
-  plate: { position: 'absolute', left: 16 },
   cheer: { backgroundColor: colors.accent },
   cheerText: { color: colors.onAccent },
 });
