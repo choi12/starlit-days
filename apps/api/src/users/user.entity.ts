@@ -19,6 +19,16 @@ export class User {
   @Column({ name: 'last_login_at', type: 'datetime', precision: 3 })
   lastLoginAt!: Date;
 
+  // 끝낸 기록 가운데 가장 늦게 체크한 때(지운 할 일의 기록 포함). 체크·취소할 때마다 다시 센다.
+  // 이웃 후보와 쉬는 이웃을 이 칸으로 가린다. 비어 있으면 끝낸 기록이 없다
+  @Column({
+    name: 'last_completed_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  lastCompletedAt!: Date | null;
+
   // 할 일의 하루가 바뀌는 시각(0이면 자정, 6이면 새벽 6시). 비어 있으면 아직 고르지 않은 회원이다
   @Column({
     name: 'day_start_hour',
