@@ -1,25 +1,37 @@
 // 내 방 탭이 화면 크기에 맞춰 방을 그리고, 위 상태 표시에 별 수·가득 찬 병 수를 보이고, 놓인 물건을 배경과 함께 그리고,
 // 탭으로 돌아오면 다시 받고, 설정으로 가고, 사람·펫이 움직이고, 펫을 누르면 반응하고, 꾸미기 상태에서 칸에 물건을 놓고 빼고,
-// 그동안 모은 별을 병에 떨어뜨리고 펫이 말하며, 별이 없으면 펫이 별을 모으는 방법을 알리는지 확인하는 테스트
+// 그동안 모은 별을 병에 떨어뜨리고 펫이 말하며, 별이 없으면 펫이 별을 모으는 방법을 알리고,
+// 이름을 묻지 않은 펫이 별 다음에 이름을 묻고 답을 저장하는지 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { DEFAULT_AVATARS, avatarPerson } from '@starlit-days/pixel-art';
+import {
+  DEFAULT_AVATARS,
+  avatarPerson,
+  type PetKind,
+} from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
 
 import RoomScreen from '../src/app/(tabs)/room';
+import { ApiError, type PetNames } from '../src/auth/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
   useAuth: () => ({
     status: 'signed-in',
-    me: { id: 7, avatar: mockAvatar },
+    me: { id: 7, avatar: mockAvatar, petNames: mockPetNames },
     reloadMe: jest.fn(),
+    savePetName: mockSavePetName,
     withSession: (call: (token: string) => Promise<unknown>) =>
       call('session-1'),
   }),
 }));
 const mockAvatar = DEFAULT_AVATARS.f;
+// 펫 이름은 테스트가 바꾼다. 처음에는 콩이(강아지)가 이름을 물었고 「그대로 둘래」로 답했다
+let mockPetNames: PetNames = { dog: null };
+const mockSavePetName = jest.fn(async (pet: PetKind, name: string | null) => {
+  mockPetNames = { ...mockPetNames, [pet]: name };
+});
 // 배경을 그릴 때 받은 물건·가득 찬 병 수와, 유리병을 그릴 때 쌓인 별 수·떨어지는 별 자리를 본다
 jest.mock('@starlit-days/pixel-art', () => {
   const actual = jest.requireActual<typeof import('@starlit-days/pixel-art')>(
@@ -93,6 +105,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockFocused = true;
   mockReduce = true;
+  mockPetNames = { dog: null };
 });
 
 test('화면을 잰 뒤 방을 그리고, 위에 지금 병의 별 수와 가득 찬 병 수를 보인다', async () => {
@@ -861,6 +874,188 @@ describe('움직임', () => {
       ).toBeOnTheScreen();
       expect(calls).toHaveLength(2);
       expect(screen.queryByLabelText(/할 일을 끝내면|할 일 하나에/)).toBeNull();
+    });
+  });
+
+  describe('펫 이름', () => {
+    // 말은 Math.random으로 고른다(0이면 목록의 처음). 콩이(강아지)는 아직 이름을 묻지 않았다
+    let random: jest.SpyInstance<number, []>;
+    beforeEach(() => {
+      random = jest.spyOn(Math, 'random').mockReturnValue(0);
+      mockPetNames = {};
+    });
+    afterEach(() => random.mockRestore());
+    const ASK = '콩이, 나는 콩이야! 다른 이름으로 불러 줄래?';
+    const EMPTY = /할 일을 끝내면|할 일 하나에/;
+    const sparkles = () => screen.queryAllByTestId('pet-sparkle');
+    const nameInput = () => screen.queryByLabelText('펫 이름');
+    const press = (name: string) =>
+      act(() => fireEvent.press(screen.getByRole('button', { name })));
+
+    // 펫 장 번호 8은 반짝 눈이다
+    test('이름을 묻지 않은 펫은 빈 병 안내 대신 반짝 눈으로 이름을 묻고, 누를 때까지 걷지 않고 기다린다', async () => {
+      mockReduce = false;
+      serve(0);
+      await renderRoom();
+      expect(
+        await screen.findByRole('button', { name: ASK }),
+      ).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(8);
+      expect(sparkles()).toHaveLength(2);
+      const start = left('room-pet');
+      await wait(60000);
+      expect(screen.getByRole('button', { name: ASK })).toBeOnTheScreen();
+      expect(left('room-pet')).toBe(start);
+      expect(screen.queryByLabelText(EMPTY)).toBeNull();
+    });
+
+    test('말풍선을 눌러 새 이름을 지어 주면 저장하고, 새 이름으로 고맙다고 한 뒤 빈 병 안내를 한다', async () => {
+      mockReduce = false;
+      serve(0);
+      await renderRoom();
+      await act(async () =>
+        fireEvent.press(await screen.findByRole('button', { name: ASK })),
+      );
+      expect(
+        screen.getByRole('header', { name: '콩이의 새 이름' }),
+      ).toBeOnTheScreen();
+      await fireEvent.changeText(nameInput()!, ' 나비 ');
+      await press('이 이름으로 부를게');
+
+      expect(mockSavePetName).toHaveBeenCalledWith('dog', '나비');
+      expect(nameInput()).toBeNull();
+      expect(screen.getByLabelText('나비, 새 이름 고마워!')).toBeOnTheScreen();
+      expect(shown('room-pet')).toBe(5);
+      await wait(2600);
+      expect(
+        screen.getByLabelText('나비, 할 일을 끝내면 저 병에 별이 들어와!'),
+      ).toBeOnTheScreen();
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: '나비 쓰다듬기' }),
+      ).toBeOnTheScreen();
+    });
+
+    test('묻는 동안 펫을 눌러도 이름 창이 열리고, 「그대로 둘래」를 고르면 기본 이름으로 저장하고 좋다고 한다', async () => {
+      await quiet();
+      await press('콩이 이름 짓기');
+      expect(nameInput()).toBeOnTheScreen();
+      await press('그대로 둘래');
+
+      expect(mockSavePetName).toHaveBeenCalledWith('dog', null);
+      expect(nameInput()).toBeNull();
+      expect(
+        screen.getByLabelText('콩이, 좋아, 지금 이름 그대로!'),
+      ).toBeOnTheScreen();
+      // 별이 있는 회원이라 빈 병 안내는 하지 않는다
+      await wait(2600);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+      await wait(5000);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('빈 이름이나 규칙에 맞지 않는 이름은 저장하지 않고, 답 없이 닫으면 다시 묻는 말풍선이 보이며 빈 병 안내는 미룬다', async () => {
+      serve(0);
+      await renderRoom();
+      await act(async () =>
+        fireEvent.press(await screen.findByRole('button', { name: ASK })),
+      );
+      await press('이 이름으로 부를게');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '새 이름을 적어 주세요.',
+      );
+      await fireEvent.changeText(nameInput()!, '나비🐱');
+      await press('이 이름으로 부를게');
+      // 규칙 안내가 오류가 된다(같은 말을 두 번 쓰지 않는다)
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '한글·영문·숫자로 8자까지 지을 수 있어요.',
+      );
+      expect(
+        screen.getAllByText('한글·영문·숫자로 8자까지 지을 수 있어요.'),
+      ).toHaveLength(1);
+      expect(mockSavePetName).not.toHaveBeenCalled();
+
+      await press('닫기');
+      expect(nameInput()).toBeNull();
+      expect(screen.getByRole('button', { name: ASK })).toBeOnTheScreen();
+      await wait(5000);
+      expect(screen.queryByLabelText(EMPTY)).toBeNull();
+
+      // 다시 열면 빈 칸으로 시작한다
+      await press(ASK);
+      expect(nameInput()).toHaveDisplayValue('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    test('저장하지 못하면 창에 알리고 창을 그대로 둔다', async () => {
+      mockSavePetName.mockRejectedValueOnce(new ApiError(500, undefined));
+      await quiet();
+      await press(ASK);
+      await fireEvent.changeText(nameInput()!, '나비');
+      await press('이 이름으로 부를게');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+      );
+      expect(nameInput()).toHaveDisplayValue('나비');
+
+      await press('이 이름으로 부를게');
+      expect(nameInput()).toBeNull();
+      expect(screen.getByLabelText('나비, 새 이름 고마워!')).toBeOnTheScreen();
+    });
+
+    test('별이 떨어지면 그 말이 끝난 뒤 이름을 묻는다', async () => {
+      mockReduce = false;
+      await seen(3);
+      serve(5);
+      await renderRoom();
+      await screen.findByLabelText(stats(3, 0));
+      expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+      await wait(10000 - 2600);
+      expect(screen.getByLabelText('콩이, 별 2개 들어왔어!')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+      await wait(2600);
+      expect(screen.getByRole('button', { name: ASK })).toBeOnTheScreen();
+    });
+
+    test('떨어뜨릴 별을 정하기 전에는 묻지 않는다', async () => {
+      // 기기에 둔 별 수를 읽는 중에 멈춘다
+      jest
+        .spyOn(AsyncStorage, 'getItem')
+        .mockReturnValueOnce(new Promise(() => {}));
+      const calls = serve(0);
+      await renderRoom();
+      await act(async () => {});
+      expect(calls).toHaveLength(1);
+      await wait(5000);
+      expect(screen.queryByTestId('pet-bubble')).toBeNull();
+    });
+
+    test('꾸미기 상태에서는 묻는 말풍선을 숨기고, 완료하면 다시 묻는다', async () => {
+      mockApi((_method, path) =>
+        path === '/me/items'
+          ? [200, { items: [] }]
+          : [200, { stars: 3, items: [] }],
+      );
+      await seen(3);
+      await renderRoom();
+      await screen.findByRole('button', { name: ASK });
+      await press('방 꾸미기');
+      expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+      await press('완료');
+      expect(screen.getByRole('button', { name: ASK })).toBeOnTheScreen();
+    });
+
+    test('지은 이름은 말하는 이로 보이고, 이름을 물은 펫은 다시 묻지 않는다', async () => {
+      mockPetNames = { dog: '나비' };
+      serve(0);
+      await renderRoom();
+      expect(
+        await screen.findByLabelText(
+          '나비, 할 일을 끝내면 저 병에 별이 들어와!',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /다른 이름/ })).toBeNull();
     });
   });
 

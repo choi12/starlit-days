@@ -1,0 +1,37 @@
+// 두 줄 이상으로 넘어간 말을 줄마다 끝 공백을 지우고 줄바꿈을 직접 넣어 다시 쓰는 훅의 웹판. react-native-web에는 글자 배치 이벤트가 없어서,
+// 글자 상자가 놓이면(onLayout) 브라우저에서 글자마다 위치를 재어 줄을 나눈다
+import type { LayoutChangeEvent } from 'react-native';
+import { breakLines, useBrokenText, type FitText } from './broken-text';
+
+// 글자마다 사각형의 위쪽 위치로 줄을 나눈다. 폭이 없는 글자(줄을 바꾼 자리의 띄어쓰기 등)는 앞 줄에 붙인다
+function lineTexts(node: Node): string[] {
+  const lines: { top: number; text: string }[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const chars = text.textContent ?? '';
+    for (let i = 0; i < chars.length; i++) {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const rect = range.getBoundingClientRect();
+      const last = lines.at(-1);
+      if (last && (rect.width === 0 || Math.abs(rect.top - last.top) < 1))
+        last.text += chars[i];
+      else lines.push({ top: rect.top, text: chars[i] });
+    }
+  }
+  return lines.map(({ text }) => text);
+}
+
+export function useFitText(text: string): FitText {
+  const { shown, remember } = useBrokenText(text);
+  return {
+    shown,
+    textProps: {
+      onLayout: (event: LayoutChangeEvent) => {
+        const node = (event.nativeEvent as { target?: unknown }).target;
+        if (node instanceof Node) remember(breakLines(lineTexts(node)));
+      },
+    },
+  };
+}

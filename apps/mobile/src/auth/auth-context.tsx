@@ -1,5 +1,5 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
-import type { Avatar } from '@starlit-days/pixel-art';
+// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 펫 이름·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import {
   createContext,
   type ReactNode,
@@ -47,6 +47,8 @@ type Auth = {
   refreshTimeZone: () => Promise<void>;
   // 꾸미기 화면에서 고른 모습을 저장한다. 하루 시각을 아직 고르지 않았으면 needs-day-start가 된다
   saveAvatar: (avatar: Avatar) => Promise<void>;
+  // 펫 이름을 저장한다. name이 null이면 「그대로 둘래」라 기본 이름을 쓴다
+  savePetName: (pet: PetKind, name: string | null) => Promise<void>;
   // 고른 하루가 바뀌는 시각을 지금 기기 시간대와 함께 저장하고 signed-in이 된다
   saveDaySettings: (dayStartHour: number) => Promise<void>;
   signOut: () => Promise<void>;
@@ -136,6 +138,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await withSession((current) => api.saveAvatar(current, avatar));
     setMe((prev) => prev && { ...prev, avatar });
     setStatus(me?.dayStartHour === null ? 'needs-day-start' : 'signed-in');
+  }
+
+  async function savePetName(pet: PetKind, name: string | null): Promise<void> {
+    await withSession((current) => api.savePetName(current, pet, name));
+    setMe(
+      (prev) =>
+        prev && { ...prev, petNames: { ...prev.petNames, [pet]: name } },
+    );
   }
 
   async function saveDaySettings(dayStartHour: number): Promise<void> {
@@ -259,6 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         reloadMe,
         refreshTimeZone,
         saveAvatar,
+        savePetName,
         saveDaySettings,
         signOut,
         deleteAccount,

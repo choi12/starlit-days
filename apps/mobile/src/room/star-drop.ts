@@ -1,8 +1,17 @@
 // 「내 방」을 열 때 그동안 모은 별을 병에 하나씩 떨어뜨린다. 기기에 둔 마지막으로 본 별 수와 지금 별 수로 떨어뜨릴 별을 정하고,
-// 떨어지는 장면(쌓인 별 수·떨어지는 별 자리·가득 찬 병)과 다 떨어진 뒤 펫이 할 말을 차례로 준다
+// 떨어지는 장면(쌓인 별 수·떨어지는 별 자리·가득 찬 병)과 다 떨어진 뒤 펫이 할 말을 차례로 준다.
+// 펫이 이름을 묻는 동안은 빈 병 안내를 미뤘다가, 이름에 답한 말이 끝난 뒤 한다
 import { JAR_CAPACITY, starFall, type JarFall } from '@starlit-days/pixel-art';
-import { useEffect, useRef, useState } from 'react';
-import { EMPTY_LINES, FULL_LINES, pickOne, starLines } from '../pet/lines';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  BUBBLE_MS,
+  EMPTY_LINES,
+  FULL_LINES,
+  KEPT_LINES,
+  NAMED_LINES,
+  pickOne,
+  starLines,
+} from '../pet/lines';
 import { loadSeenStars, saveSeenStars } from './seen-stars';
 
 // 방을 연 뒤 첫 별이 떨어지기까지, 떨어지는 별 한 장, 별이 쌓인 뒤 다음 별까지, 가득 찬 병을 보이는 시간(ms)
@@ -50,7 +59,8 @@ export function dropFrames({ from, to }: DropPlan): [number, DropFrame][] {
   return frames;
 }
 
-export type PetCueKind = 'stars' | 'full' | 'empty';
+// 별이 떨어진 뒤, 병이 가득 찼을 때, 빈 병 안내, 이름에 답한 뒤(새 이름·그대로)
+export type PetCueKind = 'stars' | 'full' | 'empty' | 'named' | 'kept';
 // 펫이 할 말. 새 말마다 id가 바뀐다
 export type PetCue = { id: number; kind: PetCueKind; line: string };
 
@@ -64,6 +74,10 @@ export type StarDrop = {
   // 펫이 아직 하지 않은 말. 펫이 말을 시작하면 cueShown으로 알려 다시 하지 않게 한다(탭을 바꿔 펫을 다시 그려도)
   cue: PetCue | null;
   cueShown: (id: number) => void;
+  // 받은 방으로 떨어뜨릴 별을 정했는지. 정하기 전에는 펫이 이름을 묻지 않는다(별이 먼저 떨어진다)
+  ready: boolean;
+  // 펫이 물은 이름에 답하면 부른다. 고맙다고 하고, 미룬 빈 병 안내가 있으면 그 말이 끝난 뒤 한다
+  answered: (answer: 'named' | 'kept') => void;
 };
 
 type Args = {
@@ -74,11 +88,19 @@ type Args = {
   focused: boolean;
   // 동작 줄이기. 켜져 있으면 떨어뜨리지 않고 말만 한다
   reduce: boolean;
+  // 펫이 이름을 묻는 중인지. 그동안 빈 병 안내는 answered까지 미룬다
+  holdEmpty: boolean;
 };
 
 type Timer = ReturnType<typeof setTimeout>;
 
-export function useStarDrop({ userId, room, focused, reduce }: Args): StarDrop {
+export function useStarDrop({
+  userId,
+  room,
+  focused,
+  reduce,
+  holdEmpty,
+}: Args): StarDrop {
   // 마지막으로 정한 별 수. 새로 받은 방으로 정하기 전에는 앞의 값을 그대로 보인다
   const [settled, setSettled] = useState<number | null>(null);
   const [frame, setFrame] = useState<DropFrame | null>(null);
@@ -93,12 +115,42 @@ export function useStarDrop({ userId, room, focused, reduce }: Args): StarDrop {
   const stale = useRef<Args['room']>(null);
   // 탭으로 온 뒤 아직 정하지 않았는지. 빈 병 안내는 탭으로 올 때 한 번만 한다(꾸미기에서 물건을 놓아 다시 받을 때는 하지 않는다)
   const first = useRef(true);
+  // 떨어뜨릴 별을 정한 방. 새 방을 받거나 탭을 떠나면 비운다
+  const [decided, setDecided] = useState<Args['room']>(null);
+  // 이름을 묻느라 미룬 빈 병 안내와, 이름에 답한 말 뒤에 그 안내를 할 타이머
+  const emptyHeld = useRef(false);
+  const emptyTimer = useRef<Timer>(undefined);
+
+  function say(kind: PetCueKind, count = 0) {
+    const choices =
+      kind === 'empty'
+        ? EMPTY_LINES
+        : kind === 'full'
+          ? FULL_LINES
+          : kind === 'named'
+            ? NAMED_LINES
+            : kind === 'kept'
+              ? KEPT_LINES
+              : starLines(count);
+    const line = pickOne(choices, last.current.line);
+    last.current = { line, id: last.current.id + 1 };
+    setCue({ id: last.current.id, kind, line });
+  }
+
+  const sayEmpty = useEffectEvent(() => {
+    if (holdEmpty) emptyHeld.current = true;
+    else say('empty');
+  });
 
   useEffect(() => {
     if (focused) return;
     stale.current = room;
     first.current = true;
+    emptyHeld.current = false;
+    clearTimeout(emptyTimer.current);
   }, [focused, room]);
+
+  useEffect(() => () => clearTimeout(emptyTimer.current), []);
 
   useEffect(() => {
     if (!focused || !room || userId === null || room === stale.current) return;
@@ -108,26 +160,15 @@ export function useStarDrop({ userId, room, focused, reduce }: Args): StarDrop {
     let timer: Timer | undefined;
     let cancelled = false;
 
-    function say(kind: PetCueKind, count: number) {
-      const choices =
-        kind === 'empty'
-          ? EMPTY_LINES
-          : kind === 'full'
-            ? FULL_LINES
-            : starLines(count);
-      const line = pickOne(choices, last.current.line);
-      last.current = { line, id: last.current.id + 1 };
-      setCue({ id: last.current.id, kind, line });
-    }
-
     void loadSeenStars(userId).then((seen) => {
       if (cancelled) return;
       // 떨어뜨리기 전에 저장해서, 떨어지는 중에 다른 탭으로 가도 다시 떨어지지 않는다
       if (seen !== stars) void saveSeenStars(userId, stars);
       setSettled(stars);
+      setDecided(room);
       const plan = planDrop(seen, stars);
       if (!plan) {
-        if (firstHere && stars === 0) say('empty', 0);
+        if (firstHere && stars === 0) sayEmpty();
         return;
       }
       const kind =
@@ -158,8 +199,17 @@ export function useStarDrop({ userId, room, focused, reduce }: Args): StarDrop {
       cancelled = true;
       clearTimeout(timer);
       setFrame(null);
+      setDecided(null);
     };
   }, [room, focused, userId, reduce]);
+
+  function answered(answer: 'named' | 'kept') {
+    say(answer);
+    if (!emptyHeld.current) return;
+    emptyHeld.current = false;
+    clearTimeout(emptyTimer.current);
+    emptyTimer.current = setTimeout(() => say('empty'), BUBBLE_MS);
+  }
 
   return {
     stars: frame?.stars ?? settled,
@@ -168,5 +218,7 @@ export function useStarDrop({ userId, room, focused, reduce }: Args): StarDrop {
     dropping: frame !== null,
     cue: focused && cue && cue.id !== shown ? cue : null,
     cueShown: setShown,
+    ready: focused && room !== null && decided === room,
+    answered,
   };
 }

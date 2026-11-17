@@ -335,7 +335,7 @@ export default function HomeScreen() {
       {kind && (
         <CheckCheer
           kind={kind}
-          name={petName(kind)}
+          name={petName(kind, me?.petNames)}
           cue={cheer}
           animate={focused && !reduce}
         />
