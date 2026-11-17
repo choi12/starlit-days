@@ -59,9 +59,18 @@ export interface RoomLayout {
   person: Point;
   // 펫 자리. 첫째가 처음 자리(사람 오른쪽)다
   petSpots: PetSpot[];
+  // 이웃 방에 손님이 왔을 때의 자리(person·petSpots 대신 쓴다)
+  visit: VisitLayout;
   // 창밖에서 반짝일 별. twinkle()의 가운데 칸이 여기에 온다
   twinkles: Point[];
   slots: Record<RoomItemKind, RoomSlot[]>;
+}
+// 손님(내 사람, 24×32)은 문 쪽, 방 주인은 그 오른쪽에 서서 서로 마주 보고, 펫은 각자 바깥쪽 자리에 서서 움직이지 않는다
+export interface VisitLayout {
+  guest: Point;
+  owner: Point;
+  guestPet: PetSpot;
+  ownerPet: PetSpot;
 }
 
 // 물건 칸. x는 가운데 폭의 왼쪽 끝에서, y는 바닥 선에서 잰다(음수는 위)
@@ -109,6 +118,10 @@ const MINI_W = 9,
 // 선반에 놓는 가득 찬 병 수. 지금 병 양옆에 넷씩
 export const SHELF_FULL_JARS = 8;
 
+// 이웃 방에서 손님 사람의 왼쪽 끝(가운데 폭에서)과 두 사람 그림 사이 칸 수. 넷이 러그 가운데에 모인다
+const VISIT_GUEST_X = 36;
+const VISIT_GAP = 6;
+
 // 화면이 w×h칸이고 위쪽 top칸을 상태 표시줄·위 상태 표시가 덮을 때의 배치.
 // 가구는 바닥 선에 붙어 있고, 남는 높이는 위쪽 벽과 아래쪽 바닥이 반씩 나눈다
 export function roomLayout(w: number, h: number, top: number): RoomLayout {
@@ -117,6 +130,8 @@ export function roomLayout(w: number, h: number, top: number): RoomLayout {
   const floorY = top + WALL_MIN + Math.floor(spare / 2);
   const rugY = rugCenter(floorY, h);
   const person = { x: ox + 43, y: rugY - 30 };
+  const guest = { x: ox + VISIT_GUEST_X, y: person.y };
+  const owner = { x: guest.x + 24 + VISIT_GAP, y: person.y };
   const jar = { x: ox + JAR_X, y: floorY + SHELF_Y - JAR_H };
   // 지금 병 오른쪽, 왼쪽을 번갈아 바깥으로 한 칸씩 띄워 놓는다
   const fullJars: Point[] = [];
@@ -143,6 +158,13 @@ export function roomLayout(w: number, h: number, top: number): RoomLayout {
       { x: person.x + 23, y: person.y + 30, side: 'right' },
       { x: person.x + 1, y: person.y + 30, side: 'left' },
     ],
+    // 펫 자리는 petSpots와 같이 사람에게서 잰다
+    visit: {
+      guest,
+      owner,
+      guestPet: { x: guest.x + 1, y: guest.y + 30, side: 'left' },
+      ownerPet: { x: owner.x + 23, y: owner.y + 30, side: 'right' },
+    },
     twinkles: SKY_STARS.slice(0, TWINKLING).map(([x, y]) => ({
       x: ox + WIN.x + x,
       y: floorY + WIN.top + y,
@@ -214,10 +236,10 @@ export const twinkle = (): Grid =>
     null,
   );
 
-// 펫이 와서 콩콩 뛸 때 사람 머리 위에 뜨는 하트 7×7(윤곽선 포함)
+// 사람·펫 머리 위에 뜨고 이웃 방 응원 버튼에도 쓰는 하트 7×6(윤곽선 포함). 편지함 하트(5×4)와 같은 모양에 윤곽선을 둘렀다
 export const heart = (): Grid =>
-  sprite(7, 7, [layer(1, ['..k.k', '.kkkkk', '.kwkkk', '..kkk', '...k'])], {
-    k: '#f2457a',
+  sprite(7, 6, [layer(1, ['.pp.pp', '.pwppp', '..ppp', '...p'])], {
+    p: '#f2457a',
     w: '#ffffff',
   });
 

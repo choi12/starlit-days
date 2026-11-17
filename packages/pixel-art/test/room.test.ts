@@ -183,6 +183,71 @@ test('펫은 어느 자리에서도 사람과 칸이 겹치지 않고, 처음 �
     }
 });
 
+// 이웃 방의 두 사람과 두 펫(펫마다 그림 크기가 달라 모든 펫)이 차지하는 칸
+const visitBoxes = (l: RoomLayout) => [
+  box(l.visit.guest, avatarPerson(DEFAULT_AVATARS.m)),
+  box(l.visit.owner, avatarPerson(DEFAULT_AVATARS.m)),
+  ...[l.visit.guestPet, l.visit.ownerPet].flatMap((spot) =>
+    petKinds.map((kind) => box(petTopLeft(spot, pet(kind)), pet(kind))),
+  ),
+];
+
+test('이웃 방의 손님·주인과 두 펫은 바닥 앞에 서고 화면 안에 있다', () => {
+  for (const size of SIZES) {
+    const l = roomLayout(size.w, size.h, size.top);
+    for (const r of visitBoxes(l)) {
+      assert.ok(r.y >= l.floorY, `${label(size)}: 벽에 걸린다`);
+      assert.ok(inside(l, r), `${label(size)}: 화면 밖 ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('이웃 방에서 손님은 문 쪽에, 주인은 그 오른쪽에 서고, 펫은 각자 바깥쪽이며 그려진 칸이 서로 겹치지 않는다', () => {
+  const l = roomLayout(121, 238, 32);
+  const { guest, owner, guestPet, ownerPet } = l.visit;
+  assert.ok(guest.x + 24 <= owner.x, '손님이 주인 왼쪽');
+  assert.deepEqual([guestPet.side, ownerPet.side], ['left', 'right']);
+  for (const p of [guest, owner]) assert.equal(p.y, l.person.y, '같은 줄');
+  const drawn = (g: Grid, at: { x: number; y: number }) => {
+    const cells = new Set<string>();
+    g.forEach((row, y) =>
+      row.forEach((c, x) => {
+        if (c) cells.add(`${at.x + x},${at.y + y}`);
+      }),
+    );
+    return cells;
+  };
+  const disjoint = (a: Set<string>, b: Set<string>, what: string) => {
+    for (const c of a) assert.ok(!b.has(c), what);
+  };
+  for (const sex of SEXES)
+    for (const hair of WARDROBE[sex].hair) {
+      const person = avatarPerson({ ...DEFAULT_AVATARS[sex], hair });
+      // 마주 보며 고개를 돌려도 머리 모양은 그대로다
+      const left = drawn(
+        avatarPerson({ ...DEFAULT_AVATARS[sex], hair }, undefined, 1),
+        guest,
+      );
+      const right = drawn(
+        avatarPerson({ ...DEFAULT_AVATARS[sex], hair }, undefined, -1),
+        owner,
+      );
+      disjoint(left, right, `${sex} ${hair} 두 사람`);
+      for (const kind of petKinds) {
+        const g = pet(kind);
+        const gp = drawn(g, petTopLeft(guestPet, g));
+        const op = drawn(g, petTopLeft(ownerPet, g));
+        for (const people of [left, right, drawn(person, guest)]) {
+          disjoint(gp, people, `${sex} ${hair} ${kind} 손님 펫`);
+          disjoint(op, people, `${sex} ${hair} ${kind} 주인 펫`);
+        }
+        // 펫 그림의 맨 아랫줄이 자리의 줄에 온다
+        assert.equal(petTopLeft(guestPet, g).y + g.length - 1, guestPet.y);
+        assert.equal(petTopLeft(ownerPet, g).y + g.length - 1, ownerPet.y);
+      }
+    }
+});
+
 test('물건 칸은 화면 안에 있고, 서로·병·캐릭터·펫 자리와 겹치지 않는다', () => {
   for (const size of SIZES) {
     const l = roomLayout(size.w, size.h, size.top);
@@ -192,6 +257,7 @@ test('물건 칸은 화면 안에 있고, 서로·병·캐릭터·펫 자리와 
     const taken = [
       box(l.person, avatarPerson(DEFAULT_AVATARS.m)),
       ...petBoxes(l),
+      ...visitBoxes(l),
       { ...l.jar, w: JAR_W, h: JAR_H },
       ...l.fullJars.map((p) => box(p, miniJar())),
     ];
@@ -419,11 +485,18 @@ test('꾸미기 칸 테두리는 칸보다 사방 한 칸 크고, 둘레에만 �
   );
 });
 
-test('머리 위 하트는 7×7칸에 빠진 색이 없고 빛 칸이 있다', () => {
+test('머리 위 하트는 7×6칸에 빠진 색이 없고, 윤곽선 안쪽이 편지함 하트와 같다', () => {
   const g = heart();
-  assert.deepEqual([g[0].length, g.length], [7, 7]);
+  assert.deepEqual([g[0].length, g.length], [7, 6]);
   assert.ok(g.flat().every((c) => c !== MISSING));
-  assert.ok(g.flat().includes('#ffffff'));
+  // 다 자란 편지함 위 (5, 1)에 뜨는 하트 5×4
+  const mail = roomItem('mailbox', 4);
+  const inner = (grid: Grid, x: number, y: number) =>
+    grid.slice(y, y + 4).map((row) => row.slice(x, x + 5));
+  assert.deepEqual(inner(g, 1, 1), inner(mail, 5, 1));
+  // 하트 칸 둘레는 윤곽선이다
+  assert.ok(g[0].some((c) => c !== null));
+  assert.ok(g[5].some((c) => c !== null));
 });
 
 test('말풍선 꼬리는 상자 안쪽 줄과 테두리 줄의 가운데 세 칸을 흰색으로 열고 양끝은 비우며, 왼쪽 꼬리는 아래 꼬리를 돌린 모양이다', () => {
