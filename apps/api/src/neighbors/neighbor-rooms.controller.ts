@@ -1,15 +1,27 @@
-// 로그인한 회원이 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고 응원하는 엔드포인트. 공개 api 주소의 /me/neighbors/:slot으로 들어온다
+// 로그인한 회원이 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고 응원하고 방명록을 보고 쓰는 엔드포인트. 공개 api 주소의 /me/neighbors/:slot으로 들어온다
 import {
+  BadRequestException,
+  Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   NotFoundException,
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
+import { parseBody } from '../common/parse-body.js';
+import { guestbookBody } from '../guestbook/guestbook-body.js';
+import { parseBefore } from '../guestbook/guestbook.controller.js';
+import type {
+  GuestbookEntryView,
+  GuestbookPage,
+} from '../guestbook/guestbook.service.js';
+import { hasProfanity } from '../moderation/banned-words.js';
 import {
   CurrentUserId,
   UserSessionGuard,
@@ -50,5 +62,28 @@ export class NeighborRoomsController {
     @Param('slot') slot: string,
   ): Promise<void> {
     return this.rooms.cheer(userId, slotOf(slot));
+  }
+
+  @Get('guestbook')
+  guestbook(
+    @CurrentUserId() userId: number,
+    @Param('slot') slot: string,
+    @Query() query: unknown,
+  ): Promise<GuestbookPage> {
+    return this.rooms.guestbook(userId, slotOf(slot), parseBefore(query));
+  }
+
+  // 쓴 글을 돌려준다. 욕설이 있으면 400 banned-word다
+  @Post('guestbook')
+  writeGuestbook(
+    @CurrentUserId() userId: number,
+    @Param('slot') slot: string,
+    @Body() body: unknown,
+  ): Promise<GuestbookEntryView> {
+    const target = slotOf(slot);
+    const { body: text } = parseBody(guestbookBody, body);
+    if (hasProfanity(text))
+      throw new BadRequestException({ error: 'banned-word' });
+    return this.rooms.writeGuestbook(userId, target, text);
   }
 }

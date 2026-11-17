@@ -1,7 +1,8 @@
-// 닉네임에서 거르는 말과 검사 함수. 다른 뜻으로 거의 쓰지 않는 욕설·비하어와 운영자 사칭어만 막고, 애매한 말과 변형은 신고로 처리한다
+// 닉네임과 방명록 글에서 거르는 말과 검사 함수. 다른 뜻으로 거의 쓰지 않는 욕설·비하어와 운영자 사칭어만 막고, 애매한 말과 변형은 신고로 처리한다.
+// 사칭어는 이름(닉네임)에만 쓴다. 글 안의 「운영자님 고마워요」는 사칭이 아니다
 
-// 어디에 들어 있어도 막는 말. 다른 뜻으로 거의 쓰지 않는 말만 둔다. 소문자로, 띄어쓰기 없이 적는다
-export const BANNED_ANYWHERE: readonly string[] = [
+// 어디에 들어 있어도 막는 욕설·비하어. 다른 뜻으로 거의 쓰지 않는 말만 둔다. 소문자로, 띄어쓰기 없이 적는다
+export const PROFANITY_ANYWHERE: readonly string[] = [
   // 욕설
   '씨발',
   '씨빨',
@@ -46,7 +47,10 @@ export const BANNED_ANYWHERE: readonly string[] = [
   'nigger',
   'nigga',
   'faggot',
-  // 운영자 사칭
+];
+
+// 어디에 들어 있어도 막는 운영자 사칭어
+export const IMPERSONATION_ANYWHERE: readonly string[] = [
   '운영자',
   '운영진',
   '운영팀',
@@ -55,9 +59,8 @@ export const BANNED_ANYWHERE: readonly string[] = [
   '스타릿',
 ];
 
-// 그 말만 쓸 때 막는 말. 보통 말 안에 자주 들어 있어서(「시발점」, 「자지 마」, 「아가씨 바라기」, 「시간관리자」) 들어 있다고 막지 않는다
-export const BANNED_ALONE: readonly string[] = [
-  // 욕설
+// 그 말만 쓸 때 막는 욕설. 보통 말 안에 자주 들어 있어서(「시발점」, 「자지 마」, 「아가씨 바라기」) 들어 있다고 막지 않는다
+export const PROFANITY_ALONE: readonly string[] = [
   '시발',
   '씨바',
   '미친',
@@ -70,7 +73,10 @@ export const BANNED_ALONE: readonly string[] = [
   'cock',
   'cunt',
   'pussy',
-  // 운영자 사칭
+];
+
+// 그 말만 쓸 때 막는 운영자 사칭어(「시간관리자」, 「공식 좋아」)
+export const IMPERSONATION_ALONE: readonly string[] = [
   '관리자',
   '공식',
   'admin',
@@ -81,11 +87,29 @@ export function compact(text: string): string {
   return text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 }
 
-// 막는 말이 있으면 true. 어느 말에 걸렸는지는 응답에 넣지 않는다(피해 쓰는 방법을 알려 주게 된다)
+// 어느 말에 걸렸는지는 응답에 넣지 않는다(피해 쓰는 방법을 알려 주게 된다)
+const matches = (
+  value: string,
+  anywhere: readonly string[],
+  alone: readonly string[],
+) => alone.includes(value) || anywhere.some((word) => value.includes(word));
+
+// 이름(닉네임)에 막는 말이 있으면 true. 욕설·비하어와 사칭어를 띄어쓰기를 지우고 찾는다.
+// 8자 이름이라 띄어쓰기를 지워도 오탐이 드물고 「운 영 자」 같은 사칭을 막는다
 export function hasBannedWord(text: string): boolean {
-  const value = compact(text);
-  return (
-    BANNED_ALONE.includes(value) ||
-    BANNED_ANYWHERE.some((word) => value.includes(word))
+  return matches(
+    compact(text),
+    [...PROFANITY_ANYWHERE, ...IMPERSONATION_ANYWHERE],
+    [...PROFANITY_ALONE, ...IMPERSONATION_ALONE],
+  );
+}
+
+// 방명록 글에 욕설·비하어가 있으면 true. 띄어쓰기를 지우지 않고 찾는다. 지우면 보통 문장이
+// 막힌다(「유리병 신기해요」 → 「병신」, 「씨 발라 먹기」). 그 말만 쓸 때 막는 말은 글 전체가 그 말일 때만 막는다
+export function hasProfanity(text: string): boolean {
+  return matches(
+    text.normalize('NFC').toLowerCase().trim(),
+    PROFANITY_ANYWHERE,
+    PROFANITY_ALONE,
   );
 }

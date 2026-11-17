@@ -1,8 +1,9 @@
-// 실제 MySQL로 방 주인이 받은 소식이 방 주인의 하루로 30일 동안 날마다 모이는지(놀러 온 이웃 수, 응원한 이웃의 모습),
-// 본 시각을 남기면 내 방의 새 소식 표시가 꺼지고 그 뒤 소식에 다시 켜지는지, 이웃 방을 구경할 때 지난 방문 기록이 지워지는지 확인한다
+// 실제 MySQL로 방 주인이 받은 소식이 방 주인의 하루로 30일 동안 날마다 모이는지(놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습),
+// 본 시각을 남기면 내 방의 새 소식 표시가 꺼지고 그 뒤 소식에 다시 켜지는지, 이웃 방을 구경할 때 지난 방문 기록·방명록 글이 지워지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -17,9 +18,11 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
+import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
+import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { User } from '../src/users/user.entity.js';
 
@@ -51,6 +54,7 @@ type NewsBody = {
   days: {
     day: string;
     visitors: number;
+    guestbook: number;
     cheers: { avatar: Avatar; nickname: string | null }[];
   }[];
   latest: string | null;
@@ -61,6 +65,7 @@ describe('소식', () => {
   let db: DataSource;
   let users: Repository<User>;
   let visits: Repository<RoomVisit>;
+  let entries: Repository<GuestbookEntry>;
   // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
   let nextClient = 1;
   let client = '';
@@ -69,7 +74,7 @@ describe('소식', () => {
   let token = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     url: string,
     { as = token, body }: { as?: string; body?: unknown } = {},
   ) {
@@ -82,7 +87,7 @@ describe('소식', () => {
     });
   }
 
-  // 모습이 있는 회원을 바로 만든다. 기본은 닉네임이 「이웃」이고 서울 자정에 하루가 바뀌는 회원이다
+  // 모습이 있는 회원을 바로 만든다. 기본은 닉네임이 「이웃」이고 서울 자정에 하루가 바뀌며 지금 판의 이용 규칙에 동의한 회원이다
   async function member({
     avatar = BEAR_BOY,
     nickname = '이웃',
@@ -105,6 +110,9 @@ describe('소식', () => {
       createdAt: now,
       updatedAt: now,
     });
+    await db
+      .getRepository(UserRuleAgreement)
+      .insert({ userId: id, version: RULES_VERSION, agreedAt: now });
     return id;
   }
 
@@ -140,6 +148,21 @@ describe('소식', () => {
 
   async function cheer(as: string): Promise<void> {
     const res = await call('PUT', '/me/neighbors/0/cheer', { as });
+    expect(res.statusCode).toBe(204);
+  }
+
+  // 방명록에 글을 남기고 그 글 번호를 돌려준다
+  async function write(as: string, body = '안녕'): Promise<number> {
+    const res = await call('POST', '/me/neighbors/0/guestbook', {
+      as,
+      body: { body },
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json<{ id: number }>().id;
+  }
+
+  async function remove(id: number, as = token): Promise<void> {
+    const res = await call('DELETE', `/guestbook-entries/${id}`, { as });
     expect(res.statusCode).toBe(204);
   }
 
@@ -193,6 +216,7 @@ describe('소식', () => {
     db = app.get(DataSource);
     users = db.getRepository(User);
     visits = db.getRepository(RoomVisit);
+    entries = db.getRepository(GuestbookEntry);
   });
 
   beforeEach(async () => {
@@ -274,6 +298,7 @@ describe('소식', () => {
         {
           day: '2026-11-18',
           visitors: 3,
+          guestbook: 0,
           cheers: [by(RABBIT_GIRL), by(CAT_GIRL)],
         },
       ],
@@ -311,9 +336,9 @@ describe('소식', () => {
     const body = await news(as);
     expect(body.today).toBe('2026-11-17');
     expect(body.days).toEqual([
-      { day: '2026-11-18', visitors: 1, cheers: [] },
-      { day: '2026-11-16', visitors: 2, cheers: [by(DOG_BOY)] },
-      { day: '2026-10-19', visitors: 2, cheers: [by(CAT_GIRL)] },
+      { day: '2026-11-18', visitors: 1, guestbook: 0, cheers: [] },
+      { day: '2026-11-16', visitors: 2, guestbook: 0, cheers: [by(DOG_BOY)] },
+      { day: '2026-10-19', visitors: 2, guestbook: 0, cheers: [by(CAT_GIRL)] },
     ]);
     expect(body.latest).toBe('2026-11-18T03:00:00.000Z');
   });
@@ -403,17 +428,95 @@ describe('소식', () => {
     await cheer(dogBoy);
     await users.delete({ id: catId });
     expect((await news()).days).toEqual([
-      { day: '2026-11-18', visitors: 1, cheers: [by(DOG_BOY)] },
+      { day: '2026-11-18', visitors: 1, guestbook: 0, cheers: [by(DOG_BOY)] },
     ]);
   });
 
-  it('이웃 방을 구경하면 누구의 소식 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 방문 기록을 지운다', async () => {
+  it('방명록 글 수는 그날 받은 글(지운 글 빼고)이고, 글을 남긴 이웃은 놀러 온 이웃으로 세며, 가장 늦은 소식에 글 시각이 들어간다', async () => {
+    const [, catGirl] = await visitor(CAT_GIRL);
+    const [, dogBoy] = await visitor(DOG_BOY);
+    // 구경하지 않고 바로 글만 남겨도 그날 놀러 온 이웃이다
+    await write(catGirl);
+    later(1);
+    await write(catGirl);
+    later(1);
+    const removed = await write(dogBoy);
+    later(1);
+    await cheer(dogBoy);
+    later(1);
+    await write(catGirl);
+    later(1);
+    await write(dogBoy);
+    const lastKept = new Date();
+    await remove(removed);
+    // 지운 글은 가장 늦은 소식에 들어가지 않는다
+    later(1);
+    await remove(await write(catGirl, '곧 지울 글'));
+
+    const body = await news();
+    expect(body.days).toEqual([
+      {
+        day: '2026-11-18',
+        visitors: 2,
+        guestbook: 4,
+        cheers: [by(DOG_BOY)],
+      },
+    ]);
+    expect(body.latest).toBe(lastKept.toISOString());
+  });
+
+  it('남긴 본 시각보다 늦은 방명록 글이 있으면 새 소식 표시가 켜지고, 지운 글로는 켜지지 않는다', async () => {
+    const [, catGirl] = await visitor(CAT_GIRL);
+    await visit(catGirl);
+    await seen((await news()).latest!);
+    expect(await unseen()).toBe(false);
+
+    later(1);
+    const id = await write(catGirl);
+    expect(await unseen()).toBe(true);
+    await remove(id);
+    expect(await unseen()).toBe(false);
+
+    later(1);
+    await write(catGirl);
+    expect(await unseen()).toBe(true);
+    await seen((await news()).latest!);
+    expect(await unseen()).toBe(false);
+  });
+
+  it('30일보다 지난 방명록 글은 소식에 세지 않고 새 소식 표시도 켜지 않는다', async () => {
+    const a = await member({ avatar: CAT_GIRL });
+    await record(me, a, '2026-10-19');
+    await entries.insert({
+      ownerId: me,
+      writerId: a,
+      day: '2026-10-19',
+      body: '안녕',
+      createdAt: WED_NOON,
+    });
+    expect(await news()).toEqual({
+      today: '2026-11-18',
+      days: [],
+      latest: null,
+    });
+    expect(await unseen()).toBe(false);
+  });
+
+  it('이웃 방을 구경하면 누구의 소식 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 방문 기록·방명록 글을 지운다', async () => {
     // UTC−12 회원의 오늘은 2026-11-17이라 2026-10-19까지 보인다
     const far = await member({ timeZone: 'Etc/GMT+12', dayStartHour: 6 });
     const a = await member();
     await record(far, a, '2026-10-18', true);
     await record(far, a, '2026-10-19', true);
     await record(me, a, '2026-10-18');
+    for (const day of ['2026-10-18', '2026-10-19'])
+      await entries.insert({
+        ownerId: far,
+        writerId: a,
+        day,
+        body: day,
+        createdAt: new Date(`${day}T03:00:00Z`),
+      });
     const [, catGirl] = await visitor(CAT_GIRL);
 
     await visit(catGirl);
@@ -422,8 +525,11 @@ describe('소식', () => {
       [me, '2026-11-18'],
       [far, '2026-10-19'],
     ]);
+    expect((await entries.find()).map(({ body }) => body)).toEqual([
+      '2026-10-19',
+    ]);
     expect((await news(await session(far))).days).toEqual([
-      { day: '2026-10-19', visitors: 1, cheers: [by(BEAR_BOY)] },
+      { day: '2026-10-19', visitors: 1, guestbook: 1, cheers: [by(BEAR_BOY)] },
     ]);
   });
 });
