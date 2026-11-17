@@ -20,7 +20,9 @@ import {
   gear,
   glassJar,
   heart,
+  letter,
   miniJar,
+  newsDot,
   pet,
   petTopLeft,
   roomBackground,
@@ -455,6 +457,42 @@ test('설정 톱니바퀴는 13×13칸에 위아래·좌우가 대칭이고 가�
     for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
   });
   assert.equal(g[6][6], null);
+});
+
+test('소식 편지는 13×10칸에 좌우가 대칭이고, 덮개 선만 비어 있고 테두리는 채워져 있다', () => {
+  const g = letter();
+  assert.equal(g.length, 10);
+  g.forEach((row, y) => {
+    assert.equal(row.length, 13, `${y}줄 폭`);
+    assert.deepEqual(row, [...row].reverse(), `${y}줄 좌우`);
+    for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
+  });
+  // 덮개 선은 위 모서리에서 가운데(6, 5)로 내려온다
+  for (let y = 1; y <= 5; y++) assert.equal(g[y][y], null, `${y}줄 덮개`);
+  assert.equal(g[5][6], null);
+  const edge = (x: number, y: number) =>
+    x === 0 || y === 0 || x === 12 || y === 9;
+  g.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (edge(x, y)) assert.notEqual(c, null, `(${x}, ${y}) 테두리`);
+    }),
+  );
+});
+
+test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
+  const g = newsDot();
+  assert.equal(g.length, 4);
+  const colors = new Set(g.flat().filter((c) => c !== null));
+  assert.equal(colors.size, 1);
+  assert.notEqual([...colors][0], MISSING);
+  for (const [x, y] of [
+    [0, 0],
+    [3, 0],
+    [0, 3],
+    [3, 3],
+  ])
+    assert.equal(g[y][x], null);
+  assert.equal(g.flat().filter((c) => c !== null).length, 12);
 });
 
 test('꾸미기 칸 테두리는 칸보다 사방 한 칸 크고, 둘레에만 어두운 점과 밝은 점을 번갈아 찍으며, 칸마다 서로 겹치지 않는다', () => {
