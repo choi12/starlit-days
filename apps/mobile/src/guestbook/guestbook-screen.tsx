@@ -1,5 +1,6 @@
-// 방명록 화면. 손님(이웃 방의 「방명록」 버튼, slot이 그 칸 번호)과 방 주인(소식 화면의 「방명록」 버튼, slot이 null)이 같이 쓴다.
-// 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다
+// 방명록 화면. 손님(이웃 방의 「방명록」 버튼, slot이 그 칸 번호)과 방 주인(「내 방」의 「방명록」 버튼, slot이 null)이 같이 쓴다.
+// 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다.
+// 주인은 첫 쪽을 받으면 본 글의 시각을 서버에 남겨 「방명록」 버튼의 새 글 점을 끈다
 import {
   GUESTBOOK_MAX_LENGTH,
   flattenGuestbookText,
@@ -87,6 +88,17 @@ export function GuestbookScreen({ slot, owner }: Props) {
       : api.fetchGuestbook(token, slot, before);
   }
 
+  // 받은 첫 쪽에서 가장 늦게 쓴 글까지 본 것으로 남긴다. 글 번호와 쓴 시각의 순서가 조금 어긋날 수 있어 첫 글이 아니라 가장 늦은 시각을 고른다
+  // (서버가 주는 ISO 8601 UTC 시각은 글자 순서가 시간 순서다). 남기지 못하면 다음에 새 글 점이 한 번 더 뜰 뿐이라 알리지 않는다
+  function markSeen(shown: api.GuestbookEntry[]) {
+    const seen = shown.reduce<string | null>(
+      (max, { createdAt }) => (max && max >= createdAt ? max : createdAt),
+      null,
+    );
+    if (seen === null) return;
+    withSession((token) => api.markGuestbookSeen(token, seen)).catch(() => {});
+  }
+
   // before가 없으면 처음부터, 있으면 그 글 앞의 글을 이어 붙인다
   function load(before?: number): Promise<void> {
     const request = ++latest.current;
@@ -101,6 +113,8 @@ export function GuestbookScreen({ slot, owner }: Props) {
         setMore(page.more);
         setNow(Date.now());
         setError(null);
+        // 「더 보기」로 받은 앞 글은 첫 쪽보다 이르다
+        if (slot === null && before === undefined) markSeen(page.entries);
       },
       (caught: unknown) => {
         // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다

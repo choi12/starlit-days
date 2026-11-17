@@ -29,7 +29,7 @@ export type NewsDay = {
 };
 
 // today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다.
-// latest는 가장 늦은 방문·응원·방명록 글 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다
+// latest는 가장 늦은 방문·응원 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다. 새 방명록 글은 「방명록」 버튼의 점으로 따로 알려서 넣지 않는다
 export type News = {
   today: string;
   days: NewsDay[];
@@ -64,12 +64,11 @@ export class NewsService {
         .createQueryBuilder(GuestbookEntry, 'entry')
         .select("DATE_FORMAT(entry.day, '%Y-%m-%d')", 'day')
         .addSelect('COUNT(*)', 'entries')
-        .addSelect('MAX(entry.createdAt)', 'latest')
         .where('entry.ownerId = :userId', { userId })
         .andWhere('entry.day >= :oldest', { oldest })
         .andWhere('entry.body IS NOT NULL')
         .groupBy('entry.day')
-        .getRawMany<{ day: string; entries: string; latest: Date }>(),
+        .getRawMany<{ day: string; entries: string }>(),
       manager
         .createQueryBuilder(RoomVisit, 'visit')
         .select("DATE_FORMAT(visit.day, '%Y-%m-%d')", 'day')
@@ -110,7 +109,7 @@ export class NewsService {
             : [];
         }),
       })),
-      latest: [...days, ...entries].reduce<Date | null>(
+      latest: days.reduce<Date | null>(
         (max, { latest }) => (max && max >= latest ? max : latest),
         null,
       ),
@@ -127,7 +126,7 @@ export class NewsService {
     );
   }
 
-  // 본 적 없는 소식이 있는지. 하루 시각을 아직 고르지 않은 회원은 소식 화면을 열 수 없어 없다고 본다
+  // 본 적 없는 방문·응원이 있는지. 하루 시각을 아직 고르지 않은 회원은 소식 화면을 열 수 없어 없다고 본다
   async hasUnseen(userId: number): Promise<boolean> {
     const user = await this.dataSource.manager.findOne(User, {
       select: {
@@ -141,28 +140,15 @@ export class NewsService {
     if (!user?.timeZone || user.dayStartHour === null) return false;
     const today = todayFor(new Date(), user.timeZone, user.dayStartHour);
     const oldest = addDays(today, -(NEWS_DAYS - 1));
-    const { manager } = this.dataSource;
-    const visits = manager
+    const visits = this.dataSource.manager
       .createQueryBuilder(RoomVisit, 'visit')
       .where('visit.ownerId = :userId', { userId })
       .andWhere('visit.day >= :oldest', { oldest });
-    const entries = manager
-      .createQueryBuilder(GuestbookEntry, 'entry')
-      .where('entry.ownerId = :userId', { userId })
-      .andWhere('entry.day >= :oldest', { oldest })
-      .andWhere('entry.body IS NOT NULL');
-    if (user.newsSeenAt) {
-      const seen = user.newsSeenAt;
+    if (user.newsSeenAt)
       visits.andWhere('(visit.visitedAt > :seen OR visit.cheeredAt > :seen)', {
-        seen,
+        seen: user.newsSeenAt,
       });
-      entries.andWhere('entry.createdAt > :seen', { seen });
-    }
-    const [visited, wrote] = await Promise.all([
-      visits.getExists(),
-      entries.getExists(),
-    ]);
-    return visited || wrote;
+    return visits.getExists();
   }
 
   // 누구의 소식 목록에도 보이지 않는 지난 방문 기록·방명록 글을 지운다. 범위 삭제가 방문·글 기록과 잠금을 다투지 않게 트랜잭션 밖에서 부른다.

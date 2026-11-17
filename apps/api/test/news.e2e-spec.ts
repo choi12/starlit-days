@@ -432,7 +432,7 @@ describe('소식', () => {
     ]);
   });
 
-  it('방명록 글 수는 그날 받은 글(지운 글 빼고)이고, 글을 남긴 이웃은 놀러 온 이웃으로 세며, 가장 늦은 소식에 글 시각이 들어간다', async () => {
+  it('방명록 글 수는 그날 받은 글(지운 글 빼고)이고, 글을 남긴 이웃은 놀러 온 이웃으로 세며, 가장 늦은 소식에 글 시각은 들어가지 않는다', async () => {
     const [, catGirl] = await visitor(CAT_GIRL);
     const [, dogBoy] = await visitor(DOG_BOY);
     // 구경하지 않고 바로 글만 남겨도 그날 놀러 온 이웃이다
@@ -443,15 +443,12 @@ describe('소식', () => {
     const removed = await write(dogBoy);
     later(1);
     await cheer(dogBoy);
+    const lastCheer = new Date();
     later(1);
     await write(catGirl);
     later(1);
     await write(dogBoy);
-    const lastKept = new Date();
     await remove(removed);
-    // 지운 글은 가장 늦은 소식에 들어가지 않는다
-    later(1);
-    await remove(await write(catGirl, '곧 지울 글'));
 
     const body = await news();
     expect(body.days).toEqual([
@@ -462,26 +459,22 @@ describe('소식', () => {
         cheers: [by(DOG_BOY)],
       },
     ]);
-    expect(body.latest).toBe(lastKept.toISOString());
+    expect(body.latest).toBe(lastCheer.toISOString());
   });
 
-  it('남긴 본 시각보다 늦은 방명록 글이 있으면 새 소식 표시가 켜지고, 지운 글로는 켜지지 않는다', async () => {
+  it('새 방명록 글로는 새 소식 표시가 켜지지 않고, 그날 처음 온 이웃이 글을 남기면 방문으로 켜진다', async () => {
     const [, catGirl] = await visitor(CAT_GIRL);
+    const [, dogBoy] = await visitor(DOG_BOY);
     await visit(catGirl);
     await seen((await news()).latest!);
-    expect(await unseen()).toBe(false);
-
-    later(1);
-    const id = await write(catGirl);
-    expect(await unseen()).toBe(true);
-    await remove(id);
-    expect(await unseen()).toBe(false);
 
     later(1);
     await write(catGirl);
-    expect(await unseen()).toBe(true);
-    await seen((await news()).latest!);
     expect(await unseen()).toBe(false);
+
+    later(1);
+    await write(dogBoy);
+    expect(await unseen()).toBe(true);
   });
 
   it('30일보다 지난 방명록 글은 소식에 세지 않고 새 소식 표시도 켜지 않는다', async () => {

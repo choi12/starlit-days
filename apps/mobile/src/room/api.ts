@@ -3,11 +3,13 @@ import type { PlacedItem, RoomItemKind } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
 // stars는 지금까지 끝낸 할 일 기록 수다. 병 하나에 드는 별 수는 그림 패키지의 JAR_CAPACITY다.
-// items는 방의 칸에 놓인 물건과 그 할 일을 끝낸 날 수다. news는 소식 화면에서 본 적 없는 방문·응원이 있는지다
+// items는 방의 칸에 놓인 물건과 그 할 일을 끝낸 날 수다. news는 소식 화면에서 본 적 없는 방문·응원이 있는지,
+// guestbook은 내 방명록에서 본 적 없는 글이 있는지다
 export type Room = {
   stars: number;
   items: PlacedItem[];
   news: boolean;
+  guestbook: boolean;
 };
 
 // 물건을 고른 반복 할 일 하나의 물건. id는 그 할 일의 번호다.

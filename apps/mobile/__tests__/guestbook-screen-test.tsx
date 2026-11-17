@@ -1,5 +1,6 @@
 // 방명록 화면이 손님(이웃 칸 번호)과 방 주인(내 방명록)으로 글을 받아 보이고, 손님은 내 글만·주인은 모든 글을 지우며,
-// 「더 보기」로 앞 글을 이어 받고, 손님이 남긴 글이 맨 위에 붙고, 남기지 못한 까닭(욕설·1분 3개·24시간 50개·이웃이 바뀜·규칙 동의)을 알리는지 확인하는 테스트
+// 「더 보기」로 앞 글을 이어 받고, 손님이 남긴 글이 맨 위에 붙고, 남기지 못한 까닭(욕설·1분 3개·24시간 50개·이웃이 바뀜·규칙 동의)을 알리며,
+// 방 주인은 받은 첫 쪽으로 본 시각을 남기는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 
@@ -291,12 +292,16 @@ describe('방 주인', () => {
       'GET /me/guestbook': [
         { ...PAGE, entries: PAGE.entries.map((e) => ({ ...e, mine: false })) },
       ],
+      'PUT /me/guestbook/seen': [null],
     });
     await renderOwner();
 
     expect(await screen.findByText('오늘도 힘내요')).toBeOnTheScreen();
     expect(screen.getByRole('header')).toHaveTextContent('내 방명록');
-    expect(requests(calls)).toEqual(['GET /me/guestbook']);
+    expect(requests(calls)).toEqual([
+      'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
+    ]);
     expect(screen.getAllByRole('button', { name: /글 지우기$/ })).toHaveLength(
       3,
     );
@@ -304,19 +309,63 @@ describe('방 주인', () => {
     expect(screen.queryByText('방명록 남기기')).toBeNull();
   });
 
-  test('글이 없으면 이웃이 남기면 모인다고 한다', async () => {
-    serve({ 'GET /me/guestbook': [{ entries: [], more: false }] });
+  test('글이 없으면 이웃이 남기면 모인다고 하고, 본 시각은 남기지 않는다', async () => {
+    const calls = serve({
+      'GET /me/guestbook': [{ entries: [], more: false }],
+      'PUT /me/guestbook/seen': [null],
+    });
     await renderOwner();
     expect(
       await screen.findByText(
         '아직 받은 글이 없어요. 이웃이 내 방에 글을 남기면 여기에 모여요.',
       ),
     ).toBeOnTheScreen();
+    expect(requests(calls)).toEqual(['GET /me/guestbook']);
+  });
+
+  test('받은 첫 쪽에서 가장 늦게 쓴 글의 시각을 본 시각으로 남긴다(첫 글이 가장 늦지 않아도)', async () => {
+    const calls = serve({
+      'GET /me/guestbook': [
+        {
+          entries: [
+            entry(12, { createdAt: ago(20_000) }),
+            entry(11, { createdAt: ago(10_000) }),
+            entry(10, { createdAt: ago(86_400_000) }),
+          ],
+          more: false,
+        },
+      ],
+      'PUT /me/guestbook/seen': [null],
+    });
+    await renderOwner();
+    await screen.findByText('글 12');
+
+    expect(requests(calls)).toEqual([
+      'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
+    ]);
+    expect(calls[1].body).toEqual({ latest: ago(10_000) });
+    expect(calls[1].authorization).toBe('Bearer session-1');
+  });
+
+  test('본 시각을 남기지 못해도 알리지 않는다', async () => {
+    const calls = serve({
+      'GET /me/guestbook': [PAGE],
+      'PUT /me/guestbook/seen': [[500]],
+    });
+    await renderOwner();
+    expect(await screen.findByText('오늘도 힘내요')).toBeOnTheScreen();
+    expect(requests(calls)).toEqual([
+      'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('묻고 지우면 목록에서 빼고, 취소하면 지우지 않는다', async () => {
     const calls = serve({
       'GET /me/guestbook': [PAGE],
+      'PUT /me/guestbook/seen': [null],
       'DELETE /guestbook-entries/11': [null],
     });
     await renderOwner();
@@ -338,6 +387,7 @@ describe('방 주인', () => {
     );
     expect(requests(calls)).toEqual([
       'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
       'DELETE /guestbook-entries/11',
     ]);
     expect(screen.queryByText('방 예뻐요')).toBeNull();
@@ -368,9 +418,10 @@ describe('방 주인', () => {
     );
   });
 
-  test('「더 보기」로 마지막 글 앞의 글을 이어 붙이고, 더 없으면 버튼을 뺀다', async () => {
+  test('「더 보기」로 마지막 글 앞의 글을 이어 붙이고(본 시각은 다시 남기지 않는다), 더 없으면 버튼을 뺀다', async () => {
     const calls = serve({
       'GET /me/guestbook': [{ ...PAGE, more: true }],
+      'PUT /me/guestbook/seen': [null],
       'GET /me/guestbook?before=10': [
         { entries: [entry(9, { body: '앞 글' })], more: false },
       ],
@@ -383,6 +434,7 @@ describe('방 주인', () => {
     );
     expect(requests(calls)).toEqual([
       'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
       'GET /me/guestbook?before=10',
     ]);
     expect(screen.getByText('앞 글')).toBeOnTheScreen();
