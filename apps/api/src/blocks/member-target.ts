@@ -2,6 +2,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { type EntityManager, IsNull, Not } from 'typeorm';
 import { z } from 'zod';
+import { sameVillage } from '../demo/same-village.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../neighbors/user-neighbor.entity.js';
@@ -43,10 +44,13 @@ export async function findMember(
     return found(placement?.neighborId, null);
   }
   if ('roomKey' in target) {
-    const owner = await manager.findOne(User, {
-      select: { id: true },
-      where: { roomKey: target.roomKey, id: Not(userId) },
-    });
+    const owner = await manager
+      .createQueryBuilder(User, 'owner')
+      .select('owner.id')
+      .where('owner.roomKey = :roomKey', { roomKey: target.roomKey })
+      .andWhere('owner.id <> :userId', { userId })
+      .andWhere(sameVillage('owner.id', ':userId'))
+      .getOne();
     return found(owner?.id, null);
   }
   if ('guestbookEntryId' in target) {
@@ -57,6 +61,7 @@ export async function findMember(
       .andWhere('entry.writerId <> :userId', { userId })
       .andWhere(`NOT ${blockedBetween('entry.ownerId', ':userId')}`)
       .andWhere('(entry.secret = FALSE OR entry.ownerId = :userId)')
+      .andWhere(sameVillage('entry.writerId', ':userId'))
       .getOne();
     return found(entry?.writerId, entry);
   }

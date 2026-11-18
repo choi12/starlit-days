@@ -46,6 +46,8 @@ type Auth = {
   signIn: () => Promise<void>;
   // 가입 화면에서 「만 14세 이상」을 체크한 뒤 부른다
   completeSignup: () => Promise<void>;
+  // 웹 체험판의 「체험해 보기」. 구글 없이 체험 계정 세션을 받고 가입 단계(꾸미기부터)로 간다
+  startDemo: () => Promise<void>;
   cancelSignup: () => Promise<void>;
   // 내 정보를 다시 받는다. 정지 중이면 suspended, 모습이나 하루 시각이 없으면 그것을 고르는 상태가 된다. 실패하면 던진다
   reloadMe: () => Promise<void>;
@@ -252,6 +254,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function startDemo(): Promise<void> {
+    await startSession(await api.startDemo(deviceTimeZone()));
+  }
+
   async function cancelSignup(): Promise<void> {
     await google.signOutOfGoogle();
     await endSession(null);
@@ -342,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         me,
         signIn,
         completeSignup,
+        startDemo,
         cancelSignup,
         reloadMe,
         refreshTimeZone,

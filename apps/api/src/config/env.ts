@@ -36,6 +36,8 @@ export const envSchema = dbEnvSchema.extend({
   // 공개 시연에서 켠다. 예약 도메인(example.com 등) 주소만 받는다.
   // 값을 빠뜨려 실제 주소를 받는 일이 없도록 기본값을 두지 않는다
   SIGNUP_DEMO_ONLY: z.stringbool(),
+  // 앱 웹 체험판의 「체험해 보기」(POST /demo/sessions)를 받는다. 꺼져 있으면 404다
+  DEMO_ENABLED: z.stringbool().default(false),
   // 신청을 보내는 소개 사이트의 출처(CORS)
   SITE_ORIGIN: origin('https://starlitdays.com'),
   ADMIN_ORIGIN: adminOrigin,

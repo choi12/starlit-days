@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
+import { sameVillage } from '../demo/same-village.js';
 import {
   type FriendRelation,
   FriendsService,
@@ -166,6 +167,7 @@ export class NeighborRoomsService {
       .where('owner.roomKey = :roomKey', { roomKey: ref.roomKey })
       .andWhere('owner.id <> :userId', { userId })
       .andWhere(`NOT ${blockedBetween('owner.id', ':userId')}`)
+      .andWhere(sameVillage('owner.id', ':userId'))
       .getOne();
     return owner?.id ?? null;
   }

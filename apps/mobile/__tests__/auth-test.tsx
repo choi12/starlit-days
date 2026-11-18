@@ -156,6 +156,26 @@ test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입
   ]);
 });
 
+test('체험해 보기는 구글 없이 기기 시간대로 체험 계정 세션을 받아 저장하고 꾸미기로 간다', async () => {
+  mockDeviceTimeZone = 'America/New_York';
+  const calls = mockApi((method, path) =>
+    path === '/demo/sessions'
+      ? [200, { token: 'demo-1' }]
+      : [200, { ...NEW_ME, demo: { expiresAt: '2026-11-26T03:00:00.000Z' } }],
+  );
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+
+  await act(() => authRef.current!.startDemo());
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-avatar');
+  expect(savedToken()).toBe('demo-1');
+  expect(mocked.signInInteractively).not.toHaveBeenCalled();
+  expect(calls.map(({ path, body }) => [path, body])).toEqual([
+    ['/demo/sessions', { timeZone: 'America/New_York' }],
+    ['/me', undefined],
+  ]);
+});
+
 test('막 가입한 회원은 시작할 때 꾸미기로 가고, 모습 다음에 이용 규칙 동의와 닉네임, 그다음 하루 시각을 기기 시간대와 저장하면 홈으로 간다', async () => {
   mockStore.set('session-token', 'session-1');
   const calls = mockApi((method) => (method === 'GET' ? [200, NEW_ME] : [204]));

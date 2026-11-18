@@ -5,6 +5,7 @@ import { Alert, type AlertButton, Linking } from 'react-native';
 
 import SettingsScreen from '../src/app/settings';
 import { ApiError, type Me } from '../src/auth/api';
+import { momentLabel } from '../src/auth/suspension';
 import { SafeArea } from '../test-support/safe-area';
 
 const mockSignOut = jest.fn();
@@ -60,6 +61,7 @@ beforeEach(() => {
     timeZone: 'Asia/Seoul',
     handle: 'user_3f9a0c7b21',
     friends: false,
+    demo: null,
   };
 });
 
@@ -95,6 +97,19 @@ test('네 묶음으로 캐릭터 꾸미기, 지금 닉네임·핸들과 하루 �
 
   await fireEvent.press(button('돌아가기'));
   expect(mockRouter.back).toHaveBeenCalled();
+});
+
+test('체험 계정이면 맨 위 「체험판」 묶음에 시연 이웃이라는 것과 마을이 지워지는 때를 보인다', async () => {
+  mockMe = { ...mockMe!, demo: { expiresAt: '2026-11-26T03:00:00.000Z' } };
+  await renderScreen();
+  expect(
+    screen.getAllByRole('header').map((node) => node.props.children),
+  ).toEqual(['설정', '체험판', '내 정보', '앱 설정', '이용 안내', '계정']);
+  expect(
+    screen.getByText(
+      `구글 로그인 없이 둘러보는 체험 계정이에요. 이웃은 시연용으로 만든 회원이고, 이 마을은 ${momentLabel('2026-11-26T03:00:00.000Z')}에 지워져요.`,
+    ),
+  ).toBeOnTheScreen();
 });
 
 test('내 정보를 받지 못했으면 「이용 안내」와 「계정」 묶음만 보인다', async () => {

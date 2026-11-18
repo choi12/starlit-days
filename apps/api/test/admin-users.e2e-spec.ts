@@ -11,6 +11,7 @@ import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
+import { DemoVillage } from '../src/demo/demo-village.entity.js';
 import { Report } from '../src/reports/report.entity.js';
 import { SignupBlock } from '../src/users/signup-block.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
@@ -142,6 +143,7 @@ describe('관리자 회원 목록', () => {
     await reports.clear();
     await suspensions.clear();
     await blocks.clear();
+    await db.createQueryBuilder().delete().from(DemoVillage).execute();
     await db.createQueryBuilder().delete().from(User).execute();
     await logs.clear();
     await db.createQueryBuilder().delete().from(Admin).execute();
@@ -233,6 +235,33 @@ describe('관리자 회원 목록', () => {
         userIds: [newer, older],
       }),
     ]);
+  });
+
+  it('웹 체험판의 체험 마을 회원(방문자·시연 이웃)은 목록과 회원 수에서 뺀다', async () => {
+    const real = await addUser(
+      '2026-11-01T00:00:00Z',
+      '2026-11-01T00:00:00Z',
+      'google-1',
+    );
+    const { identifiers } = await db
+      .getRepository(DemoVillage)
+      .insert({ createdAt: new Date() });
+    await db.getRepository(User).insert({
+      createdAt: new Date('2026-11-02T00:00:00Z'),
+      ageConfirmedAt: new Date('2026-11-02T00:00:00Z'),
+      lastLoginAt: new Date('2026-11-02T00:00:00Z'),
+      roomKey: newRoomKey(),
+      handle: newHandle(),
+      nickname: '시연',
+      villageId: identifiers[0].id as number,
+    });
+
+    const res = await list('/admin/users');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      rows: [expect.objectContaining({ id: real })],
+      total: 1,
+    });
   });
 
   it('50명씩 나누고, 넘친 쪽은 빈 목록과 전체 수를 준다', async () => {

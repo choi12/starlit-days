@@ -10,6 +10,7 @@ import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { RULES_VERSION, type ReportReason } from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
+import { DemoVillage, villageExpiresAt } from '../demo/demo-village.entity.js';
 import { hasNewFriends } from '../friends/friend-news.js';
 import {
   activeSuspension,
@@ -32,7 +33,8 @@ import { UserSessionsService } from './user-sessions.service.js';
 // petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다.
 // suspension은 관리자가 정지한 회원의 끝나는 때와 사유(어긴 이용 규칙 금지 행동)다. 있으면 앱은 정지 화면만 보인다.
 // friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다. 앱을 켤 때 「이웃」 탭 아이콘에 점을 띄운다.
-// handle은 친구가 나를 찾는 핸들(@ 없이)이다. 가입할 때 서버가 만들어 늘 있다
+// handle은 친구가 나를 찾는 핸들(@ 없이)이다. 가입할 때 서버가 만들어 늘 있다.
+// demo는 웹 체험판의 체험 회원이면 그 마을이 지워지는 때다. 앱은 설정에 보인다
 export type Me = {
   id: number;
   createdAt: string;
@@ -46,6 +48,7 @@ export type Me = {
   dayStartHour: number | null;
   timeZone: string | null;
   friends: boolean;
+  demo: { expiresAt: string } | null;
 };
 
 // 구글 로그인의 결과. signup-blocked는 지운 계정이라 until까지 다시 가입할 수 없다는 뜻이다
@@ -157,27 +160,45 @@ export class UsersService {
         activeSuspension(this.dataSource.manager, userId, new Date()),
         hasNewFriends(this.dataSource.manager, userId),
       ]);
-    return (
-      user && {
-        id: user.id,
-        createdAt: user.createdAt.toISOString(),
-        suspension: suspension && {
-          endsAt: suspension.endsAt.toISOString(),
-          reason: suspension.reason,
-        },
-        avatar: avatar && toAvatar(avatar),
-        nickname: user.nickname,
-        nicknameRemoved: user.nicknameRemoved,
-        rulesVersion: agreement?.version ?? null,
-        handle: user.handle,
-        petNames: Object.fromEntries(
-          petNames.map(({ pet, name }) => [pet, name]),
-        ),
-        dayStartHour: user.dayStartHour,
-        timeZone: user.timeZone,
-        friends,
-      }
-    );
+    if (!user) return null;
+    const demo =
+      user.villageId === null ? null : await this.villageOf(user.villageId);
+    if (demo === undefined) return null;
+    return {
+      id: user.id,
+      createdAt: user.createdAt.toISOString(),
+      suspension: suspension && {
+        endsAt: suspension.endsAt.toISOString(),
+        reason: suspension.reason,
+      },
+      avatar: avatar && toAvatar(avatar),
+      nickname: user.nickname,
+      nicknameRemoved: user.nicknameRemoved,
+      rulesVersion: agreement?.version ?? null,
+      handle: user.handle,
+      petNames: Object.fromEntries(
+        petNames.map(({ pet, name }) => [pet, name]),
+      ),
+      dayStartHour: user.dayStartHour,
+      timeZone: user.timeZone,
+      friends,
+      demo,
+    };
+  }
+
+  // 체험 회원의 마을이 지워지는 때. 마을이 지났으면 그 마을을 지우고(회원도 같이 지워진다) undefined라 앱이 로그인 화면으로 간다.
+  // 지난 마을은 새 마을을 만들 때도 지우지만, 그 사이 다시 연 방문자가 지난 마을을 보지 않게 여기서도 본다
+  private async villageOf(
+    villageId: number,
+  ): Promise<{ expiresAt: string } | undefined> {
+    const { manager } = this.dataSource;
+    const village = await manager.findOneBy(DemoVillage, { id: villageId });
+    const expiresAt = village && villageExpiresAt(village);
+    if (!expiresAt || expiresAt <= new Date()) {
+      await manager.delete(DemoVillage, { id: villageId });
+      return undefined;
+    }
+    return { expiresAt: expiresAt.toISOString() };
   }
 
   // 처음 고를 때, 설정에서 바꿀 때, 앱이 기기 시간대가 바뀐 것을 알릴 때 같은 요청이다

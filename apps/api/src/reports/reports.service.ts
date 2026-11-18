@@ -22,15 +22,17 @@ export class ReportsService {
   constructor(private readonly dataSource: DataSource) {}
 
   // 신고할 때의 닉네임(글 신고는 글도)을 사본으로 남긴다. 처리 전인 같은 대상(같은 글, 또는 같은 회원의 같은 닉네임)을
-  // 다시 신고하면 새 줄 없이 그대로 성공하고, 24시간에 REPORT_DAILY_LIMIT건을 넘으면 429다
+  // 다시 신고하면 새 줄 없이 그대로 성공하고, 24시간에 REPORT_DAILY_LIMIT건을 넘으면 429다.
+  // 웹 체험판의 체험 회원은 시연 이웃만 만나서 처리할 신고가 없으므로, 대상을 확인한 뒤 남기지 않고 성공한다
   async report(
     reporterId: number,
     target: MemberTarget,
     reason: ReportReason,
   ): Promise<void> {
     const now = new Date();
-    await this.transaction(reporterId, async (manager) => {
+    await this.transaction(reporterId, async (manager, reporter) => {
       const { memberId, entry } = await findMember(manager, reporterId, target);
+      if (reporter.villageId !== null) return;
       const member = await manager.findOne(User, {
         select: { id: true, nickname: true },
         where: { id: memberId },
@@ -81,7 +83,7 @@ export class ReportsService {
   // 가리키면(내 방에 방명록 쓰기 등) 두 외래 키 검사의 공유 잠금이 엇갈려 교착이 날 수 있어서, 그때는 처음부터 한 번 다시 한다
   private async transaction<T>(
     userId: number,
-    work: (manager: EntityManager) => Promise<T>,
+    work: (manager: EntityManager, user: User) => Promise<T>,
   ): Promise<T> {
     const run = () =>
       this.dataSource.transaction('READ COMMITTED', async (manager) => {
@@ -92,7 +94,7 @@ export class ReportsService {
         // 세션 검사 뒤 계정이 지워진 요청
         if (!user)
           throw new UnauthorizedException({ error: 'unauthenticated' });
-        return work(manager);
+        return work(manager, user);
       });
     try {
       return await run();

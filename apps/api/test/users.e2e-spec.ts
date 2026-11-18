@@ -160,7 +160,8 @@ describe('앱 구글 로그인', () => {
     const me = await call('GET', '/me', { token });
     expect(me.statusCode).toBe(200);
     expect(me.headers['cache-control']).toBe('no-store');
-    // 아직 나·펫 모습과 하루가 바뀌는 시각을 고르지 않았고, 닉네임·이용 규칙 동의도 없고, 펫 이름을 물은 적도 없다
+    // 아직 나·펫 모습과 하루가 바뀌는 시각을 고르지 않았고, 닉네임·이용 규칙 동의도 없고, 펫 이름을 물은 적도 없다.
+    // 구글로 가입한 실제 회원이라 체험 마을(demo)이 없다
     expect(me.json()).toEqual({
       id: user.id,
       createdAt: user.createdAt.toISOString(),
@@ -174,6 +175,7 @@ describe('앱 구글 로그인', () => {
       dayStartHour: null,
       timeZone: null,
       friends: false,
+      demo: null,
     });
 
     // 다른 회원은 다른 열쇠·핸들을 받는다. 방 열쇠는 내 정보에 넣지 않는다

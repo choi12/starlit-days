@@ -2,7 +2,14 @@
 import { randomBytes } from 'node:crypto';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
 import { HANDLE_MAX_LENGTH } from '@starlit-days/shared';
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import { DemoVillage } from '../demo/demo-village.entity.js';
 
 // 방 열쇠는 무작위 12바이트(96비트)를 base64url로 쓴 16자다. 차례로 넣어 볼 수 없다
 export const ROOM_KEY_LENGTH = 16;
@@ -128,4 +135,13 @@ export class User {
     unique: true,
   })
   handle!: string;
+
+  // 웹 체험판의 체험 마을. 비어 있으면 실제 회원이다. 다른 회원은 같은 마을의 회원끼리만(실제 회원은 실제 회원끼리만)
+  // 만난다. 마을을 지우면 회원과 회원에 딸린 표가 같이 지워진다
+  @Column({ name: 'village_id', type: 'int', unsigned: true, nullable: true })
+  villageId!: number | null;
+
+  @ManyToOne(() => DemoVillage, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'village_id' })
+  village?: DemoVillage;
 }
