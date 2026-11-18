@@ -1,4 +1,4 @@
-// 앱이 보여 준 자리(건물 칸, 방명록 글, 소식의 응원)로 다른 회원을 차단하고, 내 차단 목록을 주고, 차단을 푼다
+// 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로 다른 회원을 차단하고, 내 차단 목록을 주고, 차단을 푼다
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';

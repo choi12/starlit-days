@@ -1,6 +1,6 @@
 // 실제 MySQL로 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하면 주인의 방(모습·별·놓인 물건)을 주고 방 주인의 하루로
 // 방문을 하루 한 줄 남기는지, 응원이 하루 한 번이고 다음 날 다시 되는지, 내 건물에 없는 칸은 볼 수 없는지,
-// 탈퇴하면 방문 기록이 같이 지워지는지 확인한다
+// 방 열쇠로는 내 건물에 없는 이웃의 방도 같이 구경·응원하는지(없는·내 열쇠는 404), 탈퇴하면 방문 기록이 같이 지워지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -26,7 +26,7 @@ import { Todo } from '../src/todos/todo.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserPetName } from '../src/users/user-pet-name.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -51,11 +51,20 @@ describe('이웃 방 구경·응원', () => {
   let me = 0;
   let token = '';
 
-  function call(method: 'POST' | 'PUT' | 'DELETE', url: string, as = token) {
+  function call(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    as = token,
+    body?: unknown,
+  ) {
     return app.inject({
       method,
       url,
-      headers: { authorization: `Bearer ${as}` },
+      headers: {
+        authorization: `Bearer ${as}`,
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      payload: body === undefined ? undefined : JSON.stringify(body),
       remoteAddress: client,
     });
   }
@@ -70,6 +79,7 @@ describe('이웃 방 구경·응원', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       timeZone,
       dayStartHour,
@@ -141,6 +151,11 @@ describe('이웃 방 구경·응원', () => {
     expect(res.body).toBe('');
   }
 
+  // 그 회원의 방 열쇠
+  async function key(userId: number): Promise<string> {
+    return (await users.findOneByOrFail({ id: userId })).roomKey;
+  }
+
   const rows = () =>
     visits.find({ order: { ownerId: 'ASC', day: 'ASC', visitorId: 'ASC' } });
 
@@ -178,10 +193,13 @@ describe('이웃 방 구경·응원', () => {
     await app?.close();
   });
 
-  it('로그인하지 않으면 두 요청 모두 401이다', async () => {
+  it('로그인하지 않으면 칸·열쇠 요청 모두 401이다', async () => {
+    const room = `/rooms/${await key(await member())}`;
     for (const [method, url] of [
       ['POST', '/me/neighbors/0/visits'],
       ['PUT', '/me/neighbors/0/cheer'],
+      ['POST', `${room}/visits`],
+      ['PUT', `${room}/cheer`],
     ] as const) {
       const res = await call(method, url, 'not-a-session');
       expect(res.statusCode).toBe(401);
@@ -330,6 +348,74 @@ describe('이웃 방 구경·응원', () => {
       (await rows()).map((r) => `${r.visitorId}→${r.ownerId}`),
     );
     expect(pairs).toEqual(new Set([`${me}→${mine}`, `${other}→${theirFirst}`]));
+  });
+
+  it('열쇠로는 내 건물에 없는 이웃의 방도 칸 방과 같이 구경하고, 방 주인의 하루로 방문을 남긴다', async () => {
+    // 로스앤젤레스는 아직 11-17 저녁이다
+    const owner = await member({
+      nickname: '별빛',
+      timeZone: 'America/Los_Angeles',
+    });
+    await grow(owner, ['2026-11-16', '2026-11-17']);
+    const res = await call('POST', `/rooms/${await key(owner)}/visits`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json()).toEqual({
+      avatar: { ...DEFAULT_AVATARS.m, pet: 'bear' },
+      nickname: '별빛',
+      stars: 2,
+      items: [{ kind: 'pot', slot: 1, days: 2 }],
+      cheered: false,
+    });
+    expect(await rows()).toEqual([
+      {
+        id: expect.any(Number),
+        ownerId: owner,
+        day: '2026-11-17',
+        visitorId: me,
+        visitedAt: WED_NOON,
+        cheeredAt: null,
+      },
+    ]);
+  });
+
+  it('열쇠로 응원해도 방 주인의 하루에 한 번이고, 칸으로 연 같은 방과 같은 줄이다', async () => {
+    const owner = await member();
+    await neighbor(0, owner);
+    const room = `/rooms/${await key(owner)}`;
+    const res = await call('PUT', `${room}/cheer`);
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect((await visit(0)).cheered).toBe(true);
+    vi.setSystemTime(new Date(WED_NOON.getTime() + HOUR_MS));
+    expect((await call('PUT', `${room}/cheer`)).statusCode).toBe(204);
+    expect(await rows()).toMatchObject([
+      { ownerId: owner, visitedAt: WED_NOON, cheeredAt: WED_NOON },
+    ]);
+  });
+
+  it('형식이 틀린 열쇠, 맞는 회원이 없는 열쇠, 내 열쇠는 404이고 아무것도 남기지 않는다', async () => {
+    await member();
+    for (const roomKey of [
+      'short',
+      'AAAAAAAAAAAAAAAAA',
+      'AAAAAAAAAAAAAAA.',
+      'AAAAAAAAAAAAAAAA',
+      await key(me),
+    ]) {
+      for (const [method, url] of [
+        ['POST', `/rooms/${roomKey}/visits`],
+        ['PUT', `/rooms/${roomKey}/cheer`],
+        ['GET', `/rooms/${roomKey}/guestbook`],
+        ['POST', `/rooms/${roomKey}/guestbook`],
+      ] as const) {
+        // 쓰는 요청은 맞는 글이라 방이 없어서 404다
+        const res = await call(method, url, token, { body: '안녕' });
+        expect(res.statusCode, `${method} ${url}`).toBe(404);
+        expect(res.json()).toEqual({ error: 'not-found' });
+      }
+    }
+    expect(await rows()).toEqual([]);
   });
 
   it('방 주인이나 구경한 회원이 탈퇴하면 그 방문 기록이 같이 지워진다', async () => {

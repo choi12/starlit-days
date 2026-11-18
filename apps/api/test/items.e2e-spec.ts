@@ -19,7 +19,7 @@ import { hashToken, newToken } from '../src/common/tokens.js';
 import type { CollectedItem, Room } from '../src/rooms/rooms.service.js';
 import type { TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -59,6 +59,7 @@ describe('모은 물건', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       dayStartHour: 0,
       timeZone: 'Asia/Seoul',

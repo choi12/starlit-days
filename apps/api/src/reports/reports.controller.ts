@@ -17,10 +17,11 @@ import {
 } from '../users/user-session.guard.js';
 import { ReportsService } from './reports.service.js';
 
-// 차단과 같은 자리 셋 가운데 하나에 사유를 더한다
+// 차단과 같은 자리 넷 가운데 하나에 사유를 더한다
 const reason = z.enum(REPORT_REASONS);
 const reportBody: z.ZodType<MemberTarget & { reason: ReportReason }> = z.union([
   z.strictObject({ ...targetFields.slot, reason }),
+  z.strictObject({ ...targetFields.roomKey, reason }),
   z.strictObject({ ...targetFields.guestbookEntryId, reason }),
   z.strictObject({ ...targetFields.cheerId, reason }),
 ]);

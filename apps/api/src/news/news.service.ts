@@ -18,8 +18,13 @@ import { toAvatar } from '../users/users.service.js';
 export const NEWS_DAYS = 30;
 
 // 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다.
-// id는 그 응원이 담긴 방문 줄 번호로, 차단할 때 회원 번호 대신 가리킨다
-export type Cheerer = { id: number; avatar: Avatar; nickname: string | null };
+// id는 그 응원이 담긴 방문 줄 번호로, 차단할 때 회원 번호 대신 가리킨다. roomKey로 그 이웃의 방을 연다
+export type Cheerer = {
+  id: number;
+  avatar: Avatar;
+  nickname: string | null;
+  roomKey: string;
+};
 
 // 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원·방명록을 남긴 이웃 포함), guestbook은 그날 받은 방명록 글 수(지운 글 빼고),
 // cheers는 응원한 이웃(늦게 응원한 순)이다
@@ -95,14 +100,14 @@ export class NewsService {
         : await Promise.all([
             manager.findBy(UserAvatar, { userId: In(ids) }),
             manager.find(User, {
-              select: { id: true, nickname: true },
+              select: { id: true, nickname: true, roomKey: true },
               where: { id: In(ids) },
             }),
           ]);
     const avatars = new Map(
       avatarRows.map((row) => [row.userId, toAvatar(row)]),
     );
-    const nicknames = new Map(members.map((m) => [m.id, m.nickname]));
+    const cheerers = new Map(members.map((m) => [m.id, m]));
     const counts = new Map(entries.map((e) => [e.day, Number(e.entries)]));
     return {
       today,
@@ -113,12 +118,14 @@ export class NewsService {
         // 이웃 방을 여는 회원은 모습이 있다. 그 사이 탈퇴했으면 그 줄도 지워졌다
         cheers: cheers.flatMap((c) => {
           const avatar = c.day === day ? avatars.get(c.visitorId) : undefined;
-          return avatar
+          const cheerer = cheerers.get(c.visitorId);
+          return avatar && cheerer
             ? [
                 {
                   id: c.id,
                   avatar,
-                  nickname: nicknames.get(c.visitorId) ?? null,
+                  nickname: cheerer.nickname,
+                  roomKey: cheerer.roomKey,
                 },
               ]
             : [];

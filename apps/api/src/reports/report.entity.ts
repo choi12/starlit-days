@@ -14,7 +14,7 @@ import {
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { User } from '../users/user.entity.js';
 
-// 신고한 자리. room(이웃 방 주인)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
+// 신고한 자리. room(이웃 방 주인, 건물 칸이나 방 열쇠로 연 방)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
 export type ReportSource = 'room' | 'guestbook' | 'cheer';
 
 // 처리할 신고 목록(closed_at이 빈 줄을 번호 순으로)과 처리한 신고 목록, 신고한 사람의 요청 제한 세기에 맞춘 색인이다

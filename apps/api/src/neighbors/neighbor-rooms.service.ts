@@ -1,4 +1,4 @@
-// 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓴다
+// 「이웃」 탭 건물의 칸 번호나 방명록·소식에서 받은 방 열쇠로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓴다
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
@@ -25,6 +25,9 @@ export type NeighborRoom = Room & {
   cheered: boolean;
 };
 
+// 이웃 방을 가리키는 값. slot은 내 건물의 이웃 칸, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
+export type RoomRef = { slot: number } | { roomKey: string };
+
 type Visit = { ownerId: number; nickname: string | null; day: string };
 
 @Injectable()
@@ -36,10 +39,10 @@ export class NeighborRoomsService {
     private readonly guestbooks: GuestbookService,
   ) {}
 
-  // 그 칸 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
+  // 그 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
   // 남긴 뒤 소식 목록에 보이지 않을 지난 방문 기록을 지운다
-  async visit(userId: number, slot: number): Promise<NeighborRoom> {
-    const { ownerId, nickname, day } = await this.target(userId, slot);
+  async visit(userId: number, ref: RoomRef): Promise<NeighborRoom> {
+    const { ownerId, nickname, day } = await this.target(userId, ref);
     const now = new Date();
     await this.dataSource.query(
       'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`) VALUES (?, ?, ?, ?) ' +
@@ -63,9 +66,9 @@ export class NeighborRoomsService {
     };
   }
 
-  // 오늘 그 칸 이웃을 응원한다. 이미 응원했으면 처음 응원한 때 그대로다
-  async cheer(userId: number, slot: number): Promise<void> {
-    const { ownerId, day } = await this.target(userId, slot);
+  // 오늘 그 이웃을 응원한다. 이미 응원했으면 처음 응원한 때 그대로다
+  async cheer(userId: number, ref: RoomRef): Promise<void> {
+    const { ownerId, day } = await this.target(userId, ref);
     const now = new Date();
     await this.dataSource.query(
       'INSERT INTO `room_visits` (`owner_id`, `day`, `visitor_id`, `visited_at`, `cheered_at`) VALUES (?, ?, ?, ?, ?) ' +
@@ -74,44 +77,39 @@ export class NeighborRoomsService {
     );
   }
 
-  // 그 칸 이웃 방의 방명록. 날은 방문과 같이 센다
+  // 그 이웃 방의 방명록. 날은 방문과 같이 센다
   async guestbook(
     userId: number,
-    slot: number,
+    ref: RoomRef,
     before?: number,
   ): Promise<GuestbookPage> {
-    const { ownerId, day } = await this.target(userId, slot);
+    const { ownerId, day } = await this.target(userId, ref);
     return this.guestbooks.list(ownerId, userId, day, before);
   }
 
-  // 그 칸 이웃 방에 글을 남긴다
+  // 그 이웃 방에 글을 남긴다
   async writeGuestbook(
     userId: number,
-    slot: number,
+    ref: RoomRef,
     body: string,
   ): Promise<GuestbookEntryView> {
-    const { ownerId, day } = await this.target(userId, slot);
+    const { ownerId, day } = await this.target(userId, ref);
     return this.guestbooks.write(userId, ownerId, day, body);
   }
 
-  // 칸에 사는 이웃과 그 이웃의 오늘. 빈 칸이거나 어느 쪽이든 차단한 이웃이면(다음에 건물을 볼 때 빠진다) 404다
-  private async target(userId: number, slot: number): Promise<Visit> {
+  // 방 주인과 그 주인의 오늘. 빈 칸, 맞는 회원이 없는 열쇠, 내 열쇠이거나 어느 쪽이든 차단한 이웃이면
+  // (건물 이웃은 다음에 건물을 볼 때 빠진다) 404다
+  private async target(userId: number, ref: RoomRef): Promise<Visit> {
     const { manager } = this.dataSource;
-    const placement = await manager
-      .createQueryBuilder(UserNeighbor, 'placement')
-      .where('placement.userId = :userId', { userId })
-      .andWhere('placement.slot = :slot', { slot })
-      .andWhere(`NOT ${blockedBetween('placement.neighborId', ':userId')}`)
-      .getOne();
-    if (!placement) throw new NotFoundException({ error: 'not-found' });
-    const ownerId = placement.neighborId;
+    const ownerId = await this.ownerOf(userId, ref);
+    if (ownerId === null) throw new NotFoundException({ error: 'not-found' });
     const members = await manager.find(User, {
       select: { id: true, timeZone: true, dayStartHour: true, nickname: true },
       where: { id: In([userId, ownerId]) },
     });
     const owner = members.find((m) => m.id === ownerId);
     const visitor = members.find((m) => m.id === userId);
-    // 방문자는 하루 시각을 고른 뒤에 「이웃」 탭을 연다
+    // 방문자는 하루 시각을 고른 뒤에야 탭 화면(건물·소식·방명록)에 들어온다
     const settings = [owner, visitor].find(
       (m) => m?.timeZone != null && m.dayStartHour != null,
     );
@@ -122,5 +120,27 @@ export class NeighborRoomsService {
       nickname: owner.nickname,
       day: todayFor(new Date(), settings.timeZone, settings.dayStartHour),
     };
+  }
+
+  // 칸에 사는 이웃이나 열쇠가 맞는 다른 회원의 번호. 어느 쪽이든 차단했으면 null이다
+  private async ownerOf(userId: number, ref: RoomRef): Promise<number | null> {
+    const { manager } = this.dataSource;
+    if ('slot' in ref) {
+      const placement = await manager
+        .createQueryBuilder(UserNeighbor, 'placement')
+        .where('placement.userId = :userId', { userId })
+        .andWhere('placement.slot = :slot', { slot: ref.slot })
+        .andWhere(`NOT ${blockedBetween('placement.neighborId', ':userId')}`)
+        .getOne();
+      return placement?.neighborId ?? null;
+    }
+    const owner = await manager
+      .createQueryBuilder(User, 'owner')
+      .select('owner.id')
+      .where('owner.roomKey = :roomKey', { roomKey: ref.roomKey })
+      .andWhere('owner.id <> :userId', { userId })
+      .andWhere(`NOT ${blockedBetween('owner.id', ':userId')}`)
+      .getOne();
+    return owner?.id ?? null;
   }
 }

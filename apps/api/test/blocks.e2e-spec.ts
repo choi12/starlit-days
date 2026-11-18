@@ -1,4 +1,4 @@
-// 실제 MySQL로 앱이 보여 준 자리(건물 칸, 방명록 글, 소식의 응원)로만 회원을 차단하는지, 차단하면 어느 방향이든 서로의 건물·방에서 빠지고
+// 실제 MySQL로 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로만 회원을 차단하는지, 차단하면 어느 방향이든 서로의 건물·방에서 빠지고
 // 방 주인의 방명록과 소식에서 상대의 글·방문·응원이 빠지는지(다른 이웃 방명록의 글은 그대로), 풀면 돌아오는지, 차단 목록과 풀기를 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -23,7 +23,7 @@ import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -48,7 +48,12 @@ type NewsBody = {
     day: string;
     visitors: number;
     guestbook: number;
-    cheers: { id: number; avatar: Avatar; nickname: string | null }[];
+    cheers: {
+      id: number;
+      avatar: Avatar;
+      nickname: string | null;
+      roomKey: string;
+    }[];
   }[];
   latest: string | null;
 };
@@ -95,6 +100,7 @@ describe('차단', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
@@ -168,6 +174,11 @@ describe('차단', () => {
     const res = await call('GET', '/me/blocks', { as });
     expect(res.statusCode, res.body).toBe(200);
     return res.json<{ blocks: BlockBody[] }>().blocks;
+  }
+
+  // 그 회원의 방 열쇠
+  async function key(userId: number): Promise<string> {
+    return (await users.findOneByOrFail({ id: userId })).roomKey;
   }
 
   // 차단한 사람 → 차단당한 사람
@@ -293,7 +304,7 @@ describe('차단', () => {
     ]);
   });
 
-  it('본문이 셋 가운데 하나의 모양이 아니면 400 invalid-body이고 남기지 않는다', async () => {
+  it('본문이 넷 가운데 하나의 모양이 아니면 400 invalid-body이고 남기지 않는다', async () => {
     for (const body of [
       {},
       [],
@@ -301,6 +312,10 @@ describe('차단', () => {
       { slot: -1 },
       { slot: 0.5 },
       { slot: 0, cheerId: 1 },
+      { roomKey: 'short' },
+      { roomKey: 'AAAAAAAAAAAAAAA=' },
+      { roomKey: 1 },
+      { roomKey: await key(bear), slot: 0 },
       { guestbookEntryId: 0 },
       { cheerId: '1' },
       { userId: bear },
@@ -312,22 +327,29 @@ describe('차단', () => {
     expect(await blocks.count()).toBe(0);
   });
 
-  it('빈 칸이나 가리킬 수 없는 글·응원은 404이고 남기지 않는다', async () => {
+  it('빈 칸, 없는 열쇠, 내 열쇠, 가리킬 수 없는 글·응원은 404이고 남기지 않는다', async () => {
     const stranger = await member(RABBIT_GIRL, '토끼');
     const mine = await record(dog, me);
     const deleted = await record(me, bear, null);
-    // 내 건물 밖 방(토끼의 방)에 멍멍이 쓴 글
-    const elsewhere = await record(stranger, dog);
+    // 나를 차단한 토끼의 방에 멍멍이 쓴 글(그 방명록은 볼 수 없다)
+    const hidden = await record(stranger, dog);
+    await blocks.insert({
+      blockerId: stranger,
+      blockedId: me,
+      createdAt: new Date(),
+    });
     // 응원 없는 방문, 남의 방에 남긴 응원
     const plain = await visited(me, bear);
     const others = await visited(dog, bear, true);
     for (const body of [
       { slot: 2 },
       { slot: 255 },
+      { roomKey: 'AAAAAAAAAAAAAAAA' },
+      { roomKey: await key(me) },
       { guestbookEntryId: mine },
       { guestbookEntryId: deleted },
-      { guestbookEntryId: elsewhere },
-      { guestbookEntryId: elsewhere + 100 },
+      { guestbookEntryId: hidden },
+      { guestbookEntryId: hidden + 100 },
       { cheerId: plain },
       { cheerId: others },
       { cheerId: others + 100 },
@@ -336,22 +358,40 @@ describe('차단', () => {
       expect(res.statusCode, JSON.stringify(body)).toBe(404);
       expect(res.json()).toEqual({ error: 'not-found' });
     }
-    expect(await blocks.count()).toBe(0);
+    expect(await pairs()).toEqual([`${stranger}→${me}`]);
   });
 
-  it('방명록 글로 내 방이나 내 건물 이웃 방에 글을 쓴 회원을 차단한다', async () => {
+  it('방 열쇠로 그 방 주인을 차단한다(내 건물에 없어도)', async () => {
     const rabbit = await member(RABBIT_GIRL, '토끼');
+    await block({ roomKey: await key(rabbit) });
+    expect(await pairs()).toEqual([`${me}→${rabbit}`]);
+  });
+
+  it('방명록 글로 내 방, 내 건물 이웃 방, 열쇠로 건너간 방에 글을 쓴 회원을 차단한다', async () => {
+    const rabbit = await member(RABBIT_GIRL, '토끼');
+    const stranger = await member(CAT_GIRL, '고양이');
     await block({ guestbookEntryId: await record(me, bear) });
     // 멍멍(1번 칸)의 방에 토끼가 쓴 글
     await block({ guestbookEntryId: await record(dog, rabbit) });
-    expect(await pairs()).toEqual([`${me}→${bear}`, `${me}→${rabbit}`]);
+    // 내 건물 밖 고양이의 방에 멍멍이 쓴 글
+    await block({ guestbookEntryId: await record(stranger, dog) });
+    expect(await pairs()).toEqual([
+      `${me}→${bear}`,
+      `${me}→${rabbit}`,
+      `${me}→${dog}`,
+    ]);
   });
 
-  it('소식의 응원으로 내 방을 응원한 회원을 차단하고, 소식의 응원에는 그 방문 줄 번호가 있다', async () => {
+  it('소식의 응원으로 내 방을 응원한 회원을 차단하고, 소식의 응원에는 그 방문 줄 번호와 방 열쇠가 있다', async () => {
     const cheer = await visited(me, bear, true);
     const [day] = (await news()).days;
     expect(day.cheers).toEqual([
-      { id: cheer, avatar: BEAR_BOY, nickname: '곰돌이' },
+      {
+        id: cheer,
+        avatar: BEAR_BOY,
+        nickname: '곰돌이',
+        roomKey: await key(bear),
+      },
     ]);
     await block({ cheerId: cheer });
     expect(await pairs()).toEqual([`${me}→${bear}`]);
@@ -374,6 +414,30 @@ describe('차단', () => {
     expect(
       (await neighbors.findBy({ userId: bear })).map((r) => r.neighborId),
     ).toEqual([dog]);
+  });
+
+  it('차단하면 어느 쪽이든 열쇠로 방을 구경·응원하거나 방명록을 보고 쓸 수 없다', async () => {
+    const rabbit = await member(RABBIT_GIRL, '토끼');
+    const rabbitToken = await session(rabbit);
+    await block({ roomKey: await key(rabbit) });
+    for (const [as, owner] of [
+      [token, rabbit],
+      [rabbitToken, me],
+    ] as const) {
+      const room = `/rooms/${await key(owner)}`;
+      for (const [method, url] of [
+        ['POST', `${room}/visits`],
+        ['PUT', `${room}/cheer`],
+        ['GET', `${room}/guestbook`],
+        ['POST', `${room}/guestbook`],
+      ] as const) {
+        const res = await call(method, url, { as, body: { body: '안녕' } });
+        expect(res.statusCode, `${method} ${url}`).toBe(404);
+        expect(res.json()).toEqual({ error: 'not-found' });
+      }
+    }
+    expect(await visits.count()).toBe(0);
+    expect(await entries.count()).toBe(0);
   });
 
   it('차단하면 어느 쪽이든 그 칸으로 방을 구경·응원하거나 방명록을 보고 쓸 수 없다(건물을 다시 보기 전에도)', async () => {

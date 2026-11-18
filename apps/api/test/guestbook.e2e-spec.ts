@@ -1,4 +1,4 @@
-// 실제 MySQL로 이웃 방 방명록을 칸 번호로 보고 쓰는지(방 주인의 하루, 이용 규칙 동의, 글 규칙·욕설, 1분 3개·24시간 50개),
+// 실제 MySQL로 이웃 방 방명록을 칸 번호나 방 열쇠로 보고 쓰는지(방 주인의 하루, 이용 규칙 동의, 글 규칙·욕설, 1분 3개·24시간 50개),
 // 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지,
 // 본 시각을 남기면 내 방의 새 글 표시가 꺼지고 그 뒤 글에 다시 켜지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
@@ -29,7 +29,7 @@ import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -53,6 +53,7 @@ type EntryBody = {
   id: number;
   avatar: Avatar;
   nickname: string | null;
+  roomKey: string;
   body: string;
   createdAt: string;
   mine: boolean;
@@ -100,6 +101,7 @@ describe('방명록', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       timeZone,
       dayStartHour,
@@ -242,9 +244,12 @@ describe('방명록', () => {
 
   it('로그인하지 않으면 모든 요청이 401이다', async () => {
     const id = await record(owner, me, '2026-11-18');
+    const room = `/rooms/${(await users.findOneByOrFail({ id: owner })).roomKey}`;
     for (const [method, url] of [
       ['GET', '/me/neighbors/0/guestbook'],
       ['POST', '/me/neighbors/0/guestbook'],
+      ['GET', `${room}/guestbook`],
+      ['POST', `${room}/guestbook`],
       ['GET', '/me/guestbook'],
       ['PUT', '/me/guestbook/seen'],
       ['DELETE', `/guestbook-entries/${id}`],
@@ -273,7 +278,7 @@ describe('방명록', () => {
     expect(await db.getRepository(RoomVisit).count()).toBe(0);
   });
 
-  it('글을 남기면 201로 한 줄로 맞춘 글을 돌려주고, 방 주인의 하루로 글과 방문 줄을 남기며, 쓴 사람의 회원 번호는 주지 않는다', async () => {
+  it('글을 남기면 201로 한 줄로 맞춘 글을 돌려주고, 방 주인의 하루로 글과 방문 줄을 남기며, 쓴 사람의 회원 번호 대신 방 열쇠를 준다', async () => {
     // 로스앤젤레스 주인의 오늘은 2026-11-17이다
     const far = await member({ timeZone: 'America/Los_Angeles' });
     await neighbor(1, far);
@@ -287,6 +292,7 @@ describe('방명록', () => {
       id: expect.any(Number),
       avatar: CAT_GIRL,
       nickname: '나비',
+      roomKey: (await users.findOneByOrFail({ id: me })).roomKey,
       body: '오늘도 힘내요 :)',
       createdAt: WED_NOON.toISOString(),
       mine: true,
@@ -429,7 +435,51 @@ describe('방명록', () => {
     expect(await entries.count()).toBe(51);
   });
 
-  it('목록은 방 주인의 오늘부터 30일 동안 받은 글을 늦게 쓴 순으로 주고, 지운 글은 빼며, 닉네임은 읽는 때의 것이다', async () => {
+  it('열쇠로는 내 건물에 없는 방의 방명록도 칸 방과 같이 보고 쓰고, 방 주인의 하루로 글과 방문 줄을 남긴다', async () => {
+    // 로스앤젤레스 주인의 오늘은 2026-11-17이다. 내 건물에는 없다
+    const far = await member({ timeZone: 'America/Los_Angeles' });
+    const room = `/rooms/${(await users.findOneByOrFail({ id: far })).roomKey}`;
+    const res = await call('POST', `${room}/guestbook`, {
+      body: { body: ' 놀러 왔어요 ' },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const entry = res.json<EntryBody>();
+    expect(entry).toMatchObject({ body: '놀러 왔어요', mine: true });
+    expect(await page(`${room}/guestbook`)).toEqual({
+      entries: [entry],
+      more: false,
+    });
+    expect(await entries.find()).toMatchObject([
+      { ownerId: far, writerId: me, day: '2026-11-17' },
+    ]);
+    expect(await db.getRepository(RoomVisit).find()).toMatchObject([
+      { ownerId: far, day: '2026-11-17', visitorId: me },
+    ]);
+  });
+
+  it('열쇠로 쓰는 글도 글 규칙·욕설·이용 규칙 동의를 칸 방과 같이 검사한다', async () => {
+    const room = `/rooms/${(await users.findOneByOrFail({ id: owner })).roomKey}`;
+    for (const [body, as, status, error] of [
+      ['', token, 400, 'invalid-body'],
+      ['씨발', token, 400, 'banned-word'],
+      [
+        '안녕',
+        await session(await member({ rules: null })),
+        409,
+        'rules-required',
+      ],
+    ] as const) {
+      const res = await call('POST', `${room}/guestbook`, {
+        as,
+        body: { body },
+      });
+      expect(res.statusCode, body).toBe(status);
+      expect(res.json()).toEqual({ error });
+    }
+    expect(await entries.count()).toBe(0);
+  });
+
+  it('목록은 방 주인의 오늘부터 30일 동안 받은 글을 늦게 쓴 순으로 주고, 지운 글은 빼며, 닉네임은 읽는 때의 것이고, 쓴 사람의 방 열쇠가 있다', async () => {
     const [dogId, dogBoy] = await writer({ avatar: DOG_BOY, nickname: '멍멍' });
     const old = await member();
     // 서울 주인의 오늘은 2026-11-18이라 2026-10-20까지 보인다
@@ -443,17 +493,39 @@ describe('방명록', () => {
 
     const guest = await page('/me/neighbors/0/guestbook');
     expect(guest.more).toBe(false);
+    const keys = new Map(
+      (await users.find()).map((user) => [user.roomKey, user.id]),
+    );
     expect(
-      guest.entries.map(({ avatar, nickname, body, mine }) => ({
+      guest.entries.map(({ avatar, nickname, roomKey, body, mine }) => ({
         avatar,
         nickname,
+        writer: keys.get(roomKey),
         body,
         mine,
       })),
     ).toEqual([
-      { avatar: DOG_BOY, nickname: '바둑이', body: '멍멍 글', mine: false },
-      { avatar: CAT_GIRL, nickname: '나비', body: '나비 글', mine: true },
-      { avatar: BEAR_BOY, nickname: '이웃', body: '29일 전', mine: false },
+      {
+        avatar: DOG_BOY,
+        nickname: '바둑이',
+        writer: dogId,
+        body: '멍멍 글',
+        mine: false,
+      },
+      {
+        avatar: CAT_GIRL,
+        nickname: '나비',
+        writer: me,
+        body: '나비 글',
+        mine: true,
+      },
+      {
+        avatar: BEAR_BOY,
+        nickname: '이웃',
+        writer: old,
+        body: '29일 전',
+        mine: false,
+      },
     ]);
     expect(guest.entries[2].createdAt).toBe('2026-10-20T03:00:00.000Z');
 

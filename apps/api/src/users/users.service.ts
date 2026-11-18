@@ -20,7 +20,7 @@ import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
 import { UserPetName } from './user-pet-name.entity.js';
 import { UserRuleAgreement } from './user-rule-agreement.entity.js';
-import { User } from './user.entity.js';
+import { newRoomKey, User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
@@ -112,6 +112,7 @@ export class UsersService {
             createdAt: now,
             ageConfirmedAt: now,
             lastLoginAt: now,
+            roomKey: newRoomKey(),
           });
           const userId = identifiers[0].id as number;
           await manager.insert(UserIdentity, {

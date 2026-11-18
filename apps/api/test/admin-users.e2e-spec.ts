@@ -13,7 +13,7 @@ import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { Report } from '../src/reports/report.entity.js';
 import { SignupBlock } from '../src/users/signup-block.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
 import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
@@ -106,6 +106,7 @@ describe('관리자 회원 목록', () => {
     const { identifiers } = await db.getRepository(User).insert({
       createdAt: new Date(createdAt),
       ageConfirmedAt: new Date(createdAt),
+      roomKey: newRoomKey(),
       lastLoginAt: new Date(lastLoginAt),
     });
     const id = identifiers[0].id as number;

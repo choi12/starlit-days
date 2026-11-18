@@ -24,7 +24,7 @@ import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -36,11 +36,16 @@ const DOG_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'dog' };
 const RABBIT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'rabbit' };
 const BEAR_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'bear' };
 
-// 소식에 보이는 응원한 이웃(id는 그 방문 줄 번호). 회원은 따로 정하지 않으면 닉네임이 「이웃」이다
-const by = (avatar: Avatar, nickname: string | null = '이웃') => ({
+// 소식에 보이는 응원한 이웃(id는 그 방문 줄 번호, roomKey는 그 이웃의 방 열쇠). 회원은 따로 정하지 않으면 닉네임이 「이웃」이다
+const by = (
+  avatar: Avatar,
+  nickname: string | null = '이웃',
+  roomKey: unknown = expect.stringMatching(/^[A-Za-z0-9_-]{16}$/),
+) => ({
   id: expect.any(Number),
   avatar,
   nickname,
+  roomKey,
 });
 
 type MemberOptions = {
@@ -56,7 +61,12 @@ type NewsBody = {
     day: string;
     visitors: number;
     guestbook: number;
-    cheers: { id: number; avatar: Avatar; nickname: string | null }[];
+    cheers: {
+      id: number;
+      avatar: Avatar;
+      nickname: string | null;
+      roomKey: string;
+    }[];
   }[];
   latest: string | null;
 };
@@ -99,6 +109,7 @@ describe('소식', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       timeZone,
       dayStartHour,
@@ -272,10 +283,12 @@ describe('소식', () => {
     expect(await unseen(as)).toBe(false);
   });
 
-  it('놀러 온 이웃은 하루에 한 번만 세고, 응원한 이웃의 모습·닉네임만 늦게 응원한 순으로 보이며, 회원 번호는 주지 않는다', async () => {
-    const [, catGirl] = await visitor(CAT_GIRL);
+  it('놀러 온 이웃은 하루에 한 번만 세고, 응원한 이웃의 모습·닉네임·방 열쇠만 늦게 응원한 순으로 보이며, 회원 번호는 주지 않는다', async () => {
+    const [catId, catGirl] = await visitor(CAT_GIRL);
     const [, dogBoy] = await visitor(DOG_BOY);
-    const [, rabbitGirl] = await visitor(RABBIT_GIRL);
+    const [rabbitId, rabbitGirl] = await visitor(RABBIT_GIRL);
+    const key = async (id: number) =>
+      (await users.findOneByOrFail({ id })).roomKey;
 
     await visit(catGirl);
     later(1);
@@ -300,7 +313,10 @@ describe('소식', () => {
           day: '2026-11-18',
           visitors: 3,
           guestbook: 0,
-          cheers: [by(RABBIT_GIRL), by(CAT_GIRL)],
+          cheers: [
+            by(RABBIT_GIRL, '이웃', await key(rabbitId)),
+            by(CAT_GIRL, '이웃', await key(catId)),
+          ],
         },
       ],
       latest: lastCheer.toISOString(),

@@ -128,7 +128,7 @@ describe('앱 구글 로그인', () => {
     expect(await users.count()).toBe(0);
   });
 
-  it('가입하면 회원·구글 계정·세션을 만들고, 그 토큰으로 내 정보를 받는다', async () => {
+  it('가입하면 회원(무작위 방 열쇠와 함께)·구글 계정·세션을 만들고, 그 토큰으로 내 정보를 받는다', async () => {
     const before = Date.now();
     const res = await signup('google-1');
     expect(res.statusCode).toBe(200);
@@ -140,6 +140,7 @@ describe('앱 구글 로그인', () => {
     const [user] = await users.find();
     expect(user.ageConfirmedAt.getTime()).toBeGreaterThanOrEqual(before - 1);
     expect(user.lastLoginAt).toEqual(user.createdAt);
+    expect(user.roomKey).toMatch(/^[A-Za-z0-9_-]{16}$/);
     expect(await identities.find()).toEqual([
       expect.objectContaining({
         provider: 'google',
@@ -171,6 +172,10 @@ describe('앱 구글 로그인', () => {
       dayStartHour: null,
       timeZone: null,
     });
+
+    // 다른 회원은 다른 열쇠를 받는다. 방 열쇠는 내 정보에 넣지 않는다
+    expect((await signup('google-2')).statusCode).toBe(200);
+    expect(new Set((await users.find()).map((u) => u.roomKey)).size).toBe(2);
   });
 
   it('나·펫 모습을 고르면 저장하고 내 정보에 담는다', async () => {

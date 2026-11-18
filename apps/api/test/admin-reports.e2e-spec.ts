@@ -11,7 +11,7 @@ import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { Report, type ReportSource } from '../src/reports/report.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 const SESSION = '__Host-admin_session';
 const DAY = '2026-11-18';
@@ -58,6 +58,7 @@ describe('관리자 신고', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       nickname,
     });
