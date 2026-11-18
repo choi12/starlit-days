@@ -1,6 +1,6 @@
 // 관리자 화면이 api를 부르는 함수와 실패를 안내 문구로 바꾸는 함수
 import { WebAuthnError } from '@simplewebauthn/browser';
-import type { ChannelKey, Goal } from '@starlit-days/shared';
+import type { ChannelKey, Goal, ReportReason } from '@starlit-days/shared';
 
 // 앞단 Caddy(개발에서는 Vite 개발 서버)가 /api를 떼고 api로 넘긴다
 const API = '/api/admin';
@@ -119,6 +119,39 @@ export type UserListRow = {
   rulesVersion: string | null;
 };
 
+// 신고한 자리. room(이웃 방 주인)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
+export type ReportSource = 'room' | 'guestbook' | 'cheer';
+
+// open은 처리할 신고(먼저 들어온 순), closed는 처리한 신고(늦게 처리한 순)
+export type ReportStatus = 'open' | 'closed';
+
+// 신고 목록 한 줄. 서버가 닉네임·글 사본을 빼고 준다. 회원 번호는 탈퇴하면 null이다
+export type ReportListRow = {
+  id: number;
+  createdAt: string;
+  source: ReportSource;
+  reason: ReportReason;
+  reporterId: number | null;
+  reportedId: number | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  removedBody: boolean;
+  removedNickname: boolean;
+};
+
+// 신고 한 건. nickname·body는 신고할 때의 사본이고 current는 지금 상태다(entry는 글 신고만).
+// history는 신고당한 회원이 받은 신고 수이고, 탈퇴했으면 null이다
+export type ReportDetail = ReportListRow & {
+  nickname: string | null;
+  body: string | null;
+  current: {
+    member: boolean;
+    nickname: string | null;
+    entry: 'present' | 'removed' | 'gone' | null;
+  };
+  history: { total: number; open: number; removed: number } | null;
+};
+
 // 쪽(빈 값은 1쪽)의 가린 명단. 세션이 끝났으면 null
 export async function fetchSignups(
   page: string,
@@ -141,6 +174,28 @@ export async function fetchUsers(
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
   return res.json();
+}
+
+// 상태와 쪽(빈 값은 처리할 신고, 1쪽)의 신고 목록. 세션이 끝났으면 null
+export async function fetchReports(
+  status: string,
+  page: string,
+): Promise<(Page<ReportListRow> & { status: ReportStatus }) | null> {
+  const query = new URLSearchParams();
+  if (status) query.set('status', status);
+  if (page) query.set('page', page);
+  const res = await fetch(`${API}/reports?${query}`);
+  if (res.status === 401) return null;
+  if (!res.ok) throw await apiError(res);
+  return res.json();
+}
+
+// 신고 한 건. 세션이 끝났으면 null, 없는 신고는 404 ApiError다
+export async function fetchReport(id: string): Promise<ReportDetail | null> {
+  const res = await fetch(`${API}/reports/${encodeURIComponent(id)}`);
+  if (res.status === 401) return null;
+  if (!res.ok) throw await apiError(res);
+  return (await res.json()).report;
 }
 
 // 기간과 쪽의 접속기록. 세션이 끝났으면 null
@@ -180,6 +235,14 @@ const apiMessages: Record<string, string> = {
   'invalid-page': '없는 쪽입니다.',
   'invalid-body': '주소를 다시 확인해 주세요.',
   'not-found': '이미 지워진 신청입니다. 목록을 다시 확인해 주세요.',
+  'invalid-status': '없는 목록입니다.',
+  'already-closed':
+    '이미 처리한 신고입니다. 처리한 신고 목록에서 확인해 주세요.',
+  'entry-gone':
+    '지울 글이 없습니다. 이미 지워졌거나 30일이 지나 사라졌습니다. 새로 보고 다시 처리해 주세요.',
+  'nickname-changed':
+    '그 사이 닉네임이 바뀌었습니다. 새로 보고 다시 처리해 주세요.',
+  'member-gone': '회원이 탈퇴했습니다. 새로 보고 다시 처리해 주세요.',
 };
 
 export function errorMessage(error: unknown): string {
