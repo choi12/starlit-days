@@ -28,7 +28,7 @@ export const targetFields = {
 export type FoundMember = { memberId: number; entry: GuestbookEntry | null };
 
 // 칸은 이웃이 사는 칸, 열쇠는 맞는 다른 회원, 글은 지우지 않은 남의 글이고 방 주인과 나 사이에 차단이 없는 글
-// (열쇠로 건너가며 어느 방명록이든 볼 수 있다), 응원은 내 방 방문 줄 가운데 응원한 줄이어야 한다
+// (열쇠로 건너가며 어느 방명록이든 볼 수 있다)이며 비밀글이면 내 방의 글(다른 사람은 글을 보지 못한다), 응원은 내 방 방문 줄 가운데 응원한 줄이어야 한다
 // (응원 없는 방문은 소식에 누구인지 보이지 않는다). 아니면 404다
 export async function findMember(
   manager: EntityManager,
@@ -56,6 +56,7 @@ export async function findMember(
       .andWhere('entry.body IS NOT NULL')
       .andWhere('entry.writerId <> :userId', { userId })
       .andWhere(`NOT ${blockedBetween('entry.ownerId', ':userId')}`)
+      .andWhere('(entry.secret = FALSE OR entry.ownerId = :userId)')
       .getOne();
     return found(entry?.writerId, entry);
   }

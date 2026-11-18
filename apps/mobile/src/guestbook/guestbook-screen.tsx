@@ -1,5 +1,7 @@
 // 방명록 화면. 손님(이웃 방의 「방명록」 버튼, room이 그 방의 건물 칸이나 방 열쇠)과 방 주인(「내 방」의 「방명록」 버튼, room이 null)이 같이 쓴다.
 // 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다.
+// 손님이 방 주인과 친구면 쓰는 판에 「비밀글」 체크가 있다. 비밀글은 방 주인과 쓴 사람에게 자물쇠와 함께 보이고, 다른 사람에게는 글 없이
+// 쓴 사람과 「비밀글이에요」 자리만 보인다(지우기·「⋯」 메뉴 없음).
 // 쓴 사람의 모습·닉네임을 누르면 그 사람의 방(내 글이면 「내 방」 탭)으로 간다. 남의 글에는 「⋯」 메뉴(차단하기)가 있다. 주인이 차단하면 그 이웃의 글이 내 방명록에서 빠지고, 손님이 차단하면 이 방의 글은 그대로라 차단했다고만 알린다.
 // 주인은 첫 쪽을 받으면 본 글의 시각을 서버에 남겨 「방명록」 버튼의 새 글 점을 끈다
 import {
@@ -11,6 +13,7 @@ import {
 import {
   avatarWithPet,
   guestbookIcon,
+  lockIcon,
   trashIcon,
 } from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
@@ -31,6 +34,7 @@ import { errorMessage } from '../auth/messages';
 import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import { MoreButton } from '../blocks/more-button';
 import type { RoomTarget } from '../neighbors/api';
+import { Checkbox } from '../ui/checkbox';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
@@ -42,6 +46,7 @@ import { timeAgo } from './time-ago';
 const NO_NAME = '이웃';
 const TRASH = trashIcon();
 const BUBBLE = guestbookIcon();
+const LOCK = lockIcon();
 
 type Props = {
   // 손님으로 연 이웃 방의 건물 칸이나 방 열쇠. 내 방명록이면 null이다
@@ -80,6 +85,8 @@ function writeError(error: unknown, room: RoomTarget): string {
       return '오늘은 더 남길 수 없어요. 24시간에 50개까지 남길 수 있어요.';
     if (error.code === 'rules-required')
       return '이용 규칙이 바뀌었어요. 앱을 업데이트한 뒤 다시 해 주세요.';
+    if (error.code === 'not-friends')
+      return '이제 친구가 아니라서 비밀글을 남길 수 없어요.';
   }
   return loadError(error, room);
 }
@@ -94,6 +101,8 @@ export function GuestbookScreen({ room, owner }: Props) {
   const [menu, setMenu] = useState<MenuMember | null>(null);
   // 손님이 차단한 뒤 보이는 안내
   const [notice, setNotice] = useState<string | null>(null);
+  // 손님과 방 주인이 친구인지. 친구면 비밀글을 남길 수 있다
+  const [friend, setFriend] = useState(false);
   // 「n분 전」을 셀 기기 시각. 목록을 받거나 글을 남길 때 바꾼다
   const [now, setNow] = useState(0);
   // 늦게 온 앞 응답을 버린다
@@ -101,7 +110,11 @@ export function GuestbookScreen({ room, owner }: Props) {
   const scroll = useRef<ScrollViewInstance>(null);
   const guest = room !== null;
 
-  function fetchPage(token: string, before?: number) {
+  // 이웃 방의 방명록에만 friend가 있다
+  function fetchPage(
+    token: string,
+    before?: number,
+  ): Promise<api.GuestbookPage & { friend?: boolean }> {
     return room === null
       ? api.fetchMyGuestbook(token, before)
       : api.fetchGuestbook(token, room, before);
@@ -130,6 +143,7 @@ export function GuestbookScreen({ room, owner }: Props) {
             : [...(shown ?? []), ...page.entries],
         );
         setMore(page.more);
+        if (page.friend !== undefined) setFriend(page.friend);
         setNow(Date.now());
         setError(null);
         // 「더 보기」로 받은 앞 글은 첫 쪽보다 이르다
@@ -163,11 +177,11 @@ export function GuestbookScreen({ room, owner }: Props) {
   }
 
   // 남긴 글을 목록 맨 위에 두고 그리로 올라간다. 남기면 null, 못 남기면 입력 칸에 보일 문구다
-  async function write(body: string): Promise<string | null> {
+  async function write(body: string, secret: boolean): Promise<string | null> {
     if (room === null) return null;
     try {
       const entry = await withSession((token) =>
-        api.writeGuestbook(token, room, body),
+        api.writeGuestbook(token, room, body, secret),
       );
       setEntries((shown) => [entry, ...(shown ?? [])]);
       setNow(Date.now());
@@ -180,6 +194,9 @@ export function GuestbookScreen({ room, owner }: Props) {
       // 앱에 든 판이 서버보다 옛것이면 화면이 바뀌지 않아 업데이트 안내가 남는다
       if (caught instanceof ApiError && caught.code === 'rules-required')
         await reloadMe().catch(() => {});
+      // 그 사이 친구가 끊겼으면 비밀글 체크를 거둔다
+      if (caught instanceof ApiError && caught.code === 'not-friends')
+        setFriend(false);
       return writeError(caught, room);
     }
   }
@@ -241,8 +258,8 @@ export function GuestbookScreen({ room, owner }: Props) {
         </Text>
         <Text style={styles.note}>
           {guest
-            ? `${owner || NO_NAME}의 방에 최근 30일 동안 남긴 글이에요. 방 주인과 놀러 온 이웃 모두 볼 수 있어요.`
-            : '최근 30일 동안 내 방에 남긴 글이에요. 놀러 온 이웃도 같이 봐요. 마음에 들지 않는 글은 지울 수 있어요.'}
+            ? `${owner || NO_NAME}의 방에 최근 30일 동안 남긴 글이에요. 방 주인과 놀러 온 이웃 모두 볼 수 있어요.${friend ? ' 비밀글로 남기면 방 주인과 나만 봐요.' : ''}`
+            : '최근 30일 동안 내 방에 남긴 글이에요. 놀러 온 이웃도 같이 보지만 비밀글은 쓴 친구와 나만 봐요. 마음에 들지 않는 글은 지울 수 있어요.'}
         </Text>
         {notice && (
           <Text style={styles.body} accessibilityRole="alert">
@@ -266,8 +283,9 @@ export function GuestbookScreen({ room, owner }: Props) {
             onOpen={() => openWriter(entry)}
             // 손님은 내 글만, 방 주인은 모든 글을 지운다
             onRemove={guest && !entry.mine ? null : () => void remove(entry)}
+            // 글을 볼 수 없는 비밀글은 신고할 글이 없어 메뉴가 없다(쓴 사람은 그 사람 방의 「⋯」에서 신고·차단한다)
             onMore={
-              entry.mine
+              entry.mine || entry.body === null
                 ? null
                 : () =>
                     setMenu({
@@ -308,7 +326,9 @@ export function GuestbookScreen({ room, owner }: Props) {
         )}
       </ScrollView>
 
-      {guest && entries && <Composer onSend={write} bottom={insets.bottom} />}
+      {guest && entries && (
+        <Composer onSend={write} friend={friend} bottom={insets.bottom} />
+      )}
       <MemberMenu
         member={menu}
         onClose={() => setMenu(null)}
@@ -323,14 +343,14 @@ type EntryRowProps = {
   now: number;
   // 쓴 사람의 모습·닉네임을 누르면 그 사람의 방으로 간다
   onOpen: () => void;
-  // 지울 수 없는 글이면 null이다
+  // 지울 수 없는 글(남의 글, 글을 볼 수 없는 비밀글)이면 null이다
   onRemove: (() => void) | null;
   // 내 글이면 메뉴가 없어 null이다
   onMore: (() => void) | null;
 };
 
-// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통·「⋯」, 그 아래 크림색 말풍선에 글을 둔다.
-// 모습과 닉네임을 누르면 그 사람의 방으로 간다(화면 읽기 프로그램에는 모습 버튼 하나로 알린다)
+// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·(비밀글이면 자물쇠)·쓴 때·휴지통·「⋯」, 그 아래 크림색 말풍선에 글을 둔다.
+// 글을 볼 수 없는 비밀글은 말풍선 대신 「비밀글이에요」 자리다. 모습과 닉네임을 누르면 그 사람의 방으로 간다(화면 읽기 프로그램에는 모습 버튼 하나로 알린다)
 function EntryRow({ entry, now, onOpen, onRemove, onMore }: EntryRowProps) {
   const name = entry.nickname ?? NO_NAME;
   return (
@@ -348,6 +368,15 @@ function EntryRow({ entry, now, onOpen, onRemove, onMore }: EntryRowProps) {
           <Text style={local.name} onPress={onOpen}>
             {name}
           </Text>
+          {entry.secret && entry.body !== null && (
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="비밀글"
+            >
+              <PixelArt grid={LOCK} cell={2} />
+            </View>
+          )}
           <Text style={local.time}>{timeAgo(entry.createdAt, now)}</Text>
           {onRemove && (
             <Pressable
@@ -368,9 +397,16 @@ function EntryRow({ entry, now, onOpen, onRemove, onMore }: EntryRowProps) {
           )}
         </View>
         {/* 말풍선의 왼쪽 위 모서리만 덜 둥글게 해 쓴 사람 쪽을 가리킨다 */}
-        <View style={local.say}>
-          <Text style={local.sayText}>{entry.body}</Text>
-        </View>
+        {entry.body === null ? (
+          <View style={[local.say, local.hidden]}>
+            <PixelArt grid={LOCK} cell={2} />
+            <Text style={local.hiddenText}>비밀글이에요</Text>
+          </View>
+        ) : (
+          <View style={local.say}>
+            <Text style={local.sayText}>{entry.body}</Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -378,13 +414,17 @@ function EntryRow({ entry, now, onOpen, onRemove, onMore }: EntryRowProps) {
 
 type ComposerProps = {
   // 남기면 null, 못 남기면 보일 문구다(빈 문구면 보일 것이 없다)
-  onSend: (body: string) => Promise<string | null>;
+  onSend: (body: string, secret: boolean) => Promise<string | null>;
+  // 방 주인과 친구면 「비밀글」 체크를 둔다
+  friend: boolean;
   bottom: number;
 };
 
-// 화면 아래 떠 있는 판. 「방명록 남기기」 제목, 글 입력 칸과 남은 글자 수, 「남기기」 버튼. 입력은 이 안에서만 다시 그린다
-function Composer({ onSend, bottom }: ComposerProps) {
+// 화면 아래 떠 있는 판. 「방명록 남기기」 제목, 글 입력 칸, (친구 방이면) 「비밀글」 체크와 남은 글자 수, 「남기기」 버튼. 입력은 이 안에서만 다시 그린다.
+// 비밀글 체크는 남긴 뒤에도 그대로 둔다(저절로 풀리면 다음 글이 모르는 사이 모두에게 보일 수 있다)
+function Composer({ onSend, friend, bottom }: ComposerProps) {
   const [text, setText] = useState('');
+  const [secret, setSecret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const length = guestbookLength(flattenGuestbookText(text));
@@ -404,7 +444,7 @@ function Composer({ onSend, bottom }: ComposerProps) {
     }
     setBusy(true);
     setError(null);
-    const failure = await onSend(body);
+    const failure = await onSend(body, friend && secret);
     if (failure === null) setText('');
     else setError(failure || null);
     setBusy(false);
@@ -431,8 +471,20 @@ function Composer({ onSend, bottom }: ComposerProps) {
           style={local.input}
         />
         <View style={local.composerRow}>
+          {friend && (
+            <Checkbox
+              checked={secret}
+              onChange={setSecret}
+              label="비밀글"
+              icon={LOCK}
+            />
+          )}
           <Text
-            style={[local.count, over && local.countOver]}
+            style={[
+              local.count,
+              friend && local.countBeside,
+              over && local.countOver,
+            ]}
             accessibilityLabel={`${length}자, ${GUESTBOOK_MAX_LENGTH}자까지`}
           >
             {`${length}/${GUESTBOOK_MAX_LENGTH}`}
@@ -530,6 +582,19 @@ const local = StyleSheet.create({
     lineHeight: 23,
     color: colors.onPrimary,
   },
+  // 글을 볼 수 없는 비밀글. 말풍선 자리를 흐린 바탕으로 남긴다
+  hidden: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+  },
+  hiddenText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 23,
+    color: colors.muted,
+  },
   // 위 모서리가 둥글고 그림자로 목록 위에 떠 있는 판
   composer: {
     paddingTop: 14,
@@ -577,12 +642,18 @@ const local = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
   count: {
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
     color: colors.muted,
+  },
+  // 「비밀글」 체크가 왼쪽에 있으면 글자 수는 「남기기」 옆에 둔다
+  countBeside: {
+    flex: 1,
+    textAlign: 'right',
   },
   countOver: {
     color: colors.danger,

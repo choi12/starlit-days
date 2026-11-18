@@ -387,6 +387,26 @@ export const trashIcon = (): Grid =>
     null,
   );
 
+// 방명록 비밀글 표시와 쓰는 판의 「비밀글」 체크에 쓰는 자물쇠 9×10(윤곽선 포함). 말풍선·친구 아이콘과 같은 크림 몸통에 보라 고리, 가운데 열쇠 구멍
+export const lockIcon = (): Grid =>
+  sprite(
+    9,
+    10,
+    [
+      layer(1, [
+        '...sss',
+        '..s...s',
+        '..s...s',
+        '.bbbbbbb',
+        '.bbbkbbb',
+        '.bbbkbbb',
+        '.bbbbbbb',
+        '.bbbbbbb',
+      ]),
+    ],
+    { s: '#c4bce8', b: '#fff4dc', k: INK },
+  );
+
 // 이웃 방 아래 가운데 이름표 리본의 높이(칸)와 색. 가운데는 앱이 같은 색 상자로 채우고 양끝에 홈이 파인 끝 조각을 붙인다
 export const RIBBON_H = 20;
 export const RIBBON_COLOR = '#f2457a';

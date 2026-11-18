@@ -7,6 +7,7 @@ import {
   type FriendRelation,
   FriendsService,
 } from '../friends/friends.service.js';
+import type { GuestbookPost } from '../guestbook/guestbook-body.js';
 import {
   type GuestbookEntryView,
   type GuestbookPage,
@@ -29,6 +30,9 @@ export type NeighborRoom = Room & {
   cheered: boolean;
   friend: FriendRelation;
 };
+
+// 이웃 방의 방명록 한 쪽과, 나와 방 주인이 친구인지(앱이 비밀글 체크를 보일지 정한다. 쓸 때 서버가 다시 본다)
+export type NeighborGuestbookPage = GuestbookPage & { friend: boolean };
 
 // 이웃 방을 가리키는 값. slot은 내 건물의 이웃 칸, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
 export type RoomRef = { slot: number } | { roomKey: string };
@@ -90,19 +94,23 @@ export class NeighborRoomsService {
     userId: number,
     ref: RoomRef,
     before?: number,
-  ): Promise<GuestbookPage> {
+  ): Promise<NeighborGuestbookPage> {
     const { ownerId, day } = await this.target(userId, ref);
-    return this.guestbooks.list(ownerId, userId, day, before);
+    const [page, friend] = await Promise.all([
+      this.guestbooks.list(ownerId, userId, day, before),
+      this.friends.relation(userId, ownerId),
+    ]);
+    return { ...page, friend: friend === 'friends' };
   }
 
   // 그 이웃 방에 글을 남긴다
   async writeGuestbook(
     userId: number,
     ref: RoomRef,
-    body: string,
+    post: GuestbookPost,
   ): Promise<GuestbookEntryView> {
     const { ownerId, day } = await this.target(userId, ref);
-    return this.guestbooks.write(userId, ownerId, day, body);
+    return this.guestbooks.write(userId, ownerId, day, post);
   }
 
   // 그 이웃에게 친구 신청을 보낸다. 상대도 나에게 신청했으면 바로 친구가 된다

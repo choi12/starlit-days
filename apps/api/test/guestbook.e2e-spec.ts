@@ -1,5 +1,5 @@
 // 실제 MySQL로 이웃 방 방명록을 칸 번호나 방 열쇠로 보고 쓰는지(방 주인의 하루, 이용 규칙 동의, 글 규칙·욕설, 1분 3개·24시간 50개),
-// 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지,
+// 친구 방에만 비밀글을 쓰고 그 글은 방 주인과 쓴 사람만 보는지, 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지,
 // 본 시각을 남기면 내 방의 새 글 표시가 꺼지고 그 뒤 글에 다시 켜지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -23,6 +23,8 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
+import { FriendRequest } from '../src/friends/friend-request.entity.js';
+import { Friendship } from '../src/friends/friendship.entity.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
@@ -54,12 +56,14 @@ type EntryBody = {
   avatar: Avatar;
   nickname: string | null;
   roomKey: string;
-  body: string;
+  body: string | null;
+  secret: boolean;
   createdAt: string;
   mine: boolean;
 };
 
-type PageBody = { entries: EntryBody[]; more: boolean };
+// 이웃 방 방명록에는 나와 방 주인이 친구인지(friend)가 있다
+type PageBody = { entries: EntryBody[]; more: boolean; friend?: boolean };
 
 describe('방명록', () => {
   let app: NestNodeApplication;
@@ -149,14 +153,29 @@ describe('방명록', () => {
     return [id, await session(id)];
   }
 
-  async function write(body: string, { as = token, slot = 0 } = {}) {
+  async function write(
+    body: string,
+    { as = token, slot = 0, secret = undefined as boolean | undefined } = {},
+  ) {
     const res = await call('POST', `/me/neighbors/${slot}/guestbook`, {
       as,
-      body: { body },
+      body: { body, secret },
     });
     expect(res.statusCode, res.body).toBe(201);
     return res.json<EntryBody>();
   }
+
+  // 두 회원을 친구로 둔다(한 쌍에 두 줄)
+  async function befriend(a: number, b: number) {
+    const createdAt = new Date();
+    await db.getRepository(Friendship).insert([
+      { userId: a, friendId: b, createdAt, accepted: false },
+      { userId: b, friendId: a, createdAt, accepted: true },
+    ]);
+  }
+
+  const keyOf = async (id: number) =>
+    (await users.findOneByOrFail({ id })).roomKey;
 
   async function page(url: string, as = token): Promise<PageBody> {
     const res = await call('GET', url, { as });
@@ -295,6 +314,7 @@ describe('방명록', () => {
       nickname: '나비',
       roomKey: (await users.findOneByOrFail({ id: me })).roomKey,
       body: '오늘도 힘내요 :)',
+      secret: false,
       createdAt: WED_NOON.toISOString(),
       mine: true,
     });
@@ -305,6 +325,7 @@ describe('방명록', () => {
         writerId: me,
         day: '2026-11-17',
         body: '오늘도 힘내요 :)',
+        secret: false,
         createdAt: WED_NOON,
       },
     ]);
@@ -449,6 +470,7 @@ describe('방명록', () => {
     expect(await page(`${room}/guestbook`)).toEqual({
       entries: [entry],
       more: false,
+      friend: false,
     });
     expect(await entries.find()).toMatchObject([
       { ownerId: far, writerId: me, day: '2026-11-17' },
@@ -478,6 +500,142 @@ describe('방명록', () => {
       expect(res.json()).toEqual({ error });
     }
     expect(await entries.count()).toBe(0);
+  });
+
+  it('친구 방에 남긴 비밀글은 방 주인과 쓴 사람에게 글로, 다른 손님에게는 글 없이 쓴 사람과 자리만 칸·열쇠 모두 보인다', async () => {
+    await befriend(me, owner);
+    const [, dogBoy] = await writer({ avatar: DOG_BOY, nickname: '멍멍' });
+    const room = `/rooms/${await keyOf(owner)}`;
+    const secret = await write(' 우리끼리\n 비밀 ', { secret: true });
+    expect(secret).toMatchObject({
+      body: '우리끼리 비밀',
+      secret: true,
+      mine: true,
+    });
+    later(1);
+    const keyed = await call('POST', `${room}/guestbook`, {
+      body: { body: '열쇠로 쓴 비밀', secret: true },
+    });
+    expect(keyed.statusCode, keyed.body).toBe(201);
+    later(1);
+    const open = await write('멍멍 글', { as: dogBoy });
+    expect(await entries.find({ order: { id: 'ASC' } })).toMatchObject([
+      { writerId: me, body: '우리끼리 비밀', secret: true },
+      { writerId: me, body: '열쇠로 쓴 비밀', secret: true },
+      { secret: false },
+    ]);
+
+    // 다른 손님은 비밀글의 쓴 사람(모습·닉네임·방 열쇠)과 쓴 때만 받는다
+    const hidden = {
+      avatar: CAT_GIRL,
+      nickname: '나비',
+      roomKey: await keyOf(me),
+      body: null,
+      secret: true,
+      mine: false,
+    };
+    const shown = { ...open, mine: false };
+    for (const url of ['/me/neighbors/0/guestbook', `${room}/guestbook`]) {
+      const { entries: rows } = await page(url, dogBoy);
+      expect(rows, url).toEqual([
+        { ...open },
+        {
+          ...hidden,
+          id: keyed.json<EntryBody>().id,
+          createdAt: expect.any(String),
+        },
+        { ...hidden, id: secret.id, createdAt: secret.createdAt },
+      ]);
+    }
+    // 쓴 사람과 방 주인은 글을 본다
+    expect(bodies((await page('/me/neighbors/0/guestbook')).entries)).toEqual([
+      '멍멍 글',
+      '열쇠로 쓴 비밀',
+      '우리끼리 비밀',
+    ]);
+    const mine = await page('/me/guestbook', ownerToken);
+    expect(mine.entries).toEqual([
+      shown,
+      { ...keyed.json<EntryBody>(), mine: false },
+      { ...secret, mine: false },
+    ]);
+  });
+
+  it('친구가 아닌 방에 비밀글을 쓰면(신청만 했어도) 409 not-friends이고 글도 방문도 남기지 않으며, secret이 false면 보통 글이다', async () => {
+    await db.getRepository(FriendRequest).insert({
+      requesterId: me,
+      recipientId: owner,
+      requestedAt: new Date(),
+    });
+    const room = `/rooms/${await keyOf(owner)}`;
+    for (const url of ['/me/neighbors/0/guestbook', `${room}/guestbook`]) {
+      const res = await call('POST', url, {
+        body: { body: '비밀', secret: true },
+      });
+      expect(res.statusCode, url).toBe(409);
+      expect(res.json()).toEqual({ error: 'not-friends' });
+    }
+    expect(await entries.count()).toBe(0);
+    expect(await db.getRepository(RoomVisit).count()).toBe(0);
+
+    expect(await write('보통 글', { secret: false })).toMatchObject({
+      body: '보통 글',
+      secret: false,
+    });
+  });
+
+  it('secret이 boolean이 아니면 400 invalid-body이고 남기지 않는다', async () => {
+    await befriend(me, owner);
+    for (const secret of ['true', 1, null, {}]) {
+      const res = await call('POST', '/me/neighbors/0/guestbook', {
+        body: { body: '비밀', secret },
+      });
+      expect(res.statusCode, JSON.stringify(secret)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(await entries.count()).toBe(0);
+  });
+
+  it('이웃 방 방명록의 friend는 나와 방 주인이 친구인지다(칸·열쇠)', async () => {
+    const room = `/rooms/${await keyOf(owner)}`;
+    const friend = async () =>
+      Promise.all(
+        ['/me/neighbors/0/guestbook', `${room}/guestbook`].map(
+          async (url) => (await page(url)).friend,
+        ),
+      );
+    // 받은 신청만으로는 친구가 아니다
+    await db.getRepository(FriendRequest).insert({
+      requesterId: owner,
+      recipientId: me,
+      requestedAt: new Date(),
+    });
+    expect(await friend()).toEqual([false, false]);
+    await befriend(me, owner);
+    expect(await friend()).toEqual([true, true]);
+  });
+
+  it('친구를 끊어도 비밀글은 방 주인과 쓴 사람만 보고, 새 비밀글은 쓸 수 없다', async () => {
+    await befriend(me, owner);
+    const [, dogBoy] = await writer({ avatar: DOG_BOY });
+    await write('끊기 전 비밀', { secret: true });
+    const res = await call('DELETE', `/me/friends/${await keyOf(owner)}`);
+    expect(res.statusCode, res.body).toBe(204);
+
+    expect(await page('/me/neighbors/0/guestbook')).toMatchObject({
+      entries: [{ body: '끊기 전 비밀', secret: true }],
+      friend: false,
+    });
+    expect((await page('/me/guestbook', ownerToken)).entries).toMatchObject([
+      { body: '끊기 전 비밀', secret: true },
+    ]);
+    expect(
+      (await page('/me/neighbors/0/guestbook', dogBoy)).entries,
+    ).toMatchObject([{ body: null, secret: true }]);
+    const again = await call('POST', '/me/neighbors/0/guestbook', {
+      body: { body: '비밀', secret: true },
+    });
+    expect(again.statusCode).toBe(409);
   });
 
   it('목록은 방 주인의 오늘부터 30일 동안 받은 글을 늦게 쓴 순으로 주고, 지운 글은 빼며, 닉네임은 읽는 때의 것이고, 쓴 사람의 방 열쇠가 있다', async () => {

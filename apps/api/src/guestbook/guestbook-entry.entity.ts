@@ -44,6 +44,11 @@ export class GuestbookEntry {
   @Column({ type: 'varchar', length: GUESTBOOK_MAX_LENGTH, nullable: true })
   body!: string | null;
 
+  // 친구가 남긴 비밀글인지. 비밀글의 글은 방 주인과 쓴 사람만 보고, 다른 사람에게는 쓴 사람과 비밀글 자리만 보인다.
+  // 친구를 끊어도 그대로 비밀이다
+  @Column({ type: 'boolean', default: false })
+  secret!: boolean;
+
   @Column({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt!: Date;
 }

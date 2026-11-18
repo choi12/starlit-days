@@ -23,6 +23,7 @@ import {
   guestbookIcon,
   heart,
   letter,
+  lockIcon,
   miniJar,
   newsDot,
   pet,
@@ -502,12 +503,13 @@ test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
   assert.equal(g.flat().filter((c) => c !== null).length, 12);
 });
 
-test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람은 정한 크기에 빠진 색이 없고, 집과 휴지통은 좌우가 대칭이다', () => {
+test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람·자물쇠는 정한 크기에 빠진 색이 없고, 집·휴지통·자물쇠는 좌우가 대칭이다', () => {
   for (const [name, g, w, h] of [
     ['말풍선', guestbookIcon(), 10, 9],
     ['친구', friendIcon(), 12, 10],
     ['집', visitIcon(), 10, 9],
     ['휴지통', trashIcon(), 9, 10],
+    ['자물쇠', lockIcon(), 9, 10],
   ] as const) {
     assert.equal(g.length, h, `${name} 높이`);
     g.forEach((row, y) => {
@@ -516,7 +518,7 @@ test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람은 정�
         assert.notEqual(c, MISSING, `${name} ${y}줄 빠진 색`);
     });
   }
-  for (const g of [visitIcon(), trashIcon()])
+  for (const g of [visitIcon(), trashIcon(), lockIcon()])
     g.forEach((row, y) =>
       assert.deepEqual(row, [...row].reverse(), `${y}줄 좌우`),
     );
