@@ -1,5 +1,6 @@
 // 다른 회원의 「⋯」 메뉴. 아래에서 뜨는 창에 「신고하기」와 「차단하기」를 둔다. 신고는 같은 창에서 사유를 고르면 바로 보내고,
-// 보낸 뒤 차단할지 묻는다. 차단은 확인 창을 거친다. 이웃 방 주인, 방명록 글을 쓴 이웃, 소식의 응원한 이웃이 같이 쓴다
+// 보낸 뒤 차단할지 묻는다. 차단은 확인 창을 거친다. 이웃 방 주인, 방명록 글을 쓴 이웃, 소식의 응원한 이웃이 같이 쓴다.
+// 친구 화면의 친구는 맨 위에 「친구 끊기」(확인 창을 거친다)가 더 있다
 import {
   REPORT_REASON_LABELS,
   REPORT_REASONS,
@@ -10,6 +11,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { unfriend as unfriendMember } from '../friends/api';
 import { confirm } from '../ui/confirm';
 import { Sheet } from '../ui/sheet';
 import { colors, styles } from '../ui/styles';
@@ -25,6 +27,8 @@ type Props = {
   onClose: () => void;
   // 차단한 뒤에 부른다. 메뉴는 이미 닫혔다
   onBlocked: (member: MenuMember) => void;
+  // 넘기면 방 열쇠로 가리킨 회원에게 「친구 끊기」를 보이고, 끊은 뒤(이미 친구가 아니었어도) 부른다. 메뉴는 이미 닫혔다
+  onUnfriended?: (member: MenuMember) => void;
 };
 
 // 처음 메뉴, 신고 사유 고르기, 신고를 보낸 뒤
@@ -39,7 +43,12 @@ function menuError(error: unknown): string {
   return errorMessage(error);
 }
 
-export function MemberMenu({ member, onClose, onBlocked }: Props) {
+export function MemberMenu({
+  member,
+  onClose,
+  onBlocked,
+  onUnfriended,
+}: Props) {
   const { withSession } = useAuth();
   // 닫히는 동안에도 제목과 단계가 남게 마지막으로 연 회원을 둔다. 새로 열면 처음 메뉴부터다
   const [shown, setShown] = useState(member);
@@ -98,6 +107,33 @@ export function MemberMenu({ member, onClose, onBlocked }: Props) {
     }
   }
 
+  // 확인 창은 메뉴를 연 채로 띄우고, 끊은 뒤에 메뉴를 닫는다. 다른 기기에서 먼저 끊었으면(404) 끊은 것과 같다
+  async function unfriend(roomKey: string) {
+    if (!member) return;
+    const ok = await confirm(
+      `${member.name}님과 친구를 끊을까요?`,
+      '서로의 친구 목록에서 빠져요. 상대에게는 알리지 않아요.',
+      '끊기',
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await withSession((token) => unfriendMember(token, roomKey)).catch(
+        (caught: unknown) => {
+          if (!(caught instanceof ApiError && caught.status === 404))
+            throw caught;
+        },
+      );
+      close();
+      onUnfriended?.(member);
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const blockButton = (
     <Pressable
       accessibilityRole="button"
@@ -110,11 +146,26 @@ export function MemberMenu({ member, onClose, onBlocked }: Props) {
     </Pressable>
   );
   const post = shown !== null && 'guestbookEntryId' in shown.target;
+  const friendKey =
+    onUnfriended && shown !== null && 'roomKey' in shown.target
+      ? shown.target.roomKey
+      : null;
 
   return (
     <Sheet visible={member !== null} title={shown?.name ?? ''} onClose={close}>
       {step === 'menu' && (
         <>
+          {friendKey !== null && (
+            <Pressable
+              accessibilityRole="button"
+              aria-disabled={busy}
+              disabled={busy}
+              onPress={() => void unfriend(friendKey)}
+              style={[styles.quietButton, busy && styles.disabled]}
+            >
+              <Text style={styles.quietButtonText}>친구 끊기</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             disabled={busy}

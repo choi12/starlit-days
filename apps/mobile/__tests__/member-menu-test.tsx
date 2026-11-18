@@ -1,4 +1,5 @@
-// 다른 회원 「⋯」 메뉴의 신고 흐름(사유 고르기, 보낸 뒤 차단할지 묻기, 실패 안내, 다시 열면 처음 메뉴)을 확인하는 테스트
+// 다른 회원 「⋯」 메뉴의 신고 흐름(사유 고르기, 보낸 뒤 차단할지 묻기, 실패 안내, 다시 열면 처음 메뉴)과
+// 친구 화면의 친구에게만 있는 「친구 끊기」(확인 창, 이미 끊긴 친구, 실패 안내)를 확인하는 테스트
 import { REPORT_REASON_LABELS, REPORT_REASONS } from '@starlit-days/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -155,4 +156,108 @@ test('닫았다가 다른 이웃으로 다시 열면 처음 메뉴부터다', as
   await rerenderMenu({ ...WRITER });
   expect(button('신고하기')).toBeOnTheScreen();
   expect(screen.queryByText(/신고했어요/)).toBeNull();
+});
+
+describe('친구 끊기', () => {
+  const FRIEND: MenuMember = {
+    name: '별빛',
+    target: { roomKey: 'abcdefghijklmnop' },
+  };
+  const onUnfriended = jest.fn();
+
+  // 친구 끊기는 unfriend 상태 코드로, 나머지는 204로 답하는 가짜 서버
+  function serveUnfriend(unfriend = 204) {
+    return mockApi((_method, path) =>
+      path.startsWith('/me/friends/')
+        ? [unfriend, unfriend === 204 ? undefined : { error: 'boom' }]
+        : [204],
+    );
+  }
+
+  async function renderFriendMenu(member: MenuMember | null = FRIEND) {
+    await render(
+      <SafeArea>
+        <MemberMenu
+          member={member}
+          onClose={onClose}
+          onBlocked={onBlocked}
+          onUnfriended={onUnfriended}
+        />
+      </SafeArea>,
+    );
+  }
+
+  test('끊은 뒤 부를 함수를 넘기면 방 열쇠로 가리킨 회원에게만 「친구 끊기」가 맨 위에 있다', async () => {
+    await renderFriendMenu();
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.indexOf(button('친구 끊기'))).toBeGreaterThanOrEqual(0);
+    expect(buttons.indexOf(button('친구 끊기'))).toBeLessThan(
+      buttons.indexOf(button('신고하기')),
+    );
+    await screen.unmount();
+
+    // 끊은 뒤 부를 함수가 없으면(다른 화면) 친구여도 없다
+    await renderMenu(FRIEND);
+    expect(screen.queryByRole('button', { name: '친구 끊기' })).toBeNull();
+    await screen.unmount();
+
+    // 열쇠가 아닌 자리는 가리킬 친구가 없다
+    await renderFriendMenu(ROOM_OWNER);
+    expect(screen.queryByRole('button', { name: '친구 끊기' })).toBeNull();
+  });
+
+  test('확인 창을 거쳐 그 열쇠로 끊고 메뉴를 닫는다', async () => {
+    const calls = serveUnfriend();
+    mockConfirm.mockResolvedValue(true);
+    await renderFriendMenu();
+
+    await act(() => fireEvent.press(button('친구 끊기')));
+    expect(mockConfirm).toHaveBeenCalledWith(
+      '별빛님과 친구를 끊을까요?',
+      '서로의 친구 목록에서 빠져요. 상대에게는 알리지 않아요.',
+      '끊기',
+    );
+    expect(calls).toEqual([
+      {
+        method: 'DELETE',
+        path: '/me/friends/abcdefghijklmnop',
+        authorization: 'Bearer session-1',
+        body: undefined,
+      },
+    ]);
+    expect(onClose).toHaveBeenCalled();
+    expect(onUnfriended).toHaveBeenCalledWith(FRIEND);
+  });
+
+  test('확인 창에서 취소하면 끊지 않고 메뉴가 그대로다', async () => {
+    const calls = serveUnfriend();
+    mockConfirm.mockResolvedValue(false);
+    await renderFriendMenu();
+
+    await act(() => fireEvent.press(button('친구 끊기')));
+    expect(calls).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUnfriended).not.toHaveBeenCalled();
+  });
+
+  test('다른 기기에서 먼저 끊었으면(404) 끊은 것과 같고, 끊지 못하면 알리고 메뉴가 그대로다', async () => {
+    serveUnfriend(404);
+    mockConfirm.mockResolvedValue(true);
+    await renderFriendMenu();
+    await act(() => fireEvent.press(button('친구 끊기')));
+    expect(onUnfriended).toHaveBeenCalledWith(FRIEND);
+    await screen.unmount();
+    jest.clearAllMocks();
+
+    serveUnfriend(500);
+    mockConfirm.mockResolvedValue(true);
+    await renderFriendMenu();
+    await act(() => fireEvent.press(button('친구 끊기')));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.',
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUnfriended).not.toHaveBeenCalled();
+    expect(button('친구 끊기')).toBeEnabled();
+  });
 });

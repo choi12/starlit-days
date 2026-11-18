@@ -38,7 +38,8 @@ export type PetNames = Partial<Record<PetKind, string | null>>;
 // avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다.
 // nickname이 null이면 아직 닉네임을 짓지 않았고, rulesVersion은 가장 최근에 동의한 이용 규칙 판이다(없으면 null).
 // nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 아직 새로 짓지 않았다는 뜻이다.
-// suspension은 관리자가 정지한 회원의 끝나는 때와 어긴 이용 규칙이고, 있으면 정지 화면만 보인다
+// suspension은 관리자가 정지한 회원의 끝나는 때와 어긴 이용 규칙이고, 있으면 정지 화면만 보인다.
+// friends는 친구 화면에서 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다
 export type Me = {
   id: number;
   createdAt: string;
@@ -50,6 +51,7 @@ export type Me = {
   petNames: PetNames;
   dayStartHour: number | null;
   timeZone: string | null;
+  friends: boolean;
 };
 
 export type DaySettings = { dayStartHour: number; timeZone: string };
