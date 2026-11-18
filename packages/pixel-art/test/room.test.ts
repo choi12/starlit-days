@@ -17,6 +17,7 @@ import {
   WARDROBE,
   avatarPerson,
   bubbleTail,
+  friendIcon,
   gear,
   glassJar,
   guestbookIcon,
@@ -501,9 +502,10 @@ test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
   assert.equal(g.flat().filter((c) => c !== null).length, 12);
 });
 
-test('방명록 말풍선·놀러 옴 집·휴지통은 정한 크기에 빠진 색이 없고, 집과 휴지통은 좌우가 대칭이다', () => {
+test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람은 정한 크기에 빠진 색이 없고, 집과 휴지통은 좌우가 대칭이다', () => {
   for (const [name, g, w, h] of [
     ['말풍선', guestbookIcon(), 10, 9],
+    ['친구', friendIcon(), 12, 10],
     ['집', visitIcon(), 10, 9],
     ['휴지통', trashIcon(), 9, 10],
   ] as const) {
@@ -522,6 +524,30 @@ test('방명록 말풍선·놀러 옴 집·휴지통은 정한 크기에 빠진 
   const bubble = guestbookIcon();
   assert.notEqual(bubble[7][3], null);
   assert.equal(bubble[7][7], null);
+});
+
+test('친구 두 사람은 뒤 보라·앞 크림이고, 앞사람 윤곽선이 두 사람을 갈라 두 색이 맞닿지 않는다', () => {
+  const g = friendIcon();
+  const BACK = '#9c8fe0';
+  const FRONT = '#fff4dc';
+  assert.ok(g.flat().includes(BACK));
+  assert.ok(g.flat().includes(FRONT));
+  g.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c !== FRONT) return;
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
+        assert.notEqual(g[y + dy]?.[x + dx], BACK, `${x},${y}`);
+    }),
+  );
+  // 앞사람이 오른쪽 아래에 있고, 두 사람이 겹치는 칸은 앞사람이 덮는다
+  assert.equal(g[6][6], FRONT);
+  assert.equal(g[9][4], null);
+  assert.equal(g[0][11], null);
 });
 
 test('리본 끝 조각은 6×20칸 한 색이고, 바깥쪽 가운데만 4칸 깊이로 파이며, 오른쪽은 왼쪽을 뒤집은 것이다', () => {

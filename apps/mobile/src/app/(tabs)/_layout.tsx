@@ -1,8 +1,14 @@
-// 로그인한 회원의 하단 탭(「오늘」·「내 방」·「이웃」). 앱이 직접 그리는 자바스크립트 탭이라 세 플랫폼이 같게 보인다
+// 로그인한 회원의 하단 탭(「오늘」·「내 방」·「이웃」). 앱이 직접 그리는 자바스크립트 탭이라 세 플랫폼이 같게 보인다.
+// 본 적 없는 친구 소식이 있으면 「이웃」 탭 아이콘에 소식 버튼과 같은 빨간 점을 겹친다
+import { newsDot } from '@starlit-days/pixel-art';
 import { Tabs } from 'expo-router/js-tabs';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useFriendNews } from '../../friends/friend-news-context';
+import { PixelArt } from '../../ui/pixel-art';
 import { ListIcon, SproutIcon, WindowIcon } from '../../ui/tab-icons';
 import { colors, fonts } from '../../ui/styles';
+
+const DOT = newsDot();
 
 const TAB_COUNT = 3;
 // iOS는 탭 버튼을 button 역할로 두고 위치를 「오늘, tab, 1 of 2」처럼 영어로 읽힌다. 한국어로 바꿔 둔다
@@ -13,6 +19,10 @@ const iosTabLabel = (title: string, position: number) =>
     : undefined;
 
 export default function TabsLayout() {
+  const [friendNews] = useFriendNews();
+  // 새 소식은 탭 이름 뒤에 붙여 읽힌다. Android·웹은 이름을 따로 주지 않으면 제목만 읽는다
+  const neighborsTitle = friendNews ? '이웃, 새 친구 소식 있음' : '이웃';
+
   return (
     <Tabs
       screenOptions={{
@@ -55,12 +65,30 @@ export default function TabsLayout() {
         name="neighbors"
         options={{
           title: '이웃',
-          tabBarAccessibilityLabel: iosTabLabel('이웃', 3),
+          tabBarAccessibilityLabel:
+            iosTabLabel(neighborsTitle, 3) ??
+            (friendNews ? neighborsTitle : undefined),
           tabBarIcon: ({ color, size }) => (
-            <WindowIcon color={color} size={size} />
+            <View>
+              <WindowIcon color={color} size={size} />
+              {friendNews && (
+                <View testID="neighbors-tab-dot" style={local.dot}>
+                  <PixelArt grid={DOT} cell={2} />
+                </View>
+              )}
+            </View>
           ),
         }}
       />
     </Tabs>
   );
 }
+
+const local = StyleSheet.create({
+  // 창문 선 아이콘 오른쪽 위 모서리에 조금 겹친다
+  dot: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+  },
+});

@@ -1,5 +1,6 @@
 // 「내 방」 탭. 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·소식·설정 버튼, 그 아래 오른쪽에 「방명록」 버튼을 둔다.
 // 소식 화면에서 보지 않은 방문·응원이 있으면 소식 버튼에, 내 방명록에서 보지 않은 글이 있으면 「방명록」 버튼에 빨간 점이 뜬다.
+// 친구 화면에서 보지 않은 친구 소식은 받은 방 응답으로 하단 「이웃」 탭 아이콘의 점을 고친다.
 // 열 때마다 그동안 모은 별을 병에 떨어뜨리고, 펫이 아직 이름을 묻지 않았으면 그 뒤에 묻는다(누르면 이름 창).
 // 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import { useFriendNews } from '../../friends/friend-news-context';
 import {
   GuestbookButton,
   belowGuestbookButton,
@@ -48,6 +50,7 @@ const NO_ITEMS: PlacedItem[] = [];
 
 export default function RoomScreen() {
   const { me, reloadMe, withSession, savePetName } = useAuth();
+  const [, setFriendNews] = useFriendNews();
   const [room, setRoom] = useState<api.Room | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
@@ -90,6 +93,7 @@ export default function RoomScreen() {
       (next) => {
         if (request !== latest.current) return;
         setRoom(next);
+        setFriendNews(next.friends);
         setError(null);
       },
       (caught: unknown) => {

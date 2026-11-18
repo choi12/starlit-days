@@ -1,7 +1,8 @@
 // 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 아래 이름 리본, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
 // 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
 // 펫을 누르면 말없이 동작만 하고, 「방명록」으로 그 칸의 방명록을 열고, 「⋯」 메뉴로 주인을 차단하면 건물로 돌아가고, 돌아가기로 건물로 돌아가며,
-// 방 열쇠로 연 방은 그 열쇠로 받고·응원하고·방명록을 열고·차단하는지 확인하는 테스트
+// 친구 버튼이 주인과의 사이에 따라 신청·받아 주기를 보내거나 누를 수 없고, 한도면 까닭을 알리며,
+// 방 열쇠로 연 방은 그 열쇠로 받고·응원하고·친구 신청하고·방명록을 열고·차단하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
   DEFAULT_AVATARS,
@@ -76,16 +77,29 @@ function neighborRoom(overrides: Partial<NeighborRoom> = {}): NeighborRoom {
     stars: 37,
     items: [{ kind: 'pot', slot: 1, days: 3 }],
     cheered: false,
+    friend: 'none',
     ...overrides,
   };
 }
 
 type Reply = NeighborRoom | [number] | null;
-// 방문 요청에는 visits를, 응원 요청에는 cheers를 차례로 돌려주는 가짜 서버(마지막 답은 계속 준다).
+// 친구 신청의 답. [상태 코드, 오류 코드]면 그 오류를 준다
+type FriendReply = { status: 'sent' | 'friends' } | [number, string];
+// 방문 요청에는 visits를, 응원 요청에는 cheers를, 친구 신청에는 friends를 차례로 돌려주는 가짜 서버(마지막 답은 계속 준다).
 // 상태 코드 배열이면 그 오류를 준다. 차단은 늘 성공한다
-function serve(visits: Reply[], cheers: Reply[] = [null]) {
+function serve(
+  visits: Reply[],
+  cheers: Reply[] = [null],
+  friends: FriendReply[] = [{ status: 'sent' }],
+) {
   return mockApi((method, path) => {
     if (path === '/me/blocks') return [204];
+    if (path.endsWith('/friend-request')) {
+      const reply = friends.length > 1 ? friends.shift()! : friends[0];
+      return Array.isArray(reply)
+        ? [reply[0], { error: reply[1] }]
+        : [200, reply];
+    }
     const list = method === 'POST' ? visits : cheers;
     const reply = list.length > 1 ? list.shift()! : list[0];
     if (Array.isArray(reply)) return [reply[0], { error: 'not-found' }];
@@ -313,6 +327,98 @@ test('돌아가기로 건물로 돌아간다', async () => {
   expect(mockRouter.back).toHaveBeenCalled();
 });
 
+describe('친구 버튼', () => {
+  const friendButton = (name: string) => screen.getByRole('button', { name });
+
+  test('친구 사이가 아니면 「친구 신청」을 눌러 그 칸으로 신청하고, 「신청했어요」로 바뀌어 누를 수 없다', async () => {
+    const calls = serve([neighborRoom()]);
+    await renderVisit();
+    await screen.findByTestId('visit-guest');
+    expect(friendButton('친구 신청')).toBeEnabled();
+
+    await act(() => fireEvent.press(friendButton('친구 신청')));
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      'POST /me/neighbors/3/visits',
+      'PUT /me/neighbors/3/friend-request',
+    ]);
+    expect(friendButton('신청했어요')).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('주인이 나에게 신청했으면 「받아 주기」를 눌러 같은 요청으로 친구가 되고 「친구」가 되어 누를 수 없다', async () => {
+    const calls = serve(
+      [neighborRoom({ friend: 'received' })],
+      [null],
+      [{ status: 'friends' }],
+    );
+    await renderVisit();
+
+    await act(async () =>
+      fireEvent.press(await screen.findByRole('button', { name: '받아 주기' })),
+    );
+    expect(calls.at(-1)).toMatchObject({
+      method: 'PUT',
+      path: '/me/neighbors/3/friend-request',
+    });
+    expect(friendButton('친구')).toBeDisabled();
+  });
+
+  test('이미 신청했거나 친구면 처음부터 누를 수 없다', async () => {
+    serve([neighborRoom({ friend: 'sent' })]);
+    await renderVisit();
+    expect(
+      await screen.findByRole('button', { name: '신청했어요' }),
+    ).toBeDisabled();
+    await screen.unmount();
+
+    serve([neighborRoom({ friend: 'friends' })]);
+    await renderVisit();
+    expect(await screen.findByRole('button', { name: '친구' })).toBeDisabled();
+  });
+
+  test('받기 전에는 친구 버튼이 없다', async () => {
+    // 답하지 않는 서버
+    globalThis.fetch = jest.fn(() => new Promise(() => {})) as typeof fetch;
+    await renderVisit();
+    expect(screen.queryByRole('button', { name: '친구 신청' })).toBeNull();
+  });
+
+  test.each([
+    [
+      409,
+      'friend-limit',
+      '친구는 100명까지예요. 친구를 끊으면 새 친구를 맺을 수 있어요.',
+    ],
+    [
+      409,
+      'their-friend-limit',
+      '이 이웃은 친구가 가득 차서 지금은 친구가 될 수 없어요.',
+    ],
+    [
+      429,
+      'daily-limit',
+      '24시간 동안 보낼 수 있는 친구 신청을 모두 보냈어요. 나중에 다시 해 주세요.',
+    ],
+    [
+      404,
+      'not-found',
+      '이 이웃은 이제 건물에 없어요. 건물로 돌아가 다시 골라 주세요.',
+    ],
+    [500, 'boom', '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.'],
+  ])(
+    '신청이 %s %s로 실패하면 까닭을 알리고 버튼은 그대로다',
+    async (status, code, message) => {
+      serve([neighborRoom()], [null], [[status, code]]);
+      await renderVisit();
+      await screen.findByTestId('visit-guest');
+
+      await act(() => fireEvent.press(friendButton('친구 신청')));
+      expect(screen.getByRole('alert')).toHaveTextContent(message);
+      expect(friendButton('친구 신청')).toBeEnabled();
+    },
+  );
+});
+
 describe('방 열쇠로 연 방', () => {
   const requests = (calls: { method: string; path: string }[]) =>
     calls.map(({ method, path }) => `${method} ${path}`);
@@ -340,6 +446,20 @@ describe('방 열쇠로 연 방', () => {
       '이 이웃의 방은 지금 열 수 없어요.',
     );
     expect(screen.queryByTestId('visit-guest')).toBeNull();
+  });
+
+  test('그 열쇠로 친구 신청을 보낸다', async () => {
+    const calls = serve([neighborRoom()]);
+    await renderVisit(KeyVisitScreen);
+    await act(async () =>
+      fireEvent.press(await screen.findByRole('button', { name: '친구 신청' })),
+    );
+
+    expect(requests(calls)).toEqual([
+      'POST /rooms/abcdefghijklmnop/visits',
+      'PUT /rooms/abcdefghijklmnop/friend-request',
+    ]);
+    expect(screen.getByRole('button', { name: '신청했어요' })).toBeDisabled();
   });
 
   test('「방명록」으로 그 열쇠의 방명록을 주인 닉네임과 함께 연다', async () => {

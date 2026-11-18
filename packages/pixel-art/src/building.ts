@@ -1,4 +1,4 @@
-// 앱 「이웃」 탭의 높은 건물 그림: 화면 크기에 맞춘 밤하늘·건물·길의 배치와 배경, 내 창문 하나와 이웃 창문들
+// 앱 「이웃」 탭의 높은 건물 그림: 화면 크기에 맞춘 밤하늘·건물·길의 배치와 배경, 내 창문 하나와 이웃 창문들, 친구 목록의 창문
 import {
   blank,
   blendOn,
@@ -125,6 +125,27 @@ const LIT_LOOKS: [WindowKind, WindowView?, number?][] = [
   ['cream', 'plant', 3],
 ];
 
+// 틀·창턱까지 그린 창문 하나((w+2)×(h+2)칸, 창은 (1, 1)부터 w×h). 켜진 창만 틀을 두르고,
+// 꺼진 창은 틀 자리를 비워 뒤 바탕이 보이게 한다. 맨 아랫줄은 창턱이다
+function framedWindow(
+  kind: WindowKind,
+  w: number,
+  h: number,
+  view?: WindowView,
+  vx?: number,
+): Grid {
+  const g = blank(w + 2, h + 2);
+  if (kind !== 'off') for (const row of g) row.fill('#6e5a78');
+  place(g, windowPane(kind, w, h), 1, 1);
+  if (view) blendOn(g, windowView(view, w, h, vx), 1, 1);
+  g[h + 1].fill(kind === 'off' ? '#4a437f' : '#6b66ba');
+  return g;
+}
+
+// 친구 목록 줄의 창문 13×14칸. 오늘 할 일을 끝낸 친구는 불 켜진 창 안에 사람 그림자, 아니면 꺼진 창이다
+export const friendWindow = (lit: boolean): Grid =>
+  lit ? framedWindow('on', 11, 12, 'person', 2) : framedWindow('off', 11, 12);
+
 // 빈 방: 끝까지 내린 블라인드
 function blinds(w: number, h: number): Grid {
   const g = blank(w, h);
@@ -209,18 +230,7 @@ export function buildingBackground(
     kind: WindowKind,
     view?: WindowView,
     vx?: number,
-  ) => {
-    if (kind !== 'off') fill(s.x - 1, s.y - 1, s.w + 2, s.h + 2, '#6e5a78');
-    place(g, windowPane(kind, s.w, s.h), s.x, s.y);
-    if (view) blendOn(g, windowView(view, s.w, s.h, vx), s.x, s.y);
-    fill(
-      s.x - 1,
-      s.y + s.h,
-      s.w + 2,
-      1,
-      kind === 'off' ? '#4a437f' : '#6b66ba',
-    );
-  };
+  ) => place(g, framedWindow(kind, s.w, s.h, view, vx), s.x - 1, s.y - 1);
   l.neighbors.forEach((s, i) => {
     const lit = neighbors[i];
     if (lit === true) {

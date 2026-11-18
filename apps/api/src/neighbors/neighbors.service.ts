@@ -1,12 +1,10 @@
-// 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는·차단한 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
+// 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는·차단한 이웃과 친구가 된 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
-import { todayFor } from '../todos/days.js';
-import { TodoCompletion } from '../todos/todo-completion.entity.js';
-import { Todo } from '../todos/todo.entity.js';
+import { litToday } from '../todos/lit-today.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { User } from '../users/user.entity.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
@@ -154,7 +152,7 @@ export class NeighborsService {
   }
 
   // 나를 뺀 이웃 후보(모습과 닉네임이 있고, ACTIVE_MS 안에 할 일을 끝냈거나 가입한 회원)를 무작위로 limit명까지.
-  // 어느 쪽이든 차단한 회원은 후보가 아니라서, 지금 이웃이면 쉬는 이웃처럼 빠진다.
+  // 어느 쪽이든 차단한 회원과 내 친구(건물에는 추천 이웃만 둔다)는 후보가 아니라서, 지금 이웃이면 쉬는 이웃처럼 빠진다.
   // among을 주면 그 회원들 가운데서만, exclude를 주면 그 회원들을 빼고 고른다
   private async pick(
     manager: EntityManager,
@@ -175,6 +173,10 @@ export class NeighborsService {
       .where('avatar.userId <> :userId', { userId })
       .andWhere('user.nickname IS NOT NULL')
       .andWhere(`NOT ${blockedBetween('avatar.userId', ':userId')}`)
+      // 친구 사이는 양쪽에 줄이 있어 내 줄만 본다
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM `friendships` `friendship` WHERE `friendship`.`user_id` = :userId AND `friendship`.`friend_id` = `avatar`.`user_id`)',
+      )
       .andWhere(
         new Brackets((active) =>
           active
@@ -193,43 +195,17 @@ export class NeighborsService {
     return rows.map(({ id }) => id);
   }
 
-  // 나와 이웃마다 그 회원의 오늘 날짜로 끝낸 기록이 있으면 불이 켜진다(지운 할 일의 기록도 센다).
-  // 하루 시각을 아직 고르지 않은 회원은 할 일이 없어 꺼져 있다
+  // 나와 이웃마다 그 회원의 오늘 날짜로 끝낸 기록이 있으면 불이 켜진다
   private async lights(
     userId: number,
     placements: Placement[],
     now: Date,
   ): Promise<Building> {
-    const { manager } = this.dataSource;
-    const members = await manager.find(User, {
-      select: { id: true, timeZone: true, dayStartHour: true },
-      where: { id: In([userId, ...placements.map((p) => p.neighborId)]) },
-    });
-    const days = members.flatMap(({ id, timeZone, dayStartHour }) =>
-      timeZone === null || dayStartHour === null
-        ? []
-        : [{ id, today: todayFor(now, timeZone, dayStartHour) }],
+    const lit = await litToday(
+      this.dataSource.manager,
+      [userId, ...placements.map((p) => p.neighborId)],
+      now,
     );
-    const lit = new Set<number>();
-    if (days.length > 0) {
-      const rows = await manager
-        .createQueryBuilder(TodoCompletion, 'completion')
-        .innerJoin(Todo, 'todo', 'todo.id = completion.todoId')
-        .select('todo.userId', 'id')
-        .distinct(true)
-        .where(
-          new Brackets((either) =>
-            days.forEach(({ id, today }, i) =>
-              either.orWhere(
-                `(todo.userId = :member${i} AND completion.date = :today${i})`,
-                { [`member${i}`]: id, [`today${i}`]: today },
-              ),
-            ),
-          ),
-        )
-        .getRawMany<{ id: number }>();
-      for (const { id } of rows) lit.add(id);
-    }
     const neighbors: (BuildingWindow | null)[] = Array.from(
       { length: BUILDING_NEIGHBORS },
       () => null,

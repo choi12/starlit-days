@@ -154,6 +154,7 @@ describe('내 방', () => {
       items: [{ kind: 'pot', slot: 0, days: 0 }],
       news: false,
       guestbook: false,
+      friends: false,
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });

@@ -66,6 +66,7 @@ const ME = {
   petNames: {},
   dayStartHour: 0,
   timeZone: 'Asia/Seoul',
+  friends: false,
 };
 const NEW_ME = {
   ...ME,

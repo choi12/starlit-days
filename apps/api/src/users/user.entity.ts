@@ -79,6 +79,16 @@ export class User {
   })
   guestbookSeenAt!: Date | null;
 
+  // 친구 화면에서 마지막으로 본 친구 소식(받은 신청, 내 신청을 받아 준 친구)의 시각. 이보다 늦은 소식이 있으면
+  // 「친구」 버튼과 「이웃」 탭 아이콘에 점이 뜬다. 비어 있으면 아직 친구 화면을 본 적이 없다
+  @Column({
+    name: 'friends_seen_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  friendsSeenAt!: Date | null;
+
   // 다른 회원에게 보이는 이름(그림 패키지 normalizeName으로 맞추고 금칙어를 거친 것). 겹쳐도 된다.
   // 비어 있으면 아직 짓지 않은 회원이라 남의 건물에 새로 들어가지 않는다
   @Column({ type: 'varchar', length: NAME_MAX_LENGTH, nullable: true })

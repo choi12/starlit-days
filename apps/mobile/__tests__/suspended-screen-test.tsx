@@ -56,6 +56,7 @@ beforeEach(() => {
     petNames: {},
     dayStartHour: 0,
     timeZone: 'Asia/Seoul',
+    friends: false,
   };
 });
 
