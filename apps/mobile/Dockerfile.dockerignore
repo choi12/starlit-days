@@ -1,0 +1,14 @@
+# 체험판 이미지 빌드에 필요한 파일만 보낸다
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/mobile
+!packages/shared
+!packages/pixel-art
+**/node_modules
+**/dist
+**/.expo
+**/.env*
+apps/mobile/ios
+apps/mobile/android
