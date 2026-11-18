@@ -56,6 +56,7 @@ beforeEach(() => {
     petNames: {},
     dayStartHour: null,
     timeZone: null,
+    handle: 'user_3f9a0c7b21',
     friends: false,
   };
 });

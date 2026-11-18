@@ -1,4 +1,4 @@
-// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, type AlertButton, Linking } from 'react-native';
@@ -49,11 +49,12 @@ beforeEach(() => {
     petNames: {},
     dayStartHour: 0,
     timeZone: 'Asia/Seoul',
+    handle: 'user_3f9a0c7b21',
     friends: false,
   };
 });
 
-test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 차단한 이웃, 이용 규칙을 보이고 그 화면으로 간다', async () => {
+test('캐릭터 꾸미기, 지금 닉네임·핸들과 하루 시각, 차단한 이웃, 이용 규칙을 보이고 그 화면으로 간다', async () => {
   await render(<SettingsScreen />);
   expect(screen.getByRole('header')).toHaveTextContent('설정');
 
@@ -64,6 +65,11 @@ test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 차단한 이웃, 
   expect(nickname).toHaveTextContent('닉네임별빛');
   await fireEvent.press(nickname);
   expect(mockRouter.push).toHaveBeenLastCalledWith('/nickname');
+
+  const handle = button(/핸들/);
+  expect(handle).toHaveTextContent('핸들@user_3f9a0c7b21');
+  await fireEvent.press(handle);
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/handle');
 
   await fireEvent.press(button('이용 규칙'));
   expect(mockRouter.push).toHaveBeenLastCalledWith('/rules');

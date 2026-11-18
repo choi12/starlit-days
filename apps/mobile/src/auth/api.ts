@@ -48,6 +48,8 @@ export type Me = {
   nickname: string | null;
   nicknameRemoved: boolean;
   rulesVersion: string | null;
+  // 친구가 나를 찾는 핸들(@ 없이 소문자). 가입할 때 서버가 만들어 늘 있다
+  handle: string;
   petNames: PetNames;
   dayStartHour: number | null;
   timeZone: string | null;
@@ -134,6 +136,11 @@ export function agreeToRules(token: string, version: string): Promise<void> {
 // 처음 지을 때와 바꿀 때 같은 요청이다. 금칙어가 있으면 400 banned-word, 지금 판에 동의하지 않았으면 409 rules-required다
 export function saveNickname(token: string, nickname: string): Promise<void> {
   return request('PUT', '/me/nickname', { token, body: { nickname } });
+}
+
+// 설정에서 바꾼다. 금칙어가 있으면 400 banned-word, 다른 회원이 쓰고 있으면 409 handle-taken이다
+export function saveHandle(token: string, handle: string): Promise<void> {
+  return request('PUT', '/me/handle', { token, body: { handle } });
 }
 
 // 처음 고를 때, 설정에서 바꿀 때, 기기 시간대가 바뀌었을 때 같은 요청이다

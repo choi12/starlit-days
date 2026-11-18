@@ -1,4 +1,4 @@
-// 친구 api(친구 목록과 받은·보낸 신청 받기, 본 시각 남기기, 받아 주기·거절·취소, 친구 끊기)를 부른다. 신청은 방 화면 자리로 보내서 neighbors/api.ts에 있다
+// 친구 api(친구 목록과 받은·보낸 신청 받기, 본 시각 남기기, 받아 주기·거절·취소, 친구 끊기, 핸들로 찾기)를 부른다. 신청은 방 화면 자리로 보내서 neighbors/api.ts에 있다
 import type { Avatar } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
@@ -58,4 +58,19 @@ export function cancelRequest(token: string, id: number): Promise<void> {
 // 서로의 친구 목록에서 빠진다. 상대에게는 알리지 않는다. 이미 친구가 아니면 404다
 export function unfriend(token: string, roomKey: string): Promise<void> {
   return request('DELETE', `/me/friends/${roomKey}`, { token });
+}
+
+// 핸들로 찾은 회원. roomKey로 그 방을 열어 신청한다
+export type HandleMatch = {
+  avatar: Avatar;
+  nickname: string | null;
+  roomKey: string;
+};
+
+// normalizeHandle로 맞춘 핸들. 없거나, 내 핸들이거나, 서로 차단한 사이면 404다
+export function findHandle(
+  token: string,
+  handle: string,
+): Promise<HandleMatch> {
+  return request('GET', `/handles/${handle}`, { token });
 }

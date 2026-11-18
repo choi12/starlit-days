@@ -56,6 +56,7 @@ beforeEach(() => {
     petNames: {},
     dayStartHour: 0,
     timeZone: 'Asia/Seoul',
+    handle: 'user_3f9a0c7b21',
     friends: false,
   };
 });
