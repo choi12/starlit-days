@@ -23,12 +23,14 @@ export type AuthResult =
 export type PetNames = Partial<Record<PetKind, string | null>>;
 
 // avatar가 null이면 아직 나·펫 모습을, dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다.
-// nickname이 null이면 아직 닉네임을 짓지 않았고, rulesVersion은 가장 최근에 동의한 이용 규칙 판이다(없으면 null)
+// nickname이 null이면 아직 닉네임을 짓지 않았고, rulesVersion은 가장 최근에 동의한 이용 규칙 판이다(없으면 null).
+// nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 아직 새로 짓지 않았다는 뜻이다
 export type Me = {
   id: number;
   createdAt: string;
   avatar: Avatar | null;
   nickname: string | null;
+  nicknameRemoved: boolean;
   rulesVersion: string | null;
   petNames: PetNames;
   dayStartHour: number | null;

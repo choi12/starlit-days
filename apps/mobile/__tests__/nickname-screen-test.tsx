@@ -1,6 +1,6 @@
 // 닉네임 화면이 가입 흐름에서는 이용 규칙을 보여 주고 동의 체크 뒤 동의 → 닉네임 순서로 저장해 다음 화면으로 가고,
 // 규칙의 판이 바뀌면 지은 닉네임을 채워 다시 동의받고, 설정에서 열면 닉네임만 바꿔 뒤로 가며, 규칙에 맞지 않거나 서버가 받지 않으면 알리는지 확인하는 테스트
-import { RULES } from '@starlit-days/shared';
+import { RULES, RULES_VERSION } from '@starlit-days/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import NicknameScreen from '../src/app/nickname';
@@ -50,6 +50,7 @@ beforeEach(() => {
     createdAt: '2026-11-15T03:00:00.000Z',
     avatar: null,
     nickname: null,
+    nicknameRemoved: false,
     rulesVersion: null,
     petNames: {},
     dayStartHour: null,
@@ -67,6 +68,7 @@ test('처음에는 이용 규칙을 보여 주고, 동의를 체크해야 「다
   }
   expect(screen.getByText(/나중에 설정에서 바꿀 수 있어요/)).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+  expect(screen.queryByText(/닉네임을 지웠어요/)).toBeNull();
 
   await fireEvent.changeText(input(), '별빛');
   expect(button('다음')).toBeDisabled();
@@ -121,6 +123,31 @@ test('이용 규칙의 판이 바뀌어 다시 열리면 지은 닉네임을 채
   await fireEvent.press(button('다음'));
   expect(mockAgreeToRules).toHaveBeenCalled();
   expect(mockSaveNickname).toHaveBeenCalledWith('별빛');
+});
+
+test('관리자가 닉네임을 지웠으면 까닭을 한 줄 알리고, 규칙을 다시 보여 주며 새 닉네임을 받는다', async () => {
+  mockMe = {
+    ...mockMe!,
+    rulesVersion: RULES_VERSION,
+    nicknameRemoved: true,
+    dayStartHour: 0,
+    timeZone: 'Asia/Seoul',
+  };
+  await renderScreen();
+  expect(screen.getAllByRole('header')[0]).toHaveTextContent('닉네임 짓기');
+  expect(
+    screen.getByText('이용 규칙에 맞지 않아 닉네임을 지웠어요.'),
+  ).toBeOnTheScreen();
+  expect(screen.getByText(/새 닉네임을 지어 주세요/)).toBeOnTheScreen();
+  expect(input()).toHaveDisplayValue('');
+
+  await fireEvent.changeText(input(), '달빛');
+  await fireEvent.press(
+    screen.getByRole('checkbox', { name: '이용 규칙에 동의해요' }),
+  );
+  await fireEvent.press(button('다음'));
+  expect(mockSaveNickname).toHaveBeenCalledWith('달빛');
+  expect(mockRouter.replace).toHaveBeenCalledWith('/');
 });
 
 test('빈 닉네임과 규칙에 맞지 않는 닉네임은 보내지 않고 알린다', async () => {

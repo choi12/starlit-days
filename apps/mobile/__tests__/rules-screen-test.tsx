@@ -1,4 +1,4 @@
-// 이용 규칙 화면이 규칙 본문과 판을 보이고 돌아가기로 앞 화면으로 가는지 확인하는 테스트
+// 이용 규칙 화면이 규칙 본문·연락처·판을 보이고 돌아가기로 앞 화면으로 가는지 확인하는 테스트
 import { RULES, RULES_VERSION } from '@starlit-days/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -10,7 +10,7 @@ const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');
 
-test('규칙 본문과 판을 보이고, 돌아가기로 앞 화면으로 간다', async () => {
+test('규칙 본문, 연락처와 판을 보이고, 돌아가기로 앞 화면으로 간다', async () => {
   await render(
     <SafeArea>
       <RulesScreen />
@@ -22,6 +22,9 @@ test('규칙 본문과 판을 보이고, 돌아가기로 앞 화면으로 간다
     expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
     for (const item of items) expect(screen.getByText(item)).toBeOnTheScreen();
   }
+  expect(
+    screen.getByText(/메일\(hello@starlitdays\.com\)로 알려 주세요/),
+  ).toBeOnTheScreen();
   expect(screen.getByText(`${RULES_VERSION} 판`)).toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));

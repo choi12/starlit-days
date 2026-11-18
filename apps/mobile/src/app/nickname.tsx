@@ -1,5 +1,6 @@
 // 닉네임 화면. 가입 흐름에서 모습 다음 단계(닉네임과 이용 규칙 동의)와 설정의 「닉네임」이 같이 쓴다.
-// 가입 흐름에서는 이용 규칙을 보여 주고 동의 체크를 받은 뒤 동의 → 닉네임 순서로 보낸다. 규칙의 판이 바뀌면 지은 닉네임을 채운 채로 다시 열린다
+// 가입 흐름에서는 이용 규칙을 보여 주고 동의 체크를 받은 뒤 동의 → 닉네임 순서로 보낸다. 규칙의 판이 바뀌면 지은 닉네임을 채운 채로 다시 열린다.
+// 관리자가 신고를 처리하며 닉네임을 지웠으면 같은 흐름으로 열리고 지운 까닭을 한 줄 보여 준다
 import { NAME_MAX_LENGTH, normalizeName } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -39,6 +40,7 @@ export default function NicknameScreen() {
   );
   // 이미 지은 닉네임이 있으면 이용 규칙의 판이 바뀌어 다시 동의받는 것이다
   const [renewing] = useState(() => firstTime && Boolean(me?.nickname));
+  const [removed] = useState(() => firstTime && Boolean(me?.nicknameRemoved));
   const [text, setText] = useState(me?.nickname ?? '');
   const [agreed, setAgreed] = useState(false);
   // 빈 닉네임이거나 규칙에 맞지 않는 닉네임을 보내려 했는지
@@ -85,10 +87,17 @@ export default function NicknameScreen() {
       <Text style={styles.title} accessibilityRole="header">
         {renewing ? '바뀐 이용 규칙' : firstTime ? '닉네임 짓기' : '닉네임'}
       </Text>
+      {removed && (
+        <Text style={styles.error}>
+          이용 규칙에 맞지 않아 닉네임을 지웠어요.
+        </Text>
+      )}
       <Text style={styles.body}>
         {renewing
           ? '이용 규칙이 바뀌었어요. 읽고 동의해 주세요. 닉네임도 이대로 괜찮은지 봐 주세요.'
-          : '이웃 방과 소식에서 내 모습과 함께 보이는 이름이에요.'}
+          : removed
+            ? '규칙을 다시 읽고 새 닉네임을 지어 주세요. 이웃 방과 소식에서 내 모습과 함께 보이는 이름이에요.'
+            : '이웃 방과 소식에서 내 모습과 함께 보이는 이름이에요.'}
       </Text>
       <TextInput
         accessibilityLabel="닉네임"

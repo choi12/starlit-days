@@ -5,6 +5,9 @@ export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ ? 'http://localhost:3000' : 'https://api.starlitdays.com');
 
+// 문의·이의 제기를 받는 공개 연락처. 설정의 「문의하기」와 이용 규칙 화면에 보인다
+export const CONTACT_EMAIL = 'hello@starlitdays.com';
+
 // 구글 클라우드 프로젝트 starlit-days의 클라이언트. 서버는 ID 토큰의 aud가 웹(서버용) 클라이언트 ID인지 본다
 export const GOOGLE_WEB_CLIENT_ID =
   '742881785759-pvsj624jctm3fga4mvdsvouim66sboie.apps.googleusercontent.com';

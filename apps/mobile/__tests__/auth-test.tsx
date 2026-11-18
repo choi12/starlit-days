@@ -53,6 +53,7 @@ const ME = {
   createdAt: '2026-11-15T03:00:00.000Z',
   avatar: DEFAULT_AVATARS.m,
   nickname: '별빛',
+  nicknameRemoved: false,
   rulesVersion: RULES_VERSION,
   petNames: {},
   dayStartHour: 0,
@@ -206,6 +207,21 @@ test('닉네임이 없는 회원은 시작할 때 닉네임 화면으로 가고,
   expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
 
   await act(() => authRef.current!.agreeToRules());
+  await act(() => authRef.current!.saveNickname('달빛'));
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+  expect(authRef.current!.me).toEqual({ ...ME, nickname: '달빛' });
+});
+
+test('관리자가 닉네임을 지운 회원은 시작할 때 닉네임 화면으로 가고, 새로 지으면 지운 표시가 꺼진다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) =>
+    method === 'GET'
+      ? [200, { ...ME, nickname: null, nicknameRemoved: true }]
+      : [204],
+  );
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('needs-nickname');
+
   await act(() => authRef.current!.saveNickname('달빛'));
   expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
   expect(authRef.current!.me).toEqual({ ...ME, nickname: '달빛' });
