@@ -171,6 +171,7 @@ describe('앱 구글 로그인', () => {
       petNames: {},
       dayStartHour: null,
       timeZone: null,
+      friends: false,
     });
 
     // 다른 회원은 다른 열쇠를 받는다. 방 열쇠는 내 정보에 넣지 않는다

@@ -1,4 +1,4 @@
-// 로그인한 회원이 방명록 글·소식의 응원한 이웃에서 받은 방 열쇠로 그 이웃의 방을 구경하고 응원하고 방명록을 보고 쓰는 엔드포인트.
+// 로그인한 회원이 방명록 글·소식의 응원한 이웃에서 받은 방 열쇠로 그 이웃의 방을 구경하고 응원하고 방명록을 보고 쓰고 친구 신청을 보내는 엔드포인트.
 // 공개 api 주소의 /rooms/:key로 들어오고, 건물 칸으로 여는 방(/me/neighbors/:slot)과 같은 일을 한다
 import {
   Body,
@@ -60,6 +60,16 @@ export class KeyRoomsController {
     @Param('key') key: string,
   ): Promise<void> {
     return this.rooms.cheer(userId, keyOf(key));
+  }
+
+  // 방 화면의 친구 버튼. 상대도 나에게 신청했으면 바로 친구가 된다(방 화면의 「받아 주기」도 이 요청이다). 다시 보내도 결과가 같다.
+  // 내 친구가 한도면 409 friend-limit, 바로 친구가 되는데 상대가 한도면 409 their-friend-limit, 24시간 한도를 넘으면 429 daily-limit다
+  @Put('friend-request')
+  requestFriend(
+    @CurrentUserId() userId: number,
+    @Param('key') key: string,
+  ): Promise<{ status: 'sent' | 'friends' }> {
+    return this.rooms.requestFriend(userId, keyOf(key));
   }
 
   @Get('guestbook')

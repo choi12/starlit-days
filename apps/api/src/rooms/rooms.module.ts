@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
+import { FriendsModule } from '../friends/friends.module.js';
 import { GuestbookModule } from '../guestbook/guestbook.module.js';
 import { NewsModule } from '../news/news.module.js';
 import { TodoCompletion } from '../todos/todo-completion.entity.js';
@@ -21,6 +22,7 @@ import { RoomsService } from './rooms.service.js';
     UsersModule,
     NewsModule,
     GuestbookModule,
+    FriendsModule,
   ],
   controllers: [RoomController, ItemsController],
   providers: [RoomsService],

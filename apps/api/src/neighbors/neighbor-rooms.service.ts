@@ -1,8 +1,12 @@
-// 「이웃」 탭 건물의 칸 번호나 방명록·소식에서 받은 방 열쇠로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓴다
+// 「이웃」 탭 건물의 칸 번호나 방명록·소식에서 받은 방 열쇠로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓰고 친구 신청을 보낸다
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
+import {
+  type FriendRelation,
+  FriendsService,
+} from '../friends/friends.service.js';
 import {
   type GuestbookEntryView,
   type GuestbookPage,
@@ -17,12 +21,13 @@ import { toAvatar } from '../users/users.service.js';
 import { RoomVisit } from './room-visit.entity.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
 
-// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지다.
+// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지, 나와 주인의 친구 사이다.
 // 닉네임은 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 null이다. 주인의 회원 번호와 펫 이름은 주지 않는다
 export type NeighborRoom = Room & {
   avatar: Avatar;
   nickname: string | null;
   cheered: boolean;
+  friend: FriendRelation;
 };
 
 // 이웃 방을 가리키는 값. slot은 내 건물의 이웃 칸, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
@@ -37,6 +42,7 @@ export class NeighborRoomsService {
     private readonly rooms: RoomsService,
     private readonly news: NewsService,
     private readonly guestbooks: GuestbookService,
+    private readonly friends: FriendsService,
   ) {}
 
   // 그 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
@@ -51,10 +57,11 @@ export class NeighborRoomsService {
     );
     await this.news.purge(now);
     const { manager } = this.dataSource;
-    const [avatar, room, visit] = await Promise.all([
+    const [avatar, room, visit, friend] = await Promise.all([
       manager.findOneBy(UserAvatar, { userId: ownerId }),
       this.rooms.room(ownerId),
       manager.findOneBy(RoomVisit, { ownerId, day, visitorId: userId }),
+      this.friends.relation(userId, ownerId),
     ]);
     // 이웃 후보는 모습이 있는 회원뿐이라, 없으면 그 사이 탈퇴했다
     if (!avatar || !visit) throw new NotFoundException({ error: 'not-found' });
@@ -63,6 +70,7 @@ export class NeighborRoomsService {
       nickname,
       ...room,
       cheered: visit.cheeredAt !== null,
+      friend,
     };
   }
 
@@ -95,6 +103,16 @@ export class NeighborRoomsService {
   ): Promise<GuestbookEntryView> {
     const { ownerId, day } = await this.target(userId, ref);
     return this.guestbooks.write(userId, ownerId, day, body);
+  }
+
+  // 그 이웃에게 친구 신청을 보낸다. 상대도 나에게 신청했으면 바로 친구가 된다
+  async requestFriend(
+    userId: number,
+    ref: RoomRef,
+  ): Promise<{ status: 'sent' | 'friends' }> {
+    const ownerId = await this.ownerOf(userId, ref);
+    if (ownerId === null) throw new NotFoundException({ error: 'not-found' });
+    return this.friends.request(userId, ownerId);
   }
 
   // 방 주인과 그 주인의 오늘. 빈 칸, 맞는 회원이 없는 열쇠, 내 열쇠이거나 어느 쪽이든 차단한 이웃이면

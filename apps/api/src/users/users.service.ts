@@ -10,6 +10,7 @@ import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { RULES_VERSION, type ReportReason } from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
+import { hasNewFriends } from '../friends/friend-news.js';
 import {
   activeSuspension,
   purgeExpiredRecords,
@@ -29,7 +30,8 @@ import { UserSessionsService } from './user-sessions.service.js';
 // nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 회원이 아직 새로 짓지 않았다는 뜻이다. 앱은 닉네임 화면에 까닭을 띄운다.
 // dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 닉네임 다음에 그 화면으로 보낸다.
 // petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다.
-// suspension은 관리자가 정지한 회원의 끝나는 때와 사유(어긴 이용 규칙 금지 행동)다. 있으면 앱은 정지 화면만 보인다
+// suspension은 관리자가 정지한 회원의 끝나는 때와 사유(어긴 이용 규칙 금지 행동)다. 있으면 앱은 정지 화면만 보인다.
+// friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다. 앱을 켤 때 「이웃」 탭 아이콘에 점을 띄운다
 export type Me = {
   id: number;
   createdAt: string;
@@ -41,6 +43,7 @@ export type Me = {
   petNames: Partial<Record<PetKind, string | null>>;
   dayStartHour: number | null;
   timeZone: string | null;
+  friends: boolean;
 };
 
 // 구글 로그인의 결과. signup-blocked는 지운 계정이라 until까지 다시 가입할 수 없다는 뜻이다
@@ -139,16 +142,18 @@ export class UsersService {
 
   // 지운 직후의 요청처럼 회원이 없으면 null
   async findMe(userId: number): Promise<Me | null> {
-    const [user, avatar, petNames, agreement, suspension] = await Promise.all([
-      this.users.findOneBy({ id: userId }),
-      this.avatars.findOneBy({ userId }),
-      this.petNames.findBy({ userId }),
-      this.agreements.findOne({
-        where: { userId },
-        order: { agreedAt: 'DESC', version: 'DESC' },
-      }),
-      activeSuspension(this.dataSource.manager, userId, new Date()),
-    ]);
+    const [user, avatar, petNames, agreement, suspension, friends] =
+      await Promise.all([
+        this.users.findOneBy({ id: userId }),
+        this.avatars.findOneBy({ userId }),
+        this.petNames.findBy({ userId }),
+        this.agreements.findOne({
+          where: { userId },
+          order: { agreedAt: 'DESC', version: 'DESC' },
+        }),
+        activeSuspension(this.dataSource.manager, userId, new Date()),
+        hasNewFriends(this.dataSource.manager, userId),
+      ]);
     return (
       user && {
         id: user.id,
@@ -166,6 +171,7 @@ export class UsersService {
         ),
         dayStartHour: user.dayStartHour,
         timeZone: user.timeZone,
+        friends,
       }
     );
   }

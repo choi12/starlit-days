@@ -240,6 +240,7 @@ describe('이웃 방 구경·응원', () => {
       stars: 3,
       items: [{ kind: 'pot', slot: 1, days: 3 }],
       cheered: false,
+      friend: 'none',
     });
     expect(await rows()).toEqual([
       {
@@ -366,6 +367,7 @@ describe('이웃 방 구경·응원', () => {
       stars: 2,
       items: [{ kind: 'pot', slot: 1, days: 2 }],
       cheered: false,
+      friend: 'none',
     });
     expect(await rows()).toEqual([
       {
