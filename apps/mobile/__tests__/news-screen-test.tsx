@@ -1,5 +1,6 @@
 // 「소식」 화면이 날마다 놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보이고, 받은 목록의 가장 늦은 소식 시각으로
-// 본 시각을 남기며, 빈 목록·오류를 알리고, 본 시각을 남기지 못해도 화면은 그대로이고, 응원한 이웃을 눌러 차단하면 소식을 다시 받는지 확인하는 테스트
+// 본 시각을 남기며, 화면이 다시 보이면 다시 받고, 빈 목록·오류를 알리고, 본 시각을 남기지 못해도 화면은 그대로이고, 응원한 이웃의 모습·닉네임을 누르면 그 방을 열쇠로 열고,
+// 「⋯」 메뉴로 차단하면 소식을 다시 받는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 
@@ -20,18 +21,25 @@ const mockConfirm = jest.fn();
 jest.mock('../src/ui/confirm', () => ({
   confirm: (...args: unknown[]) => mockConfirm(...args),
 }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+// 화면이 보이는지는 테스트가 바꾼다
+let mockFocused = true;
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn(), push: jest.fn() },
+  useIsFocused: () => mockFocused,
+}));
 const { router: mockRouter } = jest.requireMock<{
-  router: { back: jest.Mock };
+  router: { back: jest.Mock; push: jest.Mock };
 }>('expo-router');
 
 const CAT_GIRL = {
   avatar: { ...DEFAULT_AVATARS.f, pet: 'cat' },
   nickname: '나비',
+  roomKey: 'cat-girl-room-key',
 } as const;
 const DOG_BOY = {
   avatar: { ...DEFAULT_AVATARS.m, pet: 'dog' },
   nickname: '콩떡',
+  roomKey: 'dog-boy-room-key',
 } as const;
 
 // 2026-11-18(수)이 오늘인 소식. 오늘·어제·11월 9일에 이웃이 다녀갔고, 오늘·11월 9일에 방명록 글을 받았다
@@ -82,6 +90,7 @@ async function renderNews() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
 });
 
 test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임을 오늘·어제·날짜 이름으로 보인다', async () => {
@@ -100,7 +109,13 @@ test('날마다 놀러 온 이웃 수와 응원한 이웃의 모습·닉네임�
   expect(screen.getByText('이웃 1명이 놀러 왔어요')).toBeOnTheScreen();
   expect(screen.getByText('이웃 2명이 놀러 왔어요')).toBeOnTheScreen();
   expect(screen.getByText('그중 1명이 응원했어요')).toBeOnTheScreen();
-  // 응원한 이웃은 모습과 닉네임이 함께 있는 버튼이다(누르면 메뉴가 열린다)
+  // 응원한 이웃은 모습(누르면 그 방이 열린다)과 닉네임, 옆의 「⋯」 메뉴 버튼이다
+  expect(
+    screen.getByRole('button', { name: '나비의 방 가기' }),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getAllByRole('button', { name: '콩떡의 방 가기' }),
+  ).toHaveLength(2);
   expect(screen.getByRole('button', { name: '나비 메뉴' })).toBeOnTheScreen();
   expect(screen.getAllByRole('button', { name: '콩떡 메뉴' })).toHaveLength(2);
   expect(screen.getByText('나비')).toBeOnTheScreen();
@@ -118,6 +133,23 @@ test('방명록 글을 받은 날에만 그날 받은 글 수를 보인다', asy
   expect(lines).toHaveLength(2);
   expect(lines[0]).toHaveTextContent('방명록에 글 2개를 남겼어요');
   expect(lines[1]).toHaveTextContent('방명록에 글 1개를 남겼어요');
+});
+
+test('하루 안에서 응원 줄은 놀러 온 이웃 줄 바로 다음이고(「그중」이 놀러 온 이웃을 가리킨다), 응원한 이웃의 모습 뒤에 방명록 줄이 온다', async () => {
+  serve([NEWS]);
+  await renderNews();
+  await screen.findByText('이웃 3명이 놀러 왔어요');
+
+  // 오늘 카드의 줄과 응원한 이웃의 모습을 화면 순서대로 모은다
+  const today = screen.getAllByText(
+    /^(이웃 3명이 놀러 왔어요|그중 2명이 응원했어요|방명록에 글 2개를 남겼어요|나비)$/,
+  );
+  expect(today.map((node) => node.props.children)).toEqual([
+    expect.arrayContaining(['이웃 ']),
+    expect.arrayContaining(['그중', ' ']),
+    '나비',
+    expect.arrayContaining(['방명록에 글', ' ']),
+  ]);
 });
 
 test('사람 수와 글 수는 굵게 보인다', async () => {
@@ -204,6 +236,48 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+test('응원한 이웃의 모습이나 닉네임을 누르면 그 이웃의 방을 열쇠로 열고 메뉴는 열지 않는다', async () => {
+  serve([NEWS]);
+  await renderNews();
+
+  await fireEvent.press(
+    await screen.findByRole('button', { name: '나비의 방 가기' }),
+  );
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/rooms/[key]',
+    params: { key: 'cat-girl-room-key' },
+  });
+  await fireEvent.press(screen.getAllByText('콩떡')[0]);
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/rooms/[key]',
+    params: { key: 'dog-boy-room-key' },
+  });
+  expect(screen.queryByRole('button', { name: '차단하기' })).toBeNull();
+});
+
+test('다른 화면(응원한 이웃의 방)에 갔다가 돌아와 다시 보이면 소식을 다시 받는다', async () => {
+  const after: News = { ...NEWS, days: NEWS.days.slice(1) };
+  const calls = serve([NEWS, after]);
+  await renderNews();
+  expect(await screen.findByText('나비')).toBeOnTheScreen();
+
+  mockFocused = false;
+  await screen.rerender(
+    <SafeArea>
+      <NewsScreen />
+    </SafeArea>,
+  );
+  mockFocused = true;
+  await screen.rerender(
+    <SafeArea>
+      <NewsScreen />
+    </SafeArea>,
+  );
+  await act(async () => {});
+  expect(requests(calls).filter((r) => r === 'GET /me/news')).toHaveLength(2);
+  expect(screen.queryByText('나비')).toBeNull();
+});
+
 test('돌아가기로 앞 화면으로 간다', async () => {
   serve([NEWS]);
   await renderNews();
@@ -220,7 +294,7 @@ describe('응원한 이웃 메뉴', () => {
     );
   }
 
-  test('응원한 이웃을 누르면 그 이웃의 메뉴가 열리고, 묻고 차단하면 메뉴를 닫고 그 응원 번호로 차단한 뒤 소식을 다시 받는다', async () => {
+  test('응원한 이웃의 「⋯」을 누르면 그 이웃의 메뉴가 열리고, 묻고 차단하면 메뉴를 닫고 그 응원 번호로 차단한 뒤 소식을 다시 받는다', async () => {
     const after: News = {
       ...NEWS,
       days: [

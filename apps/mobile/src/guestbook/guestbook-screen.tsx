@@ -1,6 +1,6 @@
-// 방명록 화면. 손님(이웃 방의 「방명록」 버튼, slot이 그 칸 번호)과 방 주인(「내 방」의 「방명록」 버튼, slot이 null)이 같이 쓴다.
+// 방명록 화면. 손님(이웃 방의 「방명록」 버튼, room이 그 방의 건물 칸이나 방 열쇠)과 방 주인(「내 방」의 「방명록」 버튼, room이 null)이 같이 쓴다.
 // 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다.
-// 남의 글에는 「⋯」 메뉴(차단하기)가 있다. 주인이 차단하면 그 이웃의 글이 내 방명록에서 빠지고, 손님이 차단하면 이 방의 글은 그대로라 차단했다고만 알린다.
+// 쓴 사람의 모습·닉네임을 누르면 그 사람의 방(내 글이면 「내 방」 탭)으로 간다. 남의 글에는 「⋯」 메뉴(차단하기)가 있다. 주인이 차단하면 그 이웃의 글이 내 방명록에서 빠지고, 손님이 차단하면 이 방의 글은 그대로라 차단했다고만 알린다.
 // 주인은 첫 쪽을 받으면 본 글의 시각을 서버에 남겨 「방명록」 버튼의 새 글 점을 끈다
 import {
   GUESTBOOK_MAX_LENGTH,
@@ -13,7 +13,7 @@ import {
   guestbookIcon,
   trashIcon,
 } from '@starlit-days/pixel-art';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -30,6 +30,7 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import { MoreButton } from '../blocks/more-button';
+import type { RoomTarget } from '../neighbors/api';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
@@ -43,21 +44,33 @@ const TRASH = trashIcon();
 const BUBBLE = guestbookIcon();
 
 type Props = {
-  // 손님으로 연 이웃 방의 건물 칸 번호. 내 방명록이면 null이다
-  slot: number | null;
+  // 손님으로 연 이웃 방의 건물 칸이나 방 열쇠. 내 방명록이면 null이다
+  room: RoomTarget | null;
   // 손님으로 열 때 안내에 쓸 방 주인 닉네임
   owner?: string | null;
 };
 
-// 그 칸의 이웃이 바뀌었거나(다른 기기에서 이웃 바꾸기) 탈퇴했으면 404다
-function loadError(error: unknown): string {
-  return error instanceof ApiError && error.status === 404
-    ? '이 이웃은 이제 건물에 없어요. 건물로 돌아가 다시 골라 주세요.'
-    : errorMessage(error);
+// 칸으로 연 방은 그 칸의 이웃이 바뀌었거나(다른 기기에서 이웃 바꾸기) 탈퇴했으면, 열쇠로 연 방은 탈퇴했거나 어느 쪽이든 차단했으면 404다
+function loadError(error: unknown, room: RoomTarget | null): string {
+  if (!(error instanceof ApiError && error.status === 404))
+    return errorMessage(error);
+  return room && 'roomKey' in room
+    ? '이 이웃의 방은 지금 열 수 없어요.'
+    : '이 이웃은 이제 건물에 없어요. 건물로 돌아가 다시 골라 주세요.';
+}
+
+// 쓴 사람의 방으로 간다. 내 글이면 쌓인 화면을 닫고 「내 방」 탭으로 간다
+function openWriter(entry: api.GuestbookEntry) {
+  if (entry.mine) router.dismissTo('/room');
+  else
+    router.push({
+      pathname: '/rooms/[key]',
+      params: { key: entry.roomKey },
+    });
 }
 
 // 서버가 받지 않은 까닭을 문구로 바꾼다. 욕설은 어느 말인지 알려 주지 않는다
-function writeError(error: unknown): string {
+function writeError(error: unknown, room: RoomTarget): string {
   if (error instanceof ApiError) {
     if (error.code === 'banned-word')
       return '쓸 수 없는 말이 들어 있어요. 고쳐서 다시 남겨 주세요.';
@@ -68,10 +81,10 @@ function writeError(error: unknown): string {
     if (error.code === 'rules-required')
       return '이용 규칙이 바뀌었어요. 앱을 업데이트한 뒤 다시 해 주세요.';
   }
-  return loadError(error);
+  return loadError(error, room);
 }
 
-export function GuestbookScreen({ slot, owner }: Props) {
+export function GuestbookScreen({ room, owner }: Props) {
   const { withSession, reloadMe } = useAuth();
   const insets = useSafeAreaInsets();
   const [entries, setEntries] = useState<api.GuestbookEntry[] | null>(null);
@@ -86,12 +99,12 @@ export function GuestbookScreen({ slot, owner }: Props) {
   // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
   const scroll = useRef<ScrollViewInstance>(null);
-  const guest = slot !== null;
+  const guest = room !== null;
 
   function fetchPage(token: string, before?: number) {
-    return slot === null
+    return room === null
       ? api.fetchMyGuestbook(token, before)
-      : api.fetchGuestbook(token, slot, before);
+      : api.fetchGuestbook(token, room, before);
   }
 
   // 받은 첫 쪽에서 가장 늦게 쓴 글까지 본 것으로 남긴다. 글 번호와 쓴 시각의 순서가 조금 어긋날 수 있어 첫 글이 아니라 가장 늦은 시각을 고른다
@@ -120,22 +133,26 @@ export function GuestbookScreen({ slot, owner }: Props) {
         setNow(Date.now());
         setError(null);
         // 「더 보기」로 받은 앞 글은 첫 쪽보다 이르다
-        if (slot === null && before === undefined) markSeen(page.entries);
+        if (room === null && before === undefined) markSeen(page.entries);
       },
       (caught: unknown) => {
         // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
         if (request === latest.current && !isUnauthenticated(caught))
-          setError(loadError(caught));
+          setError(loadError(caught, room));
       },
     );
   }
 
+  // 처음 열 때 받고, 내 방명록은 화면이 다시 보일 때마다 첫 쪽부터 다시 받는다(글쓴이의 방에서 그 이웃을 차단하고 돌아오면 그 글이 빠진다).
+  // 손님으로 본 방명록은 차단해도 글이 그대로라 처음 한 번만 받는다
+  const focused = useIsFocused();
   const loadFirst = useEffectEvent(() => {
+    if (guest && entries !== null) return;
     void load();
   });
   useEffect(() => {
-    loadFirst();
-  }, []);
+    if (focused) loadFirst();
+  }, [focused]);
 
   async function loadMore() {
     const last = entries?.at(-1);
@@ -147,10 +164,10 @@ export function GuestbookScreen({ slot, owner }: Props) {
 
   // 남긴 글을 목록 맨 위에 두고 그리로 올라간다. 남기면 null, 못 남기면 입력 칸에 보일 문구다
   async function write(body: string): Promise<string | null> {
-    if (slot === null) return null;
+    if (room === null) return null;
     try {
       const entry = await withSession((token) =>
-        api.writeGuestbook(token, slot, body),
+        api.writeGuestbook(token, room, body),
       );
       setEntries((shown) => [entry, ...(shown ?? [])]);
       setNow(Date.now());
@@ -163,7 +180,7 @@ export function GuestbookScreen({ slot, owner }: Props) {
       // 앱에 든 판이 서버보다 옛것이면 화면이 바뀌지 않아 업데이트 안내가 남는다
       if (caught instanceof ApiError && caught.code === 'rules-required')
         await reloadMe().catch(() => {});
-      return writeError(caught);
+      return writeError(caught, room);
     }
   }
 
@@ -246,6 +263,7 @@ export function GuestbookScreen({ slot, owner }: Props) {
             key={entry.id}
             entry={entry}
             now={now}
+            onOpen={() => openWriter(entry)}
             // 손님은 내 글만, 방 주인은 모든 글을 지운다
             onRemove={guest && !entry.mine ? null : () => void remove(entry)}
             onMore={
@@ -303,23 +321,33 @@ export function GuestbookScreen({ slot, owner }: Props) {
 type EntryRowProps = {
   entry: api.GuestbookEntry;
   now: number;
+  // 쓴 사람의 모습·닉네임을 누르면 그 사람의 방으로 간다
+  onOpen: () => void;
   // 지울 수 없는 글이면 null이다
   onRemove: (() => void) | null;
   // 내 글이면 메뉴가 없어 null이다
   onMore: (() => void) | null;
 };
 
-// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통·「⋯」, 그 아래 크림색 말풍선에 글을 둔다
-function EntryRow({ entry, now, onRemove, onMore }: EntryRowProps) {
+// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통·「⋯」, 그 아래 크림색 말풍선에 글을 둔다.
+// 모습과 닉네임을 누르면 그 사람의 방으로 간다(화면 읽기 프로그램에는 모습 버튼 하나로 알린다)
+function EntryRow({ entry, now, onOpen, onRemove, onMore }: EntryRowProps) {
   const name = entry.nickname ?? NO_NAME;
   return (
     <View style={local.entry}>
-      <View style={local.art}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={entry.mine ? '내 방 가기' : `${name}의 방 가기`}
+        onPress={onOpen}
+        style={local.art}
+      >
         <PixelArt grid={avatarWithPet(entry.avatar)} cell={1} />
-      </View>
+      </Pressable>
       <View style={local.entryText}>
         <View style={local.meta}>
-          <Text style={local.name}>{name}</Text>
+          <Text style={local.name} onPress={onOpen}>
+            {name}
+          </Text>
           <Text style={local.time}>{timeAgo(entry.createdAt, now)}</Text>
           {onRemove && (
             <Pressable

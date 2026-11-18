@@ -2,5 +2,5 @@
 import { GuestbookScreen } from '../../guestbook/guestbook-screen';
 
 export default function MyGuestbookScreen() {
-  return <GuestbookScreen slot={null} />;
+  return <GuestbookScreen room={null} />;
 }

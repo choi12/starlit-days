@@ -3,10 +3,13 @@ import type { Avatar } from '@starlit-days/pixel-art';
 import type { ReportReason } from '@starlit-days/shared';
 import { request } from '../auth/api';
 
-// 앱은 회원 번호를 모르므로 화면에 보인 자리로 회원을 가리킨다(차단과 신고가 같이 쓴다). slot은 내 건물 칸, guestbookEntryId는 방명록 글 번호,
-// cheerId는 소식의 응원한 이웃(소식 응답의 id)이다
+// 앱은 회원 번호를 모르므로 화면에 보인 자리로 회원을 가리킨다(차단과 신고가 같이 쓴다). slot은 내 건물 칸, roomKey는 열쇠로 연 이웃 방의 주인,
+// guestbookEntryId는 방명록 글 번호, cheerId는 소식의 응원한 이웃(소식 응답의 id)이다
 export type BlockTarget =
-  { slot: number } | { guestbookEntryId: number } | { cheerId: number };
+  | { slot: number }
+  | { roomKey: string }
+  | { guestbookEntryId: number }
+  | { cheerId: number };
 
 // 차단한 이웃. 모습·닉네임은 받는 때의 것이고 id는 차단 번호다. 차단한 때는 ISO 8601이다
 export type BlockedMember = {

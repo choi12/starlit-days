@@ -13,6 +13,10 @@ type Props = {
   label: string;
   onPress: () => void;
   color?: string;
+  // 버튼 밖으로 넓힌 누르는 자리. 옆에 다른 버튼이 붙어 있으면 줄인다
+  hitSlop?: number;
+  // 점 한 변의 길이(dp). 점 사이는 그보다 1 작다
+  dot?: number;
   // 자리와 바탕. 점의 배치는 이 버튼이 정한다
   style?: StyleProp<ViewStyle>;
 };
@@ -21,6 +25,8 @@ export function MoreButton({
   label,
   onPress,
   color = colors.muted,
+  hitSlop = 10,
+  dot = 4,
   style,
 }: Props) {
   return (
@@ -28,11 +34,14 @@ export function MoreButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      hitSlop={10}
-      style={[style, local.button]}
+      hitSlop={hitSlop}
+      style={[style, local.button, { gap: dot - 1 }]}
     >
       {[0, 1, 2].map((i) => (
-        <View key={i} style={[local.dot, { backgroundColor: color }]} />
+        <View
+          key={i}
+          style={{ width: dot, height: dot, backgroundColor: color }}
+        />
       ))}
     </Pressable>
   );
@@ -43,10 +52,5 @@ const local = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-  },
-  dot: {
-    width: 4,
-    height: 4,
   },
 });
