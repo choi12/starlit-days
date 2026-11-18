@@ -3,6 +3,7 @@ import { RULES_VERSION } from '@starlit-days/shared';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CONTACT_EMAIL } from '../config';
 import { RulesText } from '../rules/rules-text';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
@@ -28,6 +29,9 @@ export default function RulesScreen() {
         이용 규칙
       </Text>
       <RulesText />
+      <Text style={styles.body}>
+        {`궁금한 점이나 앱에서 신고하기 어려운 일은 메일(${CONTACT_EMAIL})로 알려 주세요.`}
+      </Text>
       <Text style={styles.note}>{`${RULES_VERSION} 판`}</Text>
     </ScrollView>
   );

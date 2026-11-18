@@ -164,6 +164,7 @@ describe('앱 구글 로그인', () => {
       createdAt: user.createdAt.toISOString(),
       avatar: null,
       nickname: null,
+      nicknameRemoved: false,
       rulesVersion: null,
       petNames: {},
       dayStartHour: null,
@@ -509,6 +510,36 @@ describe('앱 구글 로그인', () => {
     expect(
       (await call('GET', '/me', { token: tokens[1] })).json().nickname,
     ).toBe('별빛');
+  });
+
+  it('관리자가 닉네임을 지웠으면 내 정보에 보이고, 새 닉네임을 저장하면 꺼진다', async () => {
+    const token = await signedUp('google-1');
+    const { userId } = await identities.findOneByOrFail({
+      subject: 'google-1',
+    });
+    await call('PUT', '/me/rules-agreement', {
+      token,
+      body: { version: RULES_VERSION },
+    });
+    // 관리자가 신고를 처리하며 지운 상태
+    await users.update(
+      { id: userId },
+      { nickname: null, nicknameRemoved: true },
+    );
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      nickname: null,
+      nicknameRemoved: true,
+    });
+
+    const res = await call('PUT', '/me/nickname', {
+      token,
+      body: { nickname: '새 별빛' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect((await call('GET', '/me', { token })).json()).toMatchObject({
+      nickname: '새 별빛',
+      nicknameRemoved: false,
+    });
   });
 
   it('토큰이 없거나 모르는 토큰이면 이용 규칙 동의와 닉네임을 저장하지 않는다', async () => {

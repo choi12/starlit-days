@@ -1,7 +1,7 @@
-// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·차단한 이웃·이용 규칙으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, type AlertButton, Linking } from 'react-native';
 
 import SettingsScreen from '../src/app/settings';
 import { ApiError, type Me } from '../src/auth/api';
@@ -43,6 +43,7 @@ beforeEach(() => {
     createdAt: '2026-11-15T03:00:00.000Z',
     avatar: DEFAULT_AVATARS.m,
     nickname: '별빛',
+    nicknameRemoved: false,
     rulesVersion: '2026-11-18',
     petNames: {},
     dayStartHour: 0,
@@ -90,6 +91,30 @@ test('내 정보를 받지 못했으면 이용 규칙·로그아웃·계정 삭�
 
   await fireEvent.press(button('로그아웃'));
   expect(mockSignOut).toHaveBeenCalled();
+});
+
+test('「문의하기」는 연락처 주소를 보이고 메일 앱을 열며, 열지 못하면 주소를 알린다', async () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await render(<SettingsScreen />);
+
+  const contact = button(/문의하기/);
+  expect(contact).toHaveTextContent('문의하기hello@starlitdays.com');
+  await act(async () => fireEvent.press(contact));
+  expect(open).toHaveBeenCalledWith('mailto:hello@starlitdays.com');
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  open.mockRejectedValue(new Error('no mail app'));
+  await act(async () => fireEvent.press(contact));
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '메일 앱을 열지 못했어요. hello@starlitdays.com 주소로 보내 주세요.',
+  );
+  open.mockRestore();
+});
+
+test('내 정보를 받지 못해도 「문의하기」는 보인다', async () => {
+  mockMe = null;
+  await render(<SettingsScreen />);
+  expect(button(/문의하기/)).toBeOnTheScreen();
 });
 
 test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다', async () => {

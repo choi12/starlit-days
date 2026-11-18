@@ -9,6 +9,9 @@ export const ACCESS_ACTIONS = [
   'signups.unsubscribe',
   'signups.delete',
   'users.list',
+  'reports.list',
+  'reports.view',
+  'reports.close',
   'access-logs.view',
 ] as const;
 
@@ -24,5 +27,8 @@ export const ACCESS_ACTION_LABELS: Record<AccessAction, string> = {
   'signups.unsubscribe': '소식 수신 끊기',
   'signups.delete': '신청 삭제',
   'users.list': '회원 목록 보기',
+  'reports.list': '신고 목록 보기',
+  'reports.view': '신고 보기',
+  'reports.close': '신고 처리',
   'access-logs.view': '접속기록 보기',
 };

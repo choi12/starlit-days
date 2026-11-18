@@ -1,10 +1,17 @@
-// 설정 화면. 캐릭터 꾸미기, 닉네임, 하루가 바뀌는 시각, 차단한 이웃, 이용 규칙, 로그아웃, 계정 삭제를 모은다
+// 설정 화면. 캐릭터 꾸미기, 닉네임, 하루가 바뀌는 시각, 차단한 이웃, 이용 규칙, 문의하기, 로그아웃, 계정 삭제를 모은다
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { CONTACT_EMAIL } from '../config';
 import { dayStartLabel } from '../day-settings';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
@@ -26,6 +33,16 @@ export default function SettingsScreen() {
     }
   }
 
+  // 메일 앱이 없으면 주소를 알려 준다
+  async function onContact() {
+    setError(null);
+    try {
+      await Linking.openURL(`mailto:${CONTACT_EMAIL}`);
+    } catch {
+      setError(`메일 앱을 열지 못했어요. ${CONTACT_EMAIL} 주소로 보내 주세요.`);
+    }
+  }
+
   function confirmDelete() {
     Alert.alert(
       '계정을 지울까요?',
@@ -38,7 +55,8 @@ export default function SettingsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    // 항목이 화면보다 길면(320×568 등) 스크롤한다. 짧으면 지금처럼 가운데에 둔다
+    <ScrollView style={local.scroll} contentContainerStyle={local.content}>
       <Text style={styles.title} accessibilityRole="header">
         설정
       </Text>
@@ -95,6 +113,15 @@ export default function SettingsScreen() {
       <Pressable
         accessibilityRole="button"
         disabled={busy}
+        onPress={() => void onContact()}
+        style={styles.quietButton}
+      >
+        <Text style={styles.quietButtonText}>문의하기</Text>
+        <Text style={styles.note}>{CONTACT_EMAIL}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
         onPress={signOut}
         style={styles.quietButton}
       >
@@ -123,6 +150,19 @@ export default function SettingsScreen() {
       >
         <Text style={styles.quietButtonText}>돌아가기</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
+
+const local = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 16,
+    padding: 24,
+  },
+});

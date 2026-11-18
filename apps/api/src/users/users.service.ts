@@ -15,6 +15,7 @@ import { UserSessionsService } from './user-sessions.service.js';
 
 // avatar가 null이면 아직 나·펫 모습을 고르지 않았다. 앱은 꾸미기 화면으로 보낸다.
 // nickname이 null이거나 rulesVersion(가장 최근에 동의한 이용 규칙 판)이 지금 판이 아니면 앱은 모습 다음에 닉네임 화면으로 보낸다.
+// nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 회원이 아직 새로 짓지 않았다는 뜻이다. 앱은 닉네임 화면에 까닭을 띄운다.
 // dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 닉네임 다음에 그 화면으로 보낸다.
 // petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다
 export type Me = {
@@ -22,6 +23,7 @@ export type Me = {
   createdAt: string;
   avatar: Avatar | null;
   nickname: string | null;
+  nicknameRemoved: boolean;
   rulesVersion: string | null;
   petNames: Partial<Record<PetKind, string | null>>;
   dayStartHour: number | null;
@@ -114,6 +116,7 @@ export class UsersService {
         createdAt: user.createdAt.toISOString(),
         avatar: avatar && toAvatar(avatar),
         nickname: user.nickname,
+        nicknameRemoved: user.nicknameRemoved,
         rulesVersion: agreement?.version ?? null,
         petNames: Object.fromEntries(
           petNames.map(({ pet, name }) => [pet, name]),
@@ -164,18 +167,22 @@ export class UsersService {
     );
   }
 
-  // 처음 지을 때와 바꿀 때 같은 요청이다. 지금 판의 이용 규칙에 동의하지 않았으면 409이고 저장하지 않는다
+  // 처음 지을 때와 바꿀 때 같은 요청이다. 지금 판의 이용 규칙에 동의하지 않았으면 409이고 저장하지 않는다.
+  // 관리자가 지운 닉네임 대신 새로 지으면 지운 표시를 끈다
   async saveNickname(userId: number, nickname: string): Promise<void> {
     const agreed = await this.agreements.existsBy({
       userId,
       version: RULES_VERSION,
     });
     if (!agreed) throw new ConflictException({ error: 'rules-required' });
-    await this.users.update({ id: userId }, { nickname });
+    await this.users.update(
+      { id: userId },
+      { nickname, nicknameRemoved: false },
+    );
   }
 
   // 회원을 지우면 외래 키(ON DELETE CASCADE)로 로그인 수단·세션이 같은 문장 안에서 지워진다.
-  // 뒤에 회원에 딸린 표를 더할 때도 같은 방식으로 묶는다
+  // 뒤에 회원에 딸린 표를 더할 때도 같은 방식으로 묶는다. 신고(reports)만 ON DELETE SET NULL이라 회원 번호만 빈다
   async remove(userId: number): Promise<void> {
     const { affected } = await this.users.delete({ id: userId });
     if (affected) this.logger.log(`회원 삭제(회원 ${userId})`);

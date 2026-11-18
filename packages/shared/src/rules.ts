@@ -9,6 +9,7 @@ export const RULES: { intro: string; sections: readonly RuleSection[] } = {
   intro:
     '닉네임과 앱에 남기는 글은 다른 회원에게 보여요. 모두가 편하게 지낼 수 있도록 아래 규칙을 지켜 주세요.',
   sections: [
+    // 신고 사유(REPORT_REASONS)가 이 목록과 같은 순서로 하나씩 이어진다. 바꾸면 사유도 같이 바꾼다
     {
       title: '이런 말과 행동은 안 돼요',
       items: [
@@ -29,4 +30,27 @@ export const RULES: { intro: string; sections: readonly RuleSection[] } = {
       ],
     },
   ],
+};
+
+// 신고 사유. 위 금지 행동과 같은 순서로 하나씩 이어진다. 닉네임 신고와 글 신고가 같이 쓰고, 앱이 고르게 하고 서버가 검사한다
+export const REPORT_REASONS = [
+  'abuse',
+  'sexual',
+  'harassment',
+  'personal-info',
+  'impersonation',
+  'spam',
+  'illegal',
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  abuse: '욕설·비하',
+  sexual: '성적인 말',
+  harassment: '괴롭힘·위협',
+  'personal-info': '개인정보',
+  impersonation: '사칭',
+  spam: '광고·도배',
+  illegal: '불법',
 };

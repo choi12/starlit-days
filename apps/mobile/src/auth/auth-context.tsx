@@ -155,7 +155,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 서버는 지금 판에 동의한 회원의 닉네임만 저장한다
   async function saveNickname(nickname: string): Promise<void> {
     await withSession((current) => api.saveNickname(current, nickname));
-    const done = { nickname, rulesVersion: RULES_VERSION };
+    const done = {
+      nickname,
+      nicknameRemoved: false,
+      rulesVersion: RULES_VERSION,
+    };
     setMe((prev) => prev && { ...prev, ...done });
     setStatus(me ? statusFor({ ...me, ...done }) : 'signed-in');
   }
