@@ -25,13 +25,13 @@ import {
   belowGuestbookButton,
 } from '../guestbook/guestbook-button';
 import { HEART, MAX_SCENE_WIDTH, fitScene } from '../room/scene';
-import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../ui/hud';
+import { HUD_TOP, hud, hudInset } from '../ui/hud';
 import { useReduceMotion } from '../ui/motion';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import * as api from './api';
-import { NameRibbon } from './name-ribbon';
+import { NameRibbon, RIBBON_HEIGHT } from './name-ribbon';
 import { VisitScene } from './visit-scene';
 
 // 화면 아래에서 이름 리본까지(안전 영역 위)
@@ -41,7 +41,7 @@ const FRIEND_ICON = friendIcon();
 const FRIEND_BUTTON: Record<FriendRelation, string> = {
   none: '친구 신청',
   sent: '신청했어요',
-  received: '받아 주기',
+  received: '수락하기',
   friends: '친구',
 };
 
@@ -199,14 +199,6 @@ export function VisitScreen({ room: target }: Props) {
           </View>
 
           {room && (
-            <MoreButton
-              label={`${name} 메뉴`}
-              color={colors.cream}
-              onPress={() => setMenu({ name, target })}
-              style={[hud.pill, local.more, { top: inset }]}
-            />
-          )}
-          {room && (
             <Pressable
               accessibilityRole="button"
               aria-disabled={!canRequest || requesting}
@@ -246,7 +238,14 @@ export function VisitScreen({ room: target }: Props) {
             <NameRibbon
               nickname={room.nickname}
               bottom={insets.bottom + RIBBON_BOTTOM}
-            />
+            >
+              <MoreButton
+                label={`${name} 메뉴`}
+                color={colors.cream}
+                onPress={() => setMenu({ name, target })}
+                style={[hud.pill, local.more]}
+              />
+            </NameRibbon>
           )}
 
           {error && (
@@ -284,17 +283,16 @@ export function VisitScreen({ room: target }: Props) {
 
 const local = StyleSheet.create({
   cheer: { backgroundColor: colors.accent },
-  // 「방명록」 버튼과 같은 줄 왼쪽의 네모 버튼
+  // 이름 리본 오른쪽의 네모 버튼. 리본과 높이를 맞춘다
   more: {
-    position: 'absolute',
-    left: 16,
-    width: HUD_HEIGHT,
+    width: RIBBON_HEIGHT,
+    height: RIBBON_HEIGHT,
     paddingHorizontal: 0,
   },
   cheerText: { color: colors.onAccent },
-  // 「⋯」 바로 오른쪽
+  // 「방명록」 버튼과 같은 줄 왼쪽
   friend: {
     position: 'absolute',
-    left: 16 + HUD_HEIGHT + 8,
+    left: 16,
   },
 });

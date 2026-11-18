@@ -1,5 +1,5 @@
 // 친구 화면이 「친구」(오늘 창문 불빛)·「신청」(받은·보낸 신청)·「찾기」 세 탭으로 나뉘고 받은 신청이 있으면 「신청」 탭부터 열며, 받으면 친구 소식 점을 지우고 본 시각을 남기며,
-// 받아 주기·거절·취소를 보내 목록을 고치고, 한도·사라진 신청을 알리거나 처리한 것으로 보고, 모습·닉네임으로 그 사람의 방을 열고,
+// 수락·거절·취소를 보내 목록을 고치고, 한도·사라진 신청을 알리거나 처리한 것으로 보고, 모습·닉네임으로 그 사람의 방을 열고,
 // 친구 「⋯」에서 끊거나 차단하면 다시 받고, 받지 못하면 다시 불러오며, 다시 보이면 다시 받고,
 // 핸들 검색 칸이 정확히 같은 핸들의 회원을 찾아 그 방을 열고 찾지 못하면 알리는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -162,7 +162,7 @@ test('받은 신청이 있으면 「신청」 탭부터 열어 받은·보낸 �
   expect(tab(RECEIVED_TAB)).toHaveTextContent('신청', { exact: true });
   expect(tab('친구')).not.toBeSelected();
   expect(tab('찾기')).not.toBeSelected();
-  expect(button('달빛 신청 받아 주기')).toBeEnabled();
+  expect(button('달빛 신청 수락')).toBeEnabled();
   expect(button('달빛 신청 거절')).toBeEnabled();
   expect(screen.queryByText('신청했어요')).toBeNull();
 
@@ -204,7 +204,7 @@ test('받은 신청이 없으면 「친구」 탭부터 열고, 친구도 신청
 
   expect(
     await screen.findByText(
-      '아직 친구가 없어요. 이웃 방이나 「찾기」로 찾은 방에서 「친구 신청」을 누르고 상대가 받아 주면 친구가 돼요.',
+      '아직 친구가 없어요. 이웃 방이나 「찾기」로 찾은 방에서 「친구 신청」을 누르고 상대가 수락하면 친구가 돼요.',
     ),
   ).toBeOnTheScreen();
   expect(tab('친구')).toBeSelected();
@@ -240,7 +240,7 @@ test('목록이 오기 전에 탭을 골랐으면 받은 신청이 있어도 그
   expect(requests(calls)).toContain('GET /me/friends');
 });
 
-test('「받아 주기」로 받아 준 뒤 다시 받아 친구 목록에 보인다', async () => {
+test('「수락」한 뒤 다시 받아 친구 목록에 보인다', async () => {
   const after = friendList({
     received: [],
     friends: [
@@ -257,7 +257,7 @@ test('「받아 주기」로 받아 준 뒤 다시 받아 친구 목록에 보�
 
   await act(async () =>
     fireEvent.press(
-      await screen.findByRole('button', { name: '달빛 신청 받아 주기' }),
+      await screen.findByRole('button', { name: '달빛 신청 수락' }),
     ),
   );
   expect(requests(calls).slice(2)).toEqual([
@@ -265,7 +265,7 @@ test('「받아 주기」로 받아 준 뒤 다시 받아 친구 목록에 보�
     'GET /me/friends',
     'PUT /me/friends/seen',
   ]);
-  // 받아 준 뒤에도 「신청」 탭에 머물고, 받은 신청이 없어 탭의 점이 사라진다
+  // 수락한 뒤에도 「신청」 탭에 머물고, 받은 신청이 없어 탭의 점이 사라진다
   expect(screen.getByText('받은 신청이 없어요.')).toBeOnTheScreen();
   expect(tab('신청')).toBeSelected();
   await fireEvent.press(tab('친구'));
@@ -284,18 +284,18 @@ test.each([
     '이 이웃은 친구가 가득 차서 지금은 친구가 될 수 없어요.',
   ],
 ])(
-  '받아 줄 때 한도(%s)에 걸리면 까닭을 알리고 신청이 그대로다',
+  '수락할 때 한도(%s)에 걸리면 까닭을 알리고 신청이 그대로다',
   async (code, message) => {
     serve([friendList()], [409, code]);
     await render(tree());
 
     await act(async () =>
       fireEvent.press(
-        await screen.findByRole('button', { name: '달빛 신청 받아 주기' }),
+        await screen.findByRole('button', { name: '달빛 신청 수락' }),
       ),
     );
     expect(screen.getByRole('alert')).toHaveTextContent(message);
-    expect(button('달빛 신청 받아 주기')).toBeEnabled();
+    expect(button('달빛 신청 수락')).toBeEnabled();
   },
 );
 

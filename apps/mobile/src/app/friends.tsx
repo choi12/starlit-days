@@ -1,5 +1,5 @@
 // 친구 화면. 「이웃」 탭의 「친구」 버튼으로 연다. 「친구」(오늘 창문 불빛, 모습 상자 안 「⋯」에 친구 끊기·신고하기·차단하기),
-// 「신청」(안에서 「받은 신청」 받아 주기·거절과 「보낸 신청」 「신청했어요」·취소를 작은 탭으로 나눈다), 「찾기」(핸들 검색과 내 핸들) 세 탭으로 나누고,
+// 「신청」(안에서 「받은 신청」 수락·거절과 「보낸 신청」 「신청했어요」·취소를 작은 탭으로 나눈다), 「찾기」(핸들 검색과 내 핸들) 세 탭으로 나누고,
 // 받은 신청이 있으면 「신청」 글자 오른쪽 위에 빨간 점을 걸치며 처음 열 때 그 탭부터 연다. 모습·닉네임을 누르면 그 사람의 방(방 열쇠)이 열린다.
 // 보일 때마다 다시 받고, 받으면 「친구」 버튼과 「이웃」 탭 아이콘의 점을 지우고 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다
 import { avatarWithPet, friendWindow } from '@starlit-days/pixel-art';
@@ -136,7 +136,7 @@ export default function FriendsScreen() {
     }
   }
 
-  // 받아 준 신청은 친구 목록으로 옮겨 가고 창문 불빛이 있어 다시 받는다
+  // 수락한 신청은 친구 목록으로 옮겨 가고 창문 불빛이 있어 다시 받는다
   const accept = (id: number) =>
     handle(id, (token) => api.acceptRequest(token, id), load);
 
@@ -221,13 +221,13 @@ export default function FriendsScreen() {
         {tab === 'friends' && friends && (
           <View style={local.group}>
             <Text style={styles.note}>
-              서로 받아 준 이웃이 친구가 돼요. 오늘 할 일을 끝낸 친구는 창문에
+              친구 신청을 수락하면 친구가 돼요. 오늘 할 일을 끝낸 친구는 창문에
               불이 켜져요.
             </Text>
             {friends.friends.length === 0 && (
               <Text style={styles.body}>
                 아직 친구가 없어요. 이웃 방이나 「찾기」로 찾은 방에서 「친구
-                신청」을 누르고 상대가 받아 주면 친구가 돼요.
+                신청」을 누르고 상대가 수락하면 친구가 돼요.
               </Text>
             )}
             {friends.friends.map((f) => {
@@ -292,7 +292,7 @@ export default function FriendsScreen() {
                   <View style={local.actions}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 받아 주기`}
+                      accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 수락`}
                       aria-disabled={busy !== null}
                       disabled={busy !== null}
                       onPress={() => void accept(r.id)}
@@ -303,7 +303,7 @@ export default function FriendsScreen() {
                       ]}
                     >
                       <Text style={[styles.smallButtonText, local.acceptText]}>
-                        받아 주기
+                        수락
                       </Text>
                     </Pressable>
                     <Pressable
