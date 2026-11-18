@@ -75,6 +75,10 @@ function RootNavigator() {
         <Stack.Protected guard={status === 'needs-signup'}>
           <Stack.Screen name="sign-up" />
         </Stack.Protected>
+        {/* 관리자가 정지한 회원은 정지가 끝날 때까지 이 화면만 본다 */}
+        <Stack.Protected guard={status === 'suspended'}>
+          <Stack.Screen name="suspended" />
+        </Stack.Protected>
         <Stack.Protected
           guard={status === 'signed-out' || status === 'loading'}
         >

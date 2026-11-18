@@ -44,6 +44,7 @@ beforeEach(() => {
     avatar: DEFAULT_AVATARS.m,
     nickname: '별빛',
     nicknameRemoved: false,
+    suspension: null,
     rulesVersion: '2026-11-18',
     petNames: {},
     dayStartHour: 0,
@@ -125,6 +126,7 @@ test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다',
     '계정을 지울까요?',
     '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
     expect.any(Array),
+    expect.anything(),
   );
   expect(mockDeleteAccount).not.toHaveBeenCalled();
 

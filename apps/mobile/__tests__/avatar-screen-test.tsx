@@ -63,6 +63,7 @@ beforeEach(() => {
     avatar: null,
     nickname: null,
     nicknameRemoved: false,
+    suspension: null,
     rulesVersion: null,
     petNames: {},
     dayStartHour: null,

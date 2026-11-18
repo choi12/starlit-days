@@ -1,4 +1,4 @@
-// 앱 로그인 상태(세션 토큰, 가입 대기, 내 정보)를 들고 로그인·가입·모습과 펫 이름·이용 규칙 동의와 닉네임·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
+// 앱 로그인 상태(세션 토큰, 가입 대기, 정지, 내 정보)를 들고 로그인·가입·모습과 펫 이름·이용 규칙 동의와 닉네임·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
 import {
@@ -19,15 +19,18 @@ import {
   loadSessionToken,
   saveSessionToken,
 } from './session-store';
+import { signupBlockedNotice } from './suspension';
 
 // loading은 기기에 저장한 토큰과 내 정보를 읽는 동안이다(시작 화면이 가린다).
 // needs-avatar는 가입했지만 나·펫 모습을 아직 고르지 않은 회원이라 꾸미기 화면에만 들어간다.
 // needs-nickname은 모습 다음 단계로, 닉네임이 없거나 지금 판의 이용 규칙에 동의하지 않은 회원이다(이미 가입한 회원도 거친다).
-// needs-day-start는 그다음 단계인 하루가 바뀌는 시각을 아직 고르지 않은 회원이다
+// needs-day-start는 그다음 단계인 하루가 바뀌는 시각을 아직 고르지 않은 회원이다.
+// suspended는 관리자가 정지한 회원이라 정지가 끝날 때까지 정지 화면(로그아웃·계정 삭제)만 들어간다
 export type AuthStatus =
   | 'loading'
   | 'signed-out'
   | 'needs-signup'
+  | 'suspended'
   | 'needs-avatar'
   | 'needs-nickname'
   | 'needs-day-start'
@@ -44,7 +47,7 @@ type Auth = {
   // 가입 화면에서 「만 14세 이상」을 체크한 뒤 부른다
   completeSignup: () => Promise<void>;
   cancelSignup: () => Promise<void>;
-  // 내 정보를 다시 받는다. 모습이나 하루 시각이 없으면 그것을 고르는 상태가 된다. 실패하면 던진다
+  // 내 정보를 다시 받는다. 정지 중이면 suspended, 모습이나 하루 시각이 없으면 그것을 고르는 상태가 된다. 실패하면 던진다
   reloadMe: () => Promise<void>;
   // 앱이 다시 앞으로 올 때 부른다. 기기 시간대가 저장한 것과 다르면 서버에 알린다(내 정보는 다시 받지 않는다)
   refreshTimeZone: () => Promise<void>;
@@ -60,13 +63,17 @@ type Auth = {
   saveDaySettings: (dayStartHour: number) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
-  // 세션 토큰으로 api를 부른다. 401이면 구글로 조용히 다시 로그인해 한 번 더 부르고, 그것도 안 되면 로그아웃한다
+  // 세션 토큰으로 api를 부른다. 401이면 구글로 조용히 다시 로그인해 한 번 더 부르고, 그것도 안 되면 로그아웃한다.
+  // 정지 중이라는 답(403)이면 내 정보를 다시 받아 정지 화면으로 보낸다
   withSession: <T>(call: (token: string) => Promise<T>) => Promise<T>;
 };
 
 const AuthContext = createContext<Auth | null>(null);
 
 const SESSION_ENDED = '로그인이 끝났어요. 다시 로그인해 주세요.';
+
+// 조용한 재로그인의 결과. token이 null이면 notice를 로그인 화면에 보인다
+type Refreshed = { token: string | null; notice: string };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
@@ -76,7 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 가입 화면에서 쓸 ID 토큰. 서버는 가입 전까지 아무것도 저장하지 않아서 앱이 들고 있는다
   const pendingIdToken = useRef<string | null>(null);
   // 여러 요청이 한꺼번에 401을 받아도 다시 로그인은 한 번만 한다
-  const refreshing = useRef<Promise<string | null> | null>(null);
+  const refreshing = useRef<Promise<Refreshed> | null>(null);
+  // 여러 요청이 한꺼번에 정지 중이라는 답을 받아도 내 정보는 한 번만 다시 받는다
+  const suspending = useRef<Promise<void> | null>(null);
 
   // 앱을 켤 때 한 번, 기기에 저장한 토큰을 읽고 내 정보를 받는다
   const restoreSession = useEffectEvent(() =>
@@ -118,11 +127,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // 하루 시각을 고른 회원의 기기 시간대가 저장한 것과 다르면(여행, 이사) 서버에 알린다.
-  // 서버에 닿지 못하면 그대로 들어가고 다음에 내 정보를 받을 때 다시 알린다
+  // 서버에 닿지 못하면 그대로 들어가고 다음에 내 정보를 받을 때 다시 알린다. 정지 중이면 서버가 받지 않아 알리지 않는다
   async function syncTimeZone(current: api.Me): Promise<api.Me> {
     const timeZone = deviceTimeZone();
     const { dayStartHour } = current;
-    if (dayStartHour === null || current.timeZone === timeZone) return current;
+    if (
+      dayStartHour === null ||
+      current.timeZone === timeZone ||
+      current.suspension
+    )
+      return current;
     try {
       await withSession((token) =>
         api.saveDaySettings(token, { dayStartHour, timeZone }),
@@ -196,6 +210,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await startSession(result.token);
       return;
     }
+    // 지운 계정이면 다른 구글 계정을 고를 수 있게 구글 로그인을 끊고 언제 다시 가입할 수 있는지 알린다
+    if (result.status === 'signup-blocked') {
+      await google.signOutOfGoogle();
+      setNotice(signupBlockedNotice(result.until));
+      return;
+    }
     pendingIdToken.current = idToken;
     setNotice(null);
     setStatus('needs-signup');
@@ -214,6 +234,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (api.isUnauthenticated(error)) {
         await google.signOutOfGoogle();
         await endSession('가입 확인이 늦어져서 다시 로그인해야 해요.');
+        return;
+      }
+      if (api.isSignupBlocked(error)) {
+        await google.signOutOfGoogle();
+        await endSession(signupBlockedNotice(null));
         return;
       }
       throw error;
@@ -242,21 +267,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await google.revokeGoogleAccess();
   }
 
-  function refreshSession(): Promise<string | null> {
+  // 새 세션 토큰. 받지 못하면 로그인 화면에 보일 안내와 함께 null이다(관리자가 지운 계정이면 다시 가입 막기 안내)
+  function refreshSession(): Promise<Refreshed> {
     refreshing.current ??= (async () => {
       try {
         const idToken = await google.signInSilently();
-        if (!idToken) return null;
+        if (!idToken) return { token: null, notice: SESSION_ENDED };
         const result = await api.loginWithGoogle(idToken);
-        if (result.status !== 'signed-in') return null;
+        if (result.status === 'signup-blocked') {
+          await google.signOutOfGoogle();
+          return { token: null, notice: signupBlockedNotice(result.until) };
+        }
+        if (result.status !== 'signed-in')
+          return { token: null, notice: SESSION_ENDED };
         await saveSessionToken(result.token);
         token.current = result.token;
-        return result.token;
+        return { token: result.token, notice: SESSION_ENDED };
       } finally {
         refreshing.current = null;
       }
     })();
     return refreshing.current;
+  }
+
+  // 정지 중이라는 답을 받은 뒤 내 정보를 다시 받아 정지 화면으로 간다. 못 받으면 다음 요청에서 다시 한다
+  function enterSuspension(): void {
+    suspending.current ??= reloadMe()
+      .catch(() => undefined)
+      .finally(() => {
+        suspending.current = null;
+      });
   }
 
   async function withSession<T>(
@@ -267,18 +307,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       return await call(used);
     } catch (error) {
+      if (api.isSuspended(error)) enterSuspension();
       if (!api.isUnauthenticated(error)) throw error;
     }
     // 그 사이 다른 요청이 새 세션을 받았으면 그것으로 한 번 더 부른다
     const fresh =
       token.current && token.current !== used
-        ? token.current
+        ? { token: token.current, notice: SESSION_ENDED }
         : await refreshSession();
-    if (!fresh) {
-      await endSession(SESSION_ENDED);
+    if (!fresh.token) {
+      await endSession(fresh.notice);
       throw new api.ApiError(401, 'unauthenticated');
     }
-    return call(fresh);
+    try {
+      return await call(fresh.token);
+    } catch (error) {
+      if (api.isSuspended(error)) enterSuspension();
+      throw error;
+    }
   }
 
   return (
@@ -307,8 +353,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// 내 정보에서 아직 고르지 않은 것(모습 → 닉네임·이용 규칙 → 하루 시각 순서)이 있으면 그것을 고르는 상태
+// 정지 중이면 suspended, 아니면 내 정보에서 아직 고르지 않은 것(모습 → 닉네임·이용 규칙 → 하루 시각 순서)을 고르는 상태
 function statusFor(me: api.Me): AuthStatus {
+  if (me.suspension) return 'suspended';
   if (!me.avatar) return 'needs-avatar';
   if (me.nickname === null || me.rulesVersion !== RULES_VERSION)
     return 'needs-nickname';
