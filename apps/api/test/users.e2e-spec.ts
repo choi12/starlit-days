@@ -1,4 +1,4 @@
-// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 확인한다
+// 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·핸들·하루 시각·계정 삭제를 확인한다
 import { ConfigService } from '@nestjs/config';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -128,7 +128,7 @@ describe('앱 구글 로그인', () => {
     expect(await users.count()).toBe(0);
   });
 
-  it('가입하면 회원(무작위 방 열쇠와 함께)·구글 계정·세션을 만들고, 그 토큰으로 내 정보를 받는다', async () => {
+  it('가입하면 회원(무작위 방 열쇠·핸들과 함께)·구글 계정·세션을 만들고, 그 토큰으로 내 정보를 받는다', async () => {
     const before = Date.now();
     const res = await signup('google-1');
     expect(res.statusCode).toBe(200);
@@ -141,6 +141,7 @@ describe('앱 구글 로그인', () => {
     expect(user.ageConfirmedAt.getTime()).toBeGreaterThanOrEqual(before - 1);
     expect(user.lastLoginAt).toEqual(user.createdAt);
     expect(user.roomKey).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    expect(user.handle).toMatch(/^user_[0-9a-f]{10}$/);
     expect(await identities.find()).toEqual([
       expect.objectContaining({
         provider: 'google',
@@ -167,6 +168,7 @@ describe('앱 구글 로그인', () => {
       nickname: null,
       nicknameRemoved: false,
       rulesVersion: null,
+      handle: user.handle,
       suspension: null,
       petNames: {},
       dayStartHour: null,
@@ -174,9 +176,11 @@ describe('앱 구글 로그인', () => {
       friends: false,
     });
 
-    // 다른 회원은 다른 열쇠를 받는다. 방 열쇠는 내 정보에 넣지 않는다
+    // 다른 회원은 다른 열쇠·핸들을 받는다. 방 열쇠는 내 정보에 넣지 않는다
     expect((await signup('google-2')).statusCode).toBe(200);
-    expect(new Set((await users.find()).map((u) => u.roomKey)).size).toBe(2);
+    const all = await users.find();
+    expect(new Set(all.map((u) => u.roomKey)).size).toBe(2);
+    expect(new Set(all.map((u) => u.handle)).size).toBe(2);
   });
 
   it('나·펫 모습을 고르면 저장하고 내 정보에 담는다', async () => {
@@ -565,6 +569,85 @@ describe('앱 구글 로그인', () => {
     }
     expect(await agreements.count()).toBe(0);
     expect((await users.find())[0].nickname).toBeNull();
+  });
+
+  // 핸들은 다른 회원에게 보이지 않아 이용 규칙 동의를 묻지 않는다(가입만 한 회원도 바꾼다)
+  it('핸들을 바꾸면 앞의 @를 떼고 소문자로 맞춰 저장하고 내 정보에 담는다', async () => {
+    const token = await signedUp('google-1');
+    const res = await call('PUT', '/me/handle', {
+      token,
+      body: { handle: ' @Moon_Light7 ' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect((await call('GET', '/me', { token })).json().handle).toBe(
+      'moon_light7',
+    );
+  });
+
+  it('규칙에 맞지 않는 핸들은 400 invalid-body, 금칙어가 있으면(밑줄은 지우고 본다) 400 banned-word이고 저장하지 않는다', async () => {
+    const token = await signedUp('google-1');
+    const [{ handle }] = await users.find();
+    for (const body of [
+      { handle: 'abc' },
+      { handle: 'a'.repeat(16) },
+      { handle: 'moon.light' },
+      { handle: '별빛별빛' },
+      { handle: 1234 },
+      {},
+    ]) {
+      const res = await call('PUT', '/me/handle', { token, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    for (const banned of [
+      'Starlit_Days',
+      'star_lit',
+      'ad_min',
+      'admin',
+      'f_u_c_k',
+    ]) {
+      const res = await call('PUT', '/me/handle', {
+        token,
+        body: { handle: banned },
+      });
+      expect(res.statusCode, banned).toBe(400);
+      expect(res.json()).toEqual({ error: 'banned-word' });
+    }
+    expect((await users.find())[0].handle).toBe(handle);
+  });
+
+  it('다른 회원이 쓰는 핸들은 409 handle-taken이고, 지금 핸들 그대로는 204, 바꾼 옛 핸들은 다른 회원이 바로 쓴다', async () => {
+    const [moon, sun] = [
+      await signedUp('google-1'),
+      await signedUp('google-2'),
+    ];
+    const save = (token: string, handle: string) =>
+      call('PUT', '/me/handle', { token, body: { handle } });
+    expect((await save(moon, 'moonlight')).statusCode).toBe(204);
+
+    const taken = await save(sun, 'MoonLight');
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toEqual({ error: 'handle-taken' });
+    expect((await save(moon, 'moonlight')).statusCode).toBe(204);
+
+    expect((await save(moon, 'sunlight')).statusCode).toBe(204);
+    expect((await save(sun, 'moonlight')).statusCode).toBe(204);
+    expect((await call('GET', '/me', { token: sun })).json().handle).toBe(
+      'moonlight',
+    );
+  });
+
+  it('토큰이 없거나 모르는 토큰이면 핸들을 저장하지 않는다', async () => {
+    await signedUp('google-1');
+    const [{ handle }] = await users.find();
+    for (const token of [undefined, 'unknown-token']) {
+      const res = await call('PUT', '/me/handle', {
+        token,
+        body: { handle: 'moonlight' },
+      });
+      expect(res.statusCode).toBe(401);
+    }
+    expect((await users.find())[0].handle).toBe(handle);
   });
 
   it('하루가 바뀌는 시각과 시간대를 저장하면 내 정보에 담고, 다시 보내면 바꾼다', async () => {

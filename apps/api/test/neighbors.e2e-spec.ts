@@ -25,7 +25,7 @@ import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { newRoomKey, User } from '../src/users/user.entity.js';
+import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -82,6 +82,7 @@ describe('이웃 건물', () => {
       createdAt: joined,
       ageConfirmedAt: joined,
       roomKey: newRoomKey(),
+      handle: newHandle(),
       lastLoginAt: joined,
       timeZone,
       dayStartHour,

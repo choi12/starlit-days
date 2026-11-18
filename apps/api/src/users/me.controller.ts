@@ -1,4 +1,4 @@
-// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·닉네임·이용 규칙 동의·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다.
+// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·닉네임·이용 규칙 동의·핸들·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다.
 // 정지 중인 회원은 내 정보와 계정 삭제만 부를 수 있다
 import {
   BadRequestException,
@@ -19,7 +19,7 @@ import { RULES_VERSION } from '@starlit-days/shared';
 import { parseBody } from '../common/parse-body.js';
 import { hasBannedWord } from '../moderation/banned-words.js';
 import { daySettingsBody } from './day-settings.js';
-import { nicknameBody, rulesAgreementBody } from './names.js';
+import { handleBody, nicknameBody, rulesAgreementBody } from './names.js';
 import { isPetKind, petNameBody } from './pet-names.js';
 import {
   AllowSuspended,
@@ -92,6 +92,20 @@ export class MeController {
     if (hasBannedWord(nickname))
       throw new BadRequestException({ error: 'banned-word' });
     await this.users.saveNickname(userId, nickname);
+  }
+
+  // 설정에서 핸들을 바꾼다. 금칙어는 밑줄을 띄어쓰기처럼 지우고 닉네임과 같이 본다(star_lit, ad_min).
+  // 다른 회원에게 보이지 않아 이용 규칙 동의는 묻지 않는다. 다른 회원이 쓰고 있으면 409 handle-taken이다
+  @Put('handle')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async saveHandle(
+    @CurrentUserId() userId: number,
+    @Body() body: unknown,
+  ): Promise<void> {
+    const { handle } = parseBody(handleBody, body);
+    if (hasBannedWord(handle.replaceAll('_', ' ')))
+      throw new BadRequestException({ error: 'banned-word' });
+    await this.users.saveHandle(userId, handle);
   }
 
   // 하루가 바뀌는 시각과 그 시각을 세는 기기 시간대를 함께 바꾼다

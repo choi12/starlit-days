@@ -1,4 +1,4 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고(지운 계정의 다시 가입은 막는다), 내 정보·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 맡는다
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고(지운 계정의 다시 가입은 막는다), 내 정보·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·핸들·하루 시각·계정 삭제를 맡는다
 import {
   ConflictException,
   ForbiddenException,
@@ -21,7 +21,7 @@ import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
 import { UserPetName } from './user-pet-name.entity.js';
 import { UserRuleAgreement } from './user-rule-agreement.entity.js';
-import { newRoomKey, User } from './user.entity.js';
+import { newHandle, newRoomKey, User } from './user.entity.js';
 import { UserIdentity } from './user-identity.entity.js';
 import { UserSessionsService } from './user-sessions.service.js';
 
@@ -31,7 +31,8 @@ import { UserSessionsService } from './user-sessions.service.js';
 // dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 닉네임 다음에 그 화면으로 보낸다.
 // petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다.
 // suspension은 관리자가 정지한 회원의 끝나는 때와 사유(어긴 이용 규칙 금지 행동)다. 있으면 앱은 정지 화면만 보인다.
-// friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다. 앱을 켤 때 「이웃」 탭 아이콘에 점을 띄운다
+// friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다. 앱을 켤 때 「이웃」 탭 아이콘에 점을 띄운다.
+// handle은 친구가 나를 찾는 핸들(@ 없이)이다. 가입할 때 서버가 만들어 늘 있다
 export type Me = {
   id: number;
   createdAt: string;
@@ -40,6 +41,7 @@ export type Me = {
   nickname: string | null;
   nicknameRemoved: boolean;
   rulesVersion: string | null;
+  handle: string;
   petNames: Partial<Record<PetKind, string | null>>;
   dayStartHour: number | null;
   timeZone: string | null;
@@ -116,6 +118,7 @@ export class UsersService {
             ageConfirmedAt: now,
             lastLoginAt: now,
             roomKey: newRoomKey(),
+            handle: newHandle(),
           });
           const userId = identifiers[0].id as number;
           await manager.insert(UserIdentity, {
@@ -166,6 +169,7 @@ export class UsersService {
         nickname: user.nickname,
         nicknameRemoved: user.nicknameRemoved,
         rulesVersion: agreement?.version ?? null,
+        handle: user.handle,
         petNames: Object.fromEntries(
           petNames.map(({ pet, name }) => [pet, name]),
         ),
@@ -228,6 +232,17 @@ export class UsersService {
       { id: userId },
       { nickname, nicknameRemoved: false },
     );
+  }
+
+  // 지금 핸들과 같으면 그대로다. 옛 핸들은 바로 다른 회원이 쓸 수 있다
+  async saveHandle(userId: number, handle: string): Promise<void> {
+    try {
+      await this.users.update({ id: userId }, { handle });
+    } catch (error) {
+      if (isDuplicateEntry(error))
+        throw new ConflictException({ error: 'handle-taken' });
+      throw error;
+    }
   }
 
   // 회원을 지우면 외래 키(ON DELETE CASCADE)로 로그인 수단·세션이 같은 문장 안에서 지워진다.

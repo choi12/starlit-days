@@ -1,6 +1,7 @@
 // 앱 회원 한 명을 담는 users 표. 실명·이메일은 받지 않는다
 import { randomBytes } from 'node:crypto';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
+import { HANDLE_MAX_LENGTH } from '@starlit-days/shared';
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 // 방 열쇠는 무작위 12바이트(96비트)를 base64url로 쓴 16자다. 차례로 넣어 볼 수 없다
@@ -9,6 +10,12 @@ export const ROOM_KEY_PATTERN = /^[A-Za-z0-9_-]{16}$/;
 
 export function newRoomKey(): string {
   return randomBytes(12).toString('base64url');
+}
+
+// 가입할 때 서버가 만드는 핸들. user_ 뒤에 무작위 5바이트(40비트)를 16진수 10글자로 붙인다. 넣어 보며 맞히기 어렵고,
+// 0~9·a~f만 써서 금칙어가 우연히 생기지 않는다. 회원은 설정에서 바꾼다
+export function newHandle(): string {
+  return `user_${randomBytes(5).toString('hex')}`;
 }
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
@@ -110,4 +117,15 @@ export class User {
     unique: true,
   })
   roomKey!: string;
+
+  // 친구가 될 사람을 찾는 이름(@ 없이, shared normalizeHandle로 맞춘 소문자). 회원마다 하나뿐이고 회원이 바꾼다.
+  // 다른 회원에게는 보이지 않고 정확히 넣어 검색한 사람만 그 회원을 찾는다
+  @Column({
+    type: 'varchar',
+    length: HANDLE_MAX_LENGTH,
+    charset: 'ascii',
+    collation: 'ascii_bin',
+    unique: true,
+  })
+  handle!: string;
 }

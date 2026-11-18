@@ -28,7 +28,7 @@ import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { newRoomKey, User } from '../src/users/user.entity.js';
+import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -96,6 +96,7 @@ describe('친구', () => {
       createdAt: now,
       ageConfirmedAt: now,
       roomKey: newRoomKey(),
+      handle: newHandle(),
       lastLoginAt: now,
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
@@ -119,6 +120,7 @@ describe('친구', () => {
         createdAt: now,
         ageConfirmedAt: now,
         roomKey: newRoomKey(),
+        handle: newHandle(),
         lastLoginAt: now,
       })),
     );
