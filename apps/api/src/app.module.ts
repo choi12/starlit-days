@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminAccessLogsModule } from './admin-access-logs/admin-access-logs.module.js';
 import { AdminAuthModule } from './admin-auth/admin-auth.module.js';
+import { AdminReportsModule } from './admin-reports/admin-reports.module.js';
 import { AdminSignupsModule } from './admin-signups/admin-signups.module.js';
 import { AdminStatsModule } from './admin-stats/admin-stats.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
@@ -16,6 +17,7 @@ import { GuestbookModule } from './guestbook/guestbook.module.js';
 import { HealthModule } from './health/health.module.js';
 import { NeighborsModule } from './neighbors/neighbors.module.js';
 import { NewsModule } from './news/news.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { SignupsModule } from './signups/signups.module.js';
 import { TodosModule } from './todos/todos.module.js';
@@ -52,10 +54,12 @@ import { VisitsModule } from './visits/visits.module.js';
     NewsModule,
     GuestbookModule,
     BlocksModule,
+    ReportsModule,
     AdminAuthModule,
     AdminStatsModule,
     AdminSignupsModule,
     AdminUsersModule,
+    AdminReportsModule,
     AdminAccessLogsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

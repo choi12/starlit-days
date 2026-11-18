@@ -18,17 +18,14 @@ import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import {
-  type BlockedMember,
-  BlocksService,
-  type MemberTarget,
-} from './blocks.service.js';
+import { type BlockedMember, BlocksService } from './blocks.service.js';
+import { type MemberTarget, targetFields } from './member-target.js';
 
 // 셋 가운데 하나만 보낸다
 const blockBody: z.ZodType<MemberTarget> = z.union([
-  z.strictObject({ slot: z.int().min(0) }),
-  z.strictObject({ guestbookEntryId: z.int().min(1) }),
-  z.strictObject({ cheerId: z.int().min(1) }),
+  z.strictObject(targetFields.slot),
+  z.strictObject(targetFields.guestbookEntryId),
+  z.strictObject(targetFields.cheerId),
 ]);
 
 @Controller('me/blocks')

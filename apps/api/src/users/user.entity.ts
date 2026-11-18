@@ -74,4 +74,9 @@ export class User {
   // 비어 있으면 아직 짓지 않은 회원이라 남의 건물에 새로 들어가지 않는다
   @Column({ type: 'varchar', length: NAME_MAX_LENGTH, nullable: true })
   nickname!: string | null;
+
+  // 관리자가 신고를 처리하며 닉네임을 지웠는지. 회원이 새 닉네임을 저장하면 꺼진다.
+  // 켜져 있으면 앱이 닉네임 화면에 지운 까닭을 한 줄 띄운다
+  @Column({ name: 'nickname_removed', type: 'boolean', default: false })
+  nicknameRemoved!: boolean;
 }
