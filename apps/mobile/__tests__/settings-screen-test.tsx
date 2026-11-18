@@ -1,10 +1,11 @@
-// 설정 화면이 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 네 묶음(내 정보·앱 설정·이용 안내·계정)으로 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, type AlertButton, Linking } from 'react-native';
 
 import SettingsScreen from '../src/app/settings';
 import { ApiError, type Me } from '../src/auth/api';
+import { SafeArea } from '../test-support/safe-area';
 
 const mockSignOut = jest.fn();
 const mockDeleteAccount = jest.fn();
@@ -25,6 +26,14 @@ const { router: mockRouter } = jest.requireMock<{
 }>('expo-router');
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+async function renderScreen() {
+  await render(
+    <SafeArea>
+      <SettingsScreen />
+    </SafeArea>,
+  );
+}
 
 // 확인 창에서 「지우기」를 누른다
 async function confirmDelete() {
@@ -54,9 +63,11 @@ beforeEach(() => {
   };
 });
 
-test('캐릭터 꾸미기, 지금 닉네임·핸들과 하루 시각, 차단한 이웃, 이용 규칙을 보이고 그 화면으로 간다', async () => {
-  await render(<SettingsScreen />);
-  expect(screen.getByRole('header')).toHaveTextContent('설정');
+test('네 묶음으로 캐릭터 꾸미기, 지금 닉네임·핸들과 하루 시각, 차단한 이웃, 이용 규칙을 보이고 그 화면으로 간다', async () => {
+  await renderScreen();
+  expect(
+    screen.getAllByRole('header').map((node) => node.props.children),
+  ).toEqual(['설정', '내 정보', '앱 설정', '이용 안내', '계정']);
 
   await fireEvent.press(button('캐릭터 꾸미기'));
   expect(mockRouter.push).toHaveBeenLastCalledWith('/avatar');
@@ -86,9 +97,13 @@ test('캐릭터 꾸미기, 지금 닉네임·핸들과 하루 시각, 차단한 
   expect(mockRouter.back).toHaveBeenCalled();
 });
 
-test('내 정보를 받지 못했으면 이용 규칙·로그아웃·계정 삭제만 보인다', async () => {
+test('내 정보를 받지 못했으면 「이용 안내」와 「계정」 묶음만 보인다', async () => {
   mockMe = null;
-  await render(<SettingsScreen />);
+  await renderScreen();
+  expect(
+    screen.getAllByRole('header').map((node) => node.props.children),
+  ).toEqual(['설정', '이용 안내', '계정']);
+  expect(screen.queryByRole('button', { name: /핸들/ })).toBeNull();
   expect(screen.queryByRole('button', { name: '캐릭터 꾸미기' })).toBeNull();
   expect(screen.queryByRole('button', { name: /닉네임/ })).toBeNull();
   expect(screen.queryByRole('button', { name: '차단한 이웃' })).toBeNull();
@@ -103,7 +118,7 @@ test('내 정보를 받지 못했으면 이용 규칙·로그아웃·계정 삭�
 
 test('「문의하기」는 연락처 주소를 보이고 메일 앱을 열며, 열지 못하면 주소를 알린다', async () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  await render(<SettingsScreen />);
+  await renderScreen();
 
   const contact = button(/문의하기/);
   expect(contact).toHaveTextContent('문의하기hello@starlitdays.com');
@@ -121,12 +136,12 @@ test('「문의하기」는 연락처 주소를 보이고 메일 앱을 열며, 
 
 test('내 정보를 받지 못해도 「문의하기」는 보인다', async () => {
   mockMe = null;
-  await render(<SettingsScreen />);
+  await renderScreen();
   expect(button(/문의하기/)).toBeOnTheScreen();
 });
 
 test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다', async () => {
-  await render(<SettingsScreen />);
+  await renderScreen();
 
   await fireEvent.press(button('계정 삭제'));
   expect(Alert.alert).toHaveBeenCalledWith(
@@ -143,7 +158,7 @@ test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다',
 
 test('계정을 지우지 못하면 문구를 보이고 버튼을 다시 쓸 수 있다', async () => {
   mockDeleteAccount.mockRejectedValue(new ApiError(500, undefined));
-  await render(<SettingsScreen />);
+  await renderScreen();
 
   await fireEvent.press(button('계정 삭제'));
   await confirmDelete();
