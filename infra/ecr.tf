@@ -1,4 +1,4 @@
-# api·관리자 화면 Docker 이미지 저장소. 태그는 커밋마다 새로 붙이고 덮어쓰지 못하게 한다
+# api·관리자 화면·앱 웹 체험판 Docker 이미지 저장소. 태그는 커밋마다 새로 붙이고 덮어쓰지 못하게 한다
 resource "aws_ecr_repository" "api" {
   name                 = "${local.name}-api"
   image_tag_mutability = "IMMUTABLE"
@@ -11,6 +11,15 @@ resource "aws_ecr_repository" "api" {
 
 resource "aws_ecr_repository" "admin" {
   name                 = "${local.name}-admin"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_repository" "demo" {
+  name                 = "${local.name}-demo"
   image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
@@ -43,5 +52,10 @@ resource "aws_ecr_lifecycle_policy" "api" {
 
 resource "aws_ecr_lifecycle_policy" "admin" {
   repository = aws_ecr_repository.admin.name
+  policy     = local.ecr_lifecycle_policy
+}
+
+resource "aws_ecr_lifecycle_policy" "demo" {
+  repository = aws_ecr_repository.demo.name
   policy     = local.ecr_lifecycle_policy
 }

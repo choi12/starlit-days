@@ -10,6 +10,8 @@ locals {
   domain       = "starlitdays.com"
   api_domain   = "api.${local.domain}"
   admin_domain = "admin.${local.domain}"
+  # 앱 웹 체험판
+  demo_domain = "demo.${local.domain}"
 }
 
 data "aws_region" "current" {}
@@ -69,6 +71,7 @@ data "aws_iam_policy_document" "deploy" {
     resources = [
       aws_ecr_repository.api.arn,
       aws_ecr_repository.admin.arn,
+      aws_ecr_repository.demo.arn,
     ]
   }
 
@@ -103,8 +106,10 @@ locals {
       "AWS_REGION='${data.aws_region.current.region}'",
       "ECR_REPOSITORY_URL='${aws_ecr_repository.api.repository_url}'",
       "ADMIN_ECR_REPOSITORY_URL='${aws_ecr_repository.admin.repository_url}'",
+      "DEMO_ECR_REPOSITORY_URL='${aws_ecr_repository.demo.repository_url}'",
       "API_DOMAIN='${local.api_domain}'",
       "ADMIN_DOMAIN='${local.admin_domain}'",
+      "DEMO_DOMAIN='${local.demo_domain}'",
       "DB_HOST='${aws_db_instance.main.address}'",
       "DB_NAME='${aws_db_instance.main.db_name}'",
       "APP_PASSWORD_PARAMETER='${aws_ssm_parameter.db_app_password.name}'",
@@ -127,11 +132,11 @@ resource "aws_ssm_document" "deploy" {
 
   content = jsonencode({
     schemaVersion = "2.2"
-    description   = "Deploy the api and admin images from ECR to the API server"
+    description   = "Deploy the api, admin and demo images from ECR to the API server"
     parameters = {
       imageTag = {
         type           = "String"
-        description    = "Commit SHA that tags the api and admin images in ECR"
+        description    = "Commit SHA that tags the api, admin and demo images in ECR"
         allowedPattern = "^[0-9a-f]{40}$"
       }
     }

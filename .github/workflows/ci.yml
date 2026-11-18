@@ -144,10 +144,60 @@ jobs:
             docker push "$IMAGE"
           fi
 
+  demo-image:
+    # arm64에서 앱 웹 체험판 이미지를 빌드하고 띄워, 체험판 설정으로 빌드됐는지, 없는 경로의 index.html 되돌리기,
+    # 미리 압축한 파일, 보안 헤더를 본다. main에 push된 커밋이면 확인한 그 이미지를 ECR에 올린다
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f apps/mobile/Dockerfile -t starlit-days-demo .
+      - run: |
+          docker run -d --name demo -p 8080:80 starlit-days-demo
+          title='<title>Starlit Days</title>'
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8080/ | grep -qF "$title"
+          curl -fsS http://127.0.0.1:8080/settings | grep -qF "$title"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/missing.js)" = 404
+          # 체험판 설정으로 빌드돼 api를 운영 api 주소가 아니라 같은 출처의 /api로 부르는지 본다.
+          # 「체험해 보기」를 켜는 EXPO_PUBLIC_DEMO는 Dockerfile의 같은 ENV 줄로 들어간다(한글은 번들에서 \u로 바뀌어 찾을 수 없다)
+          docker exec demo grep -rqF '"/api"' /srv/_expo
+          if docker exec demo grep -rqF 'api.starlitdays.com' /srv/_expo; then
+            echo '운영 api 주소로 빌드됐다' >&2
+            exit 1
+          fi
+          # 미리 압축한 파일을 브라우저에 맞게 주고 오래 저장하게 한다
+          entry=$(curl -fsS http://127.0.0.1:8080/ | grep -o '/_expo/static/js/web/entry-[0-9a-f]*\.js')
+          headers=$(curl -fsS -D - -o /dev/null -H 'Accept-Encoding: br' "http://127.0.0.1:8080$entry")
+          grep -qi '^content-encoding: br' <<< "$headers"
+          grep -qi '^cache-control: public, max-age=31536000, immutable' <<< "$headers"
+          headers=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/)
+          grep -qi "^content-security-policy: default-src 'self'; script-src 'self';" <<< "$headers"
+          grep -qi '^x-content-type-options: nosniff' <<< "$headers"
+      - if: failure()
+        run: docker logs demo
+      - if: *on-main
+        uses: aws-actions/configure-aws-credentials@v6
+        with: *aws
+      - if: *on-main
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - if: *on-main
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/starlit-days-demo:${{ github.sha }}
+        run: |
+          if aws ecr describe-images --repository-name starlit-days-demo --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "이미 올린 이미지: $IMAGE"
+          else
+            docker tag starlit-days-demo "$IMAGE"
+            docker push "$IMAGE"
+          fi
+
   deploy:
-    # 검사와 두 이미지가 모두 통과한 main 커밋을 api 서버에 배포한다. 배포는 하나씩 차례로 돈다
+    # 검사와 세 이미지가 모두 통과한 main 커밋을 api 서버에 배포한다. 배포는 하나씩 차례로 돈다
     if: *on-main
-    needs: [check, api-image, admin-image]
+    needs: [check, api-image, admin-image, demo-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -159,7 +209,7 @@ jobs:
     steps:
       - uses: aws-actions/configure-aws-credentials@v6
         with: *aws
-      # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api와 관리자 화면을 바꾼다
+      # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api·관리자 화면·체험판을 바꾼다
       - env:
           INSTANCE_ID: ${{ vars.API_SERVER_INSTANCE_ID }}
         run: |

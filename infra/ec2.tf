@@ -99,6 +99,7 @@ data "aws_iam_policy_document" "api_server" {
     resources = [
       aws_ecr_repository.api.arn,
       aws_ecr_repository.admin.arn,
+      aws_ecr_repository.demo.arn,
     ]
   }
 
