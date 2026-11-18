@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
+import { blockedBetween } from '../blocks/blocked-between.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../neighbors/room-visit.entity.js';
 import { addDays, todayFor } from '../todos/days.js';
@@ -16,8 +17,9 @@ import { toAvatar } from '../users/users.service.js';
 // 소식은 방 주인의 오늘부터 이 날 수만큼(오늘 − 29일까지) 보이고, 그보다 지난 방문 기록·방명록 글은 지운다
 export const NEWS_DAYS = 30;
 
-// 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다
-export type Cheerer = { avatar: Avatar; nickname: string | null };
+// 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다.
+// id는 그 응원이 담긴 방문 줄 번호로, 차단할 때 회원 번호 대신 가리킨다
+export type Cheerer = { id: number; avatar: Avatar; nickname: string | null };
 
 // 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원·방명록을 남긴 이웃 포함), guestbook은 그날 받은 방명록 글 수(지운 글 빼고),
 // cheers는 응원한 이웃(늦게 응원한 순)이다
@@ -28,13 +30,16 @@ export type NewsDay = {
   cheers: Cheerer[];
 };
 
-// today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다.
+// today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다. 방 주인과 어느 쪽이든 차단한 회원의 방문·응원·글은 빠진다.
 // latest는 가장 늦은 방문·응원 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다. 새 방명록 글은 「방명록」 버튼의 점으로 따로 알려서 넣지 않는다
 export type News = {
   today: string;
   days: NewsDay[];
   latest: Date | null;
 };
+
+// 방 주인과 어느 쪽이든 차단한 방문자의 줄을 뺀다
+const notBlockedVisit = `NOT ${blockedBetween('visit.ownerId', 'visit.visitorId')}`;
 
 @Injectable()
 export class NewsService {
@@ -55,6 +60,7 @@ export class NewsService {
         .addSelect('MAX(COALESCE(visit.cheeredAt, visit.visitedAt))', 'latest')
         .where('visit.ownerId = :userId', { userId })
         .andWhere('visit.day >= :oldest', { oldest })
+        .andWhere(notBlockedVisit)
         .groupBy('visit.day')
         .orderBy('visit.day', 'DESC')
         // MySQL 드라이버는 COUNT 결과(BIGINT)를 글자로 준다
@@ -67,17 +73,20 @@ export class NewsService {
         .where('entry.ownerId = :userId', { userId })
         .andWhere('entry.day >= :oldest', { oldest })
         .andWhere('entry.body IS NOT NULL')
+        .andWhere(`NOT ${blockedBetween('entry.ownerId', 'entry.writerId')}`)
         .groupBy('entry.day')
         .getRawMany<{ day: string; entries: string }>(),
       manager
         .createQueryBuilder(RoomVisit, 'visit')
         .select("DATE_FORMAT(visit.day, '%Y-%m-%d')", 'day')
+        .addSelect('visit.id', 'id')
         .addSelect('visit.visitorId', 'visitorId')
         .where('visit.ownerId = :userId', { userId })
         .andWhere('visit.day >= :oldest', { oldest })
         .andWhere('visit.cheeredAt IS NOT NULL')
+        .andWhere(notBlockedVisit)
         .orderBy('visit.cheeredAt', 'DESC')
-        .getRawMany<{ day: string; visitorId: number }>(),
+        .getRawMany<{ day: string; id: number; visitorId: number }>(),
     ]);
     const ids = [...new Set(cheers.map((c) => c.visitorId))];
     const [avatarRows, members] =
@@ -105,7 +114,13 @@ export class NewsService {
         cheers: cheers.flatMap((c) => {
           const avatar = c.day === day ? avatars.get(c.visitorId) : undefined;
           return avatar
-            ? [{ avatar, nickname: nicknames.get(c.visitorId) ?? null }]
+            ? [
+                {
+                  id: c.id,
+                  avatar,
+                  nickname: nicknames.get(c.visitorId) ?? null,
+                },
+              ]
             : [];
         }),
       })),
@@ -143,7 +158,8 @@ export class NewsService {
     const visits = this.dataSource.manager
       .createQueryBuilder(RoomVisit, 'visit')
       .where('visit.ownerId = :userId', { userId })
-      .andWhere('visit.day >= :oldest', { oldest });
+      .andWhere('visit.day >= :oldest', { oldest })
+      .andWhere(notBlockedVisit);
     if (user.newsSeenAt)
       visits.andWhere('(visit.visitedAt > :seen OR visit.cheeredAt > :seen)', {
         seen: user.newsSeenAt,

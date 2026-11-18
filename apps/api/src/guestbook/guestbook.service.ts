@@ -9,15 +9,8 @@ import {
 } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
-import {
-  DataSource,
-  type EntityManager,
-  In,
-  IsNull,
-  LessThan,
-  MoreThanOrEqual,
-  Not,
-} from 'typeorm';
+import { DataSource, type EntityManager, In } from 'typeorm';
+import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
 import { NEWS_DAYS, NewsService } from '../news/news.service.js';
 import { addDays, todayFor } from '../todos/days.js';
@@ -56,7 +49,8 @@ export class GuestbookService {
     private readonly news: NewsService,
   ) {}
 
-  // 방 주인의 오늘부터 30일 동안 받은 글(지운 글 빼고). 소식 목록과 같은 날들이다
+  // 방 주인의 오늘부터 30일 동안 받은 글(지운 글 빼고). 소식 목록과 같은 날들이다.
+  // 방 주인과 어느 쪽이든 차단한 회원의 글은 주인과 손님 모두에게 보이지 않는다(다른 방에 쓴 글은 그대로다)
   async list(
     ownerId: number,
     viewerId: number,
@@ -64,16 +58,12 @@ export class GuestbookService {
     before?: number,
   ): Promise<GuestbookPage> {
     const { manager } = this.dataSource;
-    const rows = await manager.find(GuestbookEntry, {
-      where: {
-        ownerId,
-        day: MoreThanOrEqual(addDays(today, -(NEWS_DAYS - 1))),
-        body: Not(IsNull()),
-        ...(before !== undefined && { id: LessThan(before) }),
-      },
-      order: { id: 'DESC' },
-      take: GUESTBOOK_PAGE_SIZE + 1,
-    });
+    const query = this.received(manager, ownerId, today);
+    if (before !== undefined) query.andWhere('entry.id < :before', { before });
+    const rows = await query
+      .orderBy('entry.id', 'DESC')
+      .limit(GUESTBOOK_PAGE_SIZE + 1)
+      .getMany();
     return {
       entries: await this.views(
         manager,
@@ -118,13 +108,7 @@ export class GuestbookService {
     });
     if (!user?.timeZone || user.dayStartHour === null) return false;
     const today = todayFor(new Date(), user.timeZone, user.dayStartHour);
-    const entries = this.dataSource.manager
-      .createQueryBuilder(GuestbookEntry, 'entry')
-      .where('entry.ownerId = :userId', { userId })
-      .andWhere('entry.day >= :oldest', {
-        oldest: addDays(today, -(NEWS_DAYS - 1)),
-      })
-      .andWhere('entry.body IS NOT NULL');
+    const entries = this.received(this.dataSource.manager, userId, today);
     if (user.guestbookSeenAt)
       entries.andWhere('entry.createdAt > :seen', {
         seen: user.guestbookSeenAt,
@@ -203,6 +187,19 @@ export class GuestbookService {
       .andWhere('(owner_id = :userId OR writer_id = :userId)', { userId })
       .execute();
     if (!affected) throw new NotFoundException({ error: 'not-found' });
+  }
+
+  // 방 주인이 오늘부터 30일 동안 받은 글 가운데 지우지 않았고, 주인과 어느 쪽이든 차단한 회원이 쓰지 않은 글.
+  // 목록과 새 글 표시가 같이 쓴다(소식의 글 수도 같은 조건이다)
+  private received(manager: EntityManager, ownerId: number, today: string) {
+    return manager
+      .createQueryBuilder(GuestbookEntry, 'entry')
+      .where('entry.ownerId = :ownerId', { ownerId })
+      .andWhere('entry.day >= :oldest', {
+        oldest: addDays(today, -(NEWS_DAYS - 1)),
+      })
+      .andWhere('entry.body IS NOT NULL')
+      .andWhere(`NOT ${blockedBetween('entry.ownerId', 'entry.writerId')}`);
   }
 
   // 쓴 사람의 모습과 지금 닉네임을 붙인다. 모습이 없는 줄(그 사이 탈퇴해 곧 지워질 줄)은 뺀다

@@ -1,4 +1,4 @@
-// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·이용 규칙으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 캐릭터 꾸미기·닉네임·하루 시각·차단한 이웃·이용 규칙으로 가고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
@@ -50,7 +50,7 @@ beforeEach(() => {
   };
 });
 
-test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 이용 규칙을 보이고 그 화면으로 간다', async () => {
+test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 차단한 이웃, 이용 규칙을 보이고 그 화면으로 간다', async () => {
   await render(<SettingsScreen />);
   expect(screen.getByRole('header')).toHaveTextContent('설정');
 
@@ -64,6 +64,9 @@ test('캐릭터 꾸미기, 지금 닉네임과 하루 시각, 이용 규칙을 �
 
   await fireEvent.press(button('이용 규칙'));
   expect(mockRouter.push).toHaveBeenLastCalledWith('/rules');
+
+  await fireEvent.press(button('차단한 이웃'));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/blocks');
 
   const dayStart = button(/하루가 바뀌는 시각/);
   expect(dayStart).toHaveTextContent('하루가 바뀌는 시각자정');
@@ -79,6 +82,7 @@ test('내 정보를 받지 못했으면 이용 규칙·로그아웃·계정 삭�
   await render(<SettingsScreen />);
   expect(screen.queryByRole('button', { name: '캐릭터 꾸미기' })).toBeNull();
   expect(screen.queryByRole('button', { name: /닉네임/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '차단한 이웃' })).toBeNull();
   expect(button('이용 규칙')).toBeOnTheScreen();
   expect(
     screen.queryByRole('button', { name: /하루가 바뀌는 시각/ }),

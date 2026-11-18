@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Avatar } from '@starlit-days/pixel-art';
 import { DataSource, In } from 'typeorm';
+import { blockedBetween } from '../blocks/blocked-between.js';
 import {
   type GuestbookEntryView,
   type GuestbookPage,
@@ -93,10 +94,15 @@ export class NeighborRoomsService {
     return this.guestbooks.write(userId, ownerId, day, body);
   }
 
-  // 칸에 사는 이웃과 그 이웃의 오늘. 빈 칸이면 404다
+  // 칸에 사는 이웃과 그 이웃의 오늘. 빈 칸이거나 어느 쪽이든 차단한 이웃이면(다음에 건물을 볼 때 빠진다) 404다
   private async target(userId: number, slot: number): Promise<Visit> {
     const { manager } = this.dataSource;
-    const placement = await manager.findOneBy(UserNeighbor, { userId, slot });
+    const placement = await manager
+      .createQueryBuilder(UserNeighbor, 'placement')
+      .where('placement.userId = :userId', { userId })
+      .andWhere('placement.slot = :slot', { slot })
+      .andWhere(`NOT ${blockedBetween('placement.neighborId', ':userId')}`)
+      .getOne();
     if (!placement) throw new NotFoundException({ error: 'not-found' });
     const ownerId = placement.neighborId;
     const members = await manager.find(User, {

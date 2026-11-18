@@ -1,5 +1,6 @@
 // 방명록 화면. 손님(이웃 방의 「방명록」 버튼, slot이 그 칸 번호)과 방 주인(「내 방」의 「방명록」 버튼, slot이 null)이 같이 쓴다.
 // 최근 30일 글을 늦게 쓴 순으로 50개씩, 쓴 사람의 모습 옆 말풍선으로 보여 준다. 손님은 아래 떠 있는 판에서 글을 남기고 내 글만, 주인은 모든 글을 휴지통으로 지운다.
+// 남의 글에는 「⋯」 메뉴(차단하기)가 있다. 주인이 차단하면 그 이웃의 글이 내 방명록에서 빠지고, 손님이 차단하면 이 방의 글은 그대로라 차단했다고만 알린다.
 // 주인은 첫 쪽을 받으면 본 글의 시각을 서버에 남겨 「방명록」 버튼의 새 글 점을 끈다
 import {
   GUESTBOOK_MAX_LENGTH,
@@ -27,6 +28,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { type MenuMember, MemberMenu } from '../blocks/member-menu';
+import { MoreButton } from '../blocks/more-button';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
@@ -75,6 +78,9 @@ export function GuestbookScreen({ slot, owner }: Props) {
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuMember | null>(null);
+  // 손님이 차단한 뒤 보이는 안내
+  const [notice, setNotice] = useState<string | null>(null);
   // 「n분 전」을 셀 기기 시각. 목록을 받거나 글을 남길 때 바꾼다
   const [now, setNow] = useState(0);
   // 늦게 온 앞 응답을 버린다
@@ -180,6 +186,15 @@ export function GuestbookScreen({ slot, owner }: Props) {
     }
   }
 
+  // 주인은 차단한 이웃의 글이 빠진 목록을 다시 받는다. 손님이 보는 이 방의 글은 방 주인과의 일이라 그대로다
+  function blocked({ name }: MenuMember) {
+    if (guest)
+      setNotice(
+        `${name}님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.`,
+      );
+    else void load();
+  }
+
   // 제목 글꼴(써라운드)은 빠진 글자가 있어 정해진 문구만 쓰고, 회원이 지은 닉네임은 안내(본문 글꼴)에 둔다
   const title = guest ? '방명록' : '내 방명록';
   return (
@@ -212,6 +227,11 @@ export function GuestbookScreen({ slot, owner }: Props) {
             ? `${owner || NO_NAME}의 방에 최근 30일 동안 남긴 글이에요. 방 주인과 놀러 온 이웃 모두 볼 수 있어요.`
             : '최근 30일 동안 내 방에 남긴 글이에요. 놀러 온 이웃도 같이 봐요. 마음에 들지 않는 글은 지울 수 있어요.'}
         </Text>
+        {notice && (
+          <Text style={styles.body} accessibilityRole="alert">
+            {notice}
+          </Text>
+        )}
 
         {entries?.length === 0 && (
           <Text style={styles.body}>
@@ -228,6 +248,15 @@ export function GuestbookScreen({ slot, owner }: Props) {
             now={now}
             // 손님은 내 글만, 방 주인은 모든 글을 지운다
             onRemove={guest && !entry.mine ? null : () => void remove(entry)}
+            onMore={
+              entry.mine
+                ? null
+                : () =>
+                    setMenu({
+                      name: entry.nickname ?? NO_NAME,
+                      target: { guestbookEntryId: entry.id },
+                    })
+            }
           />
         ))}
 
@@ -262,6 +291,11 @@ export function GuestbookScreen({ slot, owner }: Props) {
       </ScrollView>
 
       {guest && entries && <Composer onSend={write} bottom={insets.bottom} />}
+      <MemberMenu
+        member={menu}
+        onClose={() => setMenu(null)}
+        onBlocked={blocked}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -271,10 +305,12 @@ type EntryRowProps = {
   now: number;
   // 지울 수 없는 글이면 null이다
   onRemove: (() => void) | null;
+  // 내 글이면 메뉴가 없어 null이다
+  onMore: (() => void) | null;
 };
 
-// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통, 그 아래 크림색 말풍선에 글을 둔다
-function EntryRow({ entry, now, onRemove }: EntryRowProps) {
+// 글 한 줄. 왼쪽에 쓴 사람의 모습, 오른쪽 위에 닉네임·쓴 때·휴지통·「⋯」, 그 아래 크림색 말풍선에 글을 둔다
+function EntryRow({ entry, now, onRemove, onMore }: EntryRowProps) {
   const name = entry.nickname ?? NO_NAME;
   return (
     <View style={local.entry}>
@@ -294,6 +330,13 @@ function EntryRow({ entry, now, onRemove }: EntryRowProps) {
             >
               <PixelArt grid={TRASH} cell={2} />
             </Pressable>
+          )}
+          {onMore && (
+            <MoreButton
+              label={`${name}의 글 메뉴`}
+              onPress={onMore}
+              style={local.more}
+            />
           )}
         </View>
         {/* 말풍선의 왼쪽 위 모서리만 덜 둥글게 해 쓴 사람 쪽을 가리킨다 */}
@@ -434,6 +477,10 @@ const local = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '700',
     color: colors.text,
+  },
+  // 휴지통(18×20dp)과 같은 높이로 둔다
+  more: {
+    height: 20,
   },
   time: {
     flex: 1,

@@ -1,6 +1,6 @@
 // 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 아래 이름 리본, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
 // 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
-// 펫을 누르면 말없이 동작만 하고, 「방명록」으로 그 칸의 방명록을 열고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
+// 펫을 누르면 말없이 동작만 하고, 「방명록」으로 그 칸의 방명록을 열고, 「⋯」 메뉴로 주인을 차단하면 건물로 돌아가고, 돌아가기로 건물로 돌아가는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
   DEFAULT_AVATARS,
@@ -46,6 +46,11 @@ const { roomBackground: mockRoomBackground, starJar: mockStarJar } =
     starJar: jest.Mock;
   }>('@starlit-days/pixel-art');
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
+// 확인 창의 답은 테스트가 정한다
+const mockConfirm = jest.fn();
+jest.mock('../src/ui/confirm', () => ({
+  confirm: (...args: unknown[]) => mockConfirm(...args),
+}));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), push: jest.fn() },
   useIsFocused: () => true,
@@ -74,9 +79,10 @@ function neighborRoom(overrides: Partial<NeighborRoom> = {}): NeighborRoom {
 
 type Reply = NeighborRoom | [number] | null;
 // 방문 요청에는 visits를, 응원 요청에는 cheers를 차례로 돌려주는 가짜 서버(마지막 답은 계속 준다).
-// 상태 코드 배열이면 그 오류를 준다
+// 상태 코드 배열이면 그 오류를 준다. 차단은 늘 성공한다
 function serve(visits: Reply[], cheers: Reply[] = [null]) {
-  return mockApi((method) => {
+  return mockApi((method, path) => {
+    if (path === '/me/blocks') return [204];
     const list = method === 'POST' ? visits : cheers;
     const reply = list.length > 1 ? list.shift()! : list[0];
     if (Array.isArray(reply)) return [reply[0], { error: 'not-found' }];
@@ -185,6 +191,7 @@ test('받기 전에는 빈 방만 그리고 사람·펫·응원 버튼·이름�
   expect(screen.queryByTestId('visit-jar')).toBeNull();
   expect(screen.queryByRole('button', { name: '응원하기' })).toBeNull();
   expect(screen.queryByRole('button', { name: '방명록' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /메뉴$/ })).toBeNull();
   expect(screen.getByRole('button', { name: '돌아가기' })).toBeOnTheScreen();
 });
 
@@ -300,6 +307,37 @@ test('「방명록」으로 그 칸의 방명록을 주인 닉네임과 함께 �
     pathname: '/guestbook/[slot]',
     params: { slot: '3', owner: '' },
   });
+});
+
+test('「⋯」로 주인 메뉴를 열어 묻고 차단하면 그 칸으로 차단하고 건물로 돌아간다', async () => {
+  const calls = serve([neighborRoom()]);
+  mockConfirm.mockResolvedValue(true);
+  await renderVisit();
+  await act(async () =>
+    fireEvent.press(await screen.findByRole('button', { name: '별빛 메뉴' })),
+  );
+  expect(screen.getByRole('header', { name: '별빛' })).toBeOnTheScreen();
+  await act(() =>
+    fireEvent.press(screen.getByRole('button', { name: '차단하기' })),
+  );
+
+  expect(mockConfirm).toHaveBeenCalledWith(
+    '별빛님을 차단할까요?',
+    expect.any(String),
+    '차단하기',
+  );
+  const block = calls.find(({ path }) => path === '/me/blocks');
+  expect(block).toMatchObject({ method: 'POST', body: { slot: 3 } });
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+test('닉네임을 아직 짓지 않은 주인의 메뉴는 「이웃」이라 부른다', async () => {
+  serve([neighborRoom({ nickname: null })]);
+  await renderVisit();
+  await act(async () =>
+    fireEvent.press(await screen.findByRole('button', { name: '이웃 메뉴' })),
+  );
+  expect(screen.getByRole('header', { name: '이웃' })).toBeOnTheScreen();
 });
 
 test('돌아가기로 건물로 돌아간다', async () => {

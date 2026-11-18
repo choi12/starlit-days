@@ -1,5 +1,5 @@
 // 「소식」 화면. 최근 30일 동안 날마다 놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습·닉네임을 줄마다 아이콘(집·말풍선·하트)과 함께 보여 주고,
-// 본 소식의 시각을 서버에 남긴다
+// 본 소식의 시각을 서버에 남긴다. 응원한 이웃을 누르면 메뉴(차단하기)가 열리고, 차단하면 그 이웃이 빠진 소식을 다시 받는다
 import {
   avatarWithPet,
   guestbookIcon,
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
+import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import * as api from '../news/api';
 import { addDays, dateLabel } from '../todos/dates';
 import { PixelArt } from '../ui/pixel-art';
@@ -37,6 +38,7 @@ export default function NewsScreen() {
   const insets = useSafeAreaInsets();
   const [news, setNews] = useState<api.News | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuMember | null>(null);
   // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
 
@@ -71,112 +73,125 @@ export default function NewsScreen() {
   }, []);
 
   return (
-    <ScrollView
-      style={local.scroll}
-      contentContainerStyle={[
-        local.content,
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
-      ]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        style={[styles.smallButton, local.back]}
+    <>
+      <ScrollView
+        style={local.scroll}
+        contentContainerStyle={[
+          local.content,
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        ]}
       >
-        <Text style={styles.smallButtonText}>돌아가기</Text>
-      </Pressable>
-      <Text style={styles.title} accessibilityRole="header">
-        소식
-      </Text>
-      <Text style={styles.note}>
-        최근 30일 동안 내 방에 놀러 온 이웃과 응원이에요. 누가 놀러 왔는지는
-        보이지 않고, 응원한 이웃의 모습과 닉네임만 보여요.
-      </Text>
-
-      {news?.days.length === 0 && (
-        <Text style={styles.body}>
-          아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하거나
-          방명록에 글을 남기면 여기에 모여요.
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={[styles.smallButton, local.back]}
+        >
+          <Text style={styles.smallButtonText}>돌아가기</Text>
+        </Pressable>
+        <Text style={styles.title} accessibilityRole="header">
+          소식
         </Text>
-      )}
+        <Text style={styles.note}>
+          최근 30일 동안 내 방에 놀러 온 이웃과 응원이에요. 누가 놀러 왔는지는
+          보이지 않고, 응원한 이웃의 모습과 닉네임만 보여요.
+        </Text>
 
-      {news?.days.map(({ day, visitors, guestbook, cheers }) => (
-        <View key={day} style={local.group}>
-          <Text style={local.heading} accessibilityRole="header">
-            {dayName(day, news.today)}
+        {news?.days.length === 0 && (
+          <Text style={styles.body}>
+            아직 받은 소식이 없어요. 이웃이 내 방에 놀러 오거나 응원하거나
+            방명록에 글을 남기면 여기에 모여요.
           </Text>
-          <View style={local.card}>
-            <View style={local.line}>
-              <View style={local.icon}>
-                <PixelArt grid={HOUSE} cell={2} />
-              </View>
-              <Text style={styles.body}>
-                이웃 <Text style={local.strong}>{`${visitors}명`}</Text>이 놀러
-                왔어요
-              </Text>
-            </View>
-            {guestbook > 0 && (
+        )}
+
+        {news?.days.map(({ day, visitors, guestbook, cheers }) => (
+          <View key={day} style={local.group}>
+            <Text style={local.heading} accessibilityRole="header">
+              {dayName(day, news.today)}
+            </Text>
+            <View style={local.card}>
               <View style={local.line}>
                 <View style={local.icon}>
-                  <PixelArt grid={BUBBLE} cell={2} />
+                  <PixelArt grid={HOUSE} cell={2} />
                 </View>
                 <Text style={styles.body}>
-                  방명록에 글{' '}
-                  <Text style={local.strong}>{`${guestbook}개`}</Text>를
-                  남겼어요
+                  이웃 <Text style={local.strong}>{`${visitors}명`}</Text>이
+                  놀러 왔어요
                 </Text>
               </View>
-            )}
-            {cheers.length > 0 && (
-              <>
+              {guestbook > 0 && (
                 <View style={local.line}>
                   <View style={local.icon}>
-                    <PixelArt grid={HEART} cell={2} />
+                    <PixelArt grid={BUBBLE} cell={2} />
                   </View>
                   <Text style={styles.body}>
-                    그중{' '}
-                    <Text style={local.strong}>{`${cheers.length}명`}</Text>이
-                    응원했어요
+                    방명록에 글{' '}
+                    <Text style={local.strong}>{`${guestbook}개`}</Text>를
+                    남겼어요
                   </Text>
                 </View>
-                <View
-                  accessible
-                  accessibilityRole="image"
-                  accessibilityLabel={`응원한 이웃: ${cheers.map(({ nickname }) => nickname ?? NO_NAME).join(', ')}`}
-                  style={local.cheers}
-                >
-                  {cheers.map(({ avatar, nickname }, i) => (
-                    <View key={i} style={local.cheerer}>
-                      <View style={local.cheer}>
-                        <PixelArt grid={avatarWithPet(avatar)} cell={2} />
-                      </View>
-                      <Text style={local.name}>{nickname ?? NO_NAME}</Text>
+              )}
+              {cheers.length > 0 && (
+                <>
+                  <View style={local.line}>
+                    <View style={local.icon}>
+                      <PixelArt grid={HEART} cell={2} />
                     </View>
-                  ))}
-                </View>
-              </>
+                    <Text style={styles.body}>
+                      그중{' '}
+                      <Text style={local.strong}>{`${cheers.length}명`}</Text>이
+                      응원했어요
+                    </Text>
+                  </View>
+                  <View style={local.cheers}>
+                    {cheers.map(({ id, avatar, nickname }) => {
+                      const name = nickname ?? NO_NAME;
+                      return (
+                        <Pressable
+                          key={id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${name} 메뉴`}
+                          onPress={() =>
+                            setMenu({ name, target: { cheerId: id } })
+                          }
+                          style={local.cheerer}
+                        >
+                          <View style={local.cheer}>
+                            <PixelArt grid={avatarWithPet(avatar)} cell={2} />
+                          </View>
+                          <Text style={local.name}>{name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+        ))}
+
+        {error && (
+          <View style={local.group}>
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
+            </Text>
+            {!news && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={load}
+                style={styles.quietButton}
+              >
+                <Text style={styles.quietButtonText}>다시 불러오기</Text>
+              </Pressable>
             )}
           </View>
-        </View>
-      ))}
-
-      {error && (
-        <View style={local.group}>
-          <Text style={styles.error} accessibilityRole="alert">
-            {error}
-          </Text>
-          {!news && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={load}
-              style={styles.quietButton}
-            >
-              <Text style={styles.quietButtonText}>다시 불러오기</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+      <MemberMenu
+        member={menu}
+        onClose={() => setMenu(null)}
+        onBlocked={() => void load()}
+      />
+    </>
   );
 }
 

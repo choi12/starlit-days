@@ -52,6 +52,7 @@ function RootNavigator() {
           <Stack.Screen name="visit/[slot]" />
           <Stack.Screen name="guestbook/index" />
           <Stack.Screen name="guestbook/[slot]" />
+          <Stack.Screen name="blocks" />
         </Stack.Protected>
         {/* 처음 고를 때(needs-avatar)와 설정에서 모습을 바꿀 때(signed-in) 같은 화면이다 */}
         <Stack.Protected

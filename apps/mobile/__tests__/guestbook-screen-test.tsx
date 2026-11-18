@@ -1,6 +1,6 @@
 // 방명록 화면이 손님(이웃 칸 번호)과 방 주인(내 방명록)으로 글을 받아 보이고, 손님은 내 글만·주인은 모든 글을 지우며,
 // 「더 보기」로 앞 글을 이어 받고, 손님이 남긴 글이 맨 위에 붙고, 남기지 못한 까닭(욕설·1분 3개·24시간 50개·이웃이 바뀜·규칙 동의)을 알리며,
-// 방 주인은 받은 첫 쪽으로 본 시각을 남기는지 확인하는 테스트
+// 방 주인은 받은 첫 쪽으로 본 시각을 남기고, 남의 글의 「⋯」 메뉴로 쓴 이웃을 차단하면 주인은 목록을 다시 받고 손님은 차단했다고만 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 
@@ -139,9 +139,45 @@ describe('손님', () => {
     expect(screen.getAllByRole('button', { name: /글 지우기$/ })).toEqual([
       screen.getByRole('button', { name: '나비의 글 지우기' }),
     ]);
+    // 「⋯」 메뉴는 남의 글에만 있다
+    expect(screen.getAllByRole('button', { name: /글 메뉴$/ })).toEqual([
+      screen.getByRole('button', { name: '콩떡의 글 메뉴' }),
+      screen.getByRole('button', { name: '이웃의 글 메뉴' }),
+    ]);
     // 아래 떠 있는 판에서 쓴다
     expect(screen.getByText('방명록 남기기')).toBeOnTheScreen();
     expect(input()).toBeOnTheScreen();
+  });
+
+  test('남의 글로 쓴 이웃을 차단하면 그 글 번호로 차단하고, 이 방의 글은 그대로 둔 채 차단했다고 알린다', async () => {
+    const calls = serve({
+      'GET /me/neighbors/3/guestbook': [PAGE],
+      'POST /me/blocks': [null],
+    });
+    await renderGuest();
+    await act(async () =>
+      fireEvent.press(
+        await screen.findByRole('button', { name: '콩떡의 글 메뉴' }),
+      ),
+    );
+    await act(() =>
+      fireEvent.press(screen.getByRole('button', { name: '차단하기' })),
+    );
+
+    expect(mockConfirm).toHaveBeenCalledWith(
+      '콩떡님을 차단할까요?',
+      expect.any(String),
+      '차단하기',
+    );
+    expect(requests(calls)).toEqual([
+      'GET /me/neighbors/3/guestbook',
+      'POST /me/blocks',
+    ]);
+    expect(calls[1].body).toEqual({ guestbookEntryId: 11 });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '콩떡님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.',
+    );
+    expect(screen.getByText('방 예뻐요')).toBeOnTheScreen();
   });
 
   test('방 주인이 닉네임을 아직 짓지 않았으면 「이웃의 방」이라 부른다', async () => {
@@ -305,8 +341,42 @@ describe('방 주인', () => {
     expect(screen.getAllByRole('button', { name: /글 지우기$/ })).toHaveLength(
       3,
     );
+    expect(screen.getAllByRole('button', { name: /글 메뉴$/ })).toHaveLength(3);
     expect(screen.queryByLabelText('방명록 글')).toBeNull();
     expect(screen.queryByText('방명록 남기기')).toBeNull();
+  });
+
+  test('글로 쓴 이웃을 차단하면 그 이웃의 글이 빠진 목록을 다시 받는다', async () => {
+    const others = PAGE.entries.map((e) => ({ ...e, mine: false }));
+    const calls = serve({
+      'GET /me/guestbook': [
+        { ...PAGE, entries: others },
+        { ...PAGE, entries: others.filter(({ id }) => id !== 11) },
+      ],
+      'PUT /me/guestbook/seen': [null],
+      'POST /me/blocks': [null],
+    });
+    await renderOwner();
+    await act(async () =>
+      fireEvent.press(
+        await screen.findByRole('button', { name: '콩떡의 글 메뉴' }),
+      ),
+    );
+    await act(() =>
+      fireEvent.press(screen.getByRole('button', { name: '차단하기' })),
+    );
+
+    expect(requests(calls)).toEqual([
+      'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
+      'POST /me/blocks',
+      'GET /me/guestbook',
+      'PUT /me/guestbook/seen',
+    ]);
+    expect(calls[2].body).toEqual({ guestbookEntryId: 11 });
+    expect(screen.queryByText('방 예뻐요')).toBeNull();
+    expect(screen.getByText('오늘도 힘내요')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('글이 없으면 이웃이 남기면 모인다고 하고, 본 시각은 남기지 않는다', async () => {

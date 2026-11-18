@@ -6,14 +6,19 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
 } from 'typeorm';
 import { User } from '../users/user.entity.js';
 
 // 한 방문자가 한 방에 하루 한 줄이라 같은 날 다시 와도 방문 수가 늘지 않고, 응원도 하루 한 번이다
 @Entity('room_visits')
+@Index(['ownerId', 'day', 'visitorId'], { unique: true })
 export class RoomVisit {
-  @PrimaryColumn({ name: 'owner_id', type: 'int', unsigned: true })
+  // 소식의 응원한 이웃을 회원 번호 없이 가리킨다(차단할 때)
+  @PrimaryGeneratedColumn({ unsigned: true })
+  id!: number;
+
+  @Column({ name: 'owner_id', type: 'int', unsigned: true })
   ownerId!: number;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
@@ -23,10 +28,10 @@ export class RoomVisit {
   // 방 주인의 하루(YYYY-MM-DD). 주인이 하루 시각을 아직 고르지 않았으면 방문자의 하루다.
   // 소식 목록에서 지난 날의 줄을 지울 때 이 칸으로 찾는다
   @Index()
-  @PrimaryColumn({ type: 'date', utc: true })
+  @Column({ type: 'date', utc: true })
   day!: string;
 
-  @PrimaryColumn({ name: 'visitor_id', type: 'int', unsigned: true })
+  @Column({ name: 'visitor_id', type: 'int', unsigned: true })
   visitorId!: number;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })

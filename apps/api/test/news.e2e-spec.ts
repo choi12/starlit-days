@@ -36,8 +36,9 @@ const DOG_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'dog' };
 const RABBIT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'rabbit' };
 const BEAR_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'bear' };
 
-// 소식에 보이는 응원한 이웃. 회원은 따로 정하지 않으면 닉네임이 「이웃」이다
+// 소식에 보이는 응원한 이웃(id는 그 방문 줄 번호). 회원은 따로 정하지 않으면 닉네임이 「이웃」이다
 const by = (avatar: Avatar, nickname: string | null = '이웃') => ({
+  id: expect.any(Number),
   avatar,
   nickname,
 });
@@ -55,7 +56,7 @@ type NewsBody = {
     day: string;
     visitors: number;
     guestbook: number;
-    cheers: { avatar: Avatar; nickname: string | null }[];
+    cheers: { id: number; avatar: Avatar; nickname: string | null }[];
   }[];
   latest: string | null;
 };
