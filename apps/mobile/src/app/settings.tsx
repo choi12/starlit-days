@@ -1,4 +1,4 @@
-// 설정 화면. 「내 정보」(캐릭터 꾸미기·닉네임·핸들), 「앱 설정」(하루가 바뀌는 시각·차단한 이웃), 「이용 안내」(이용 규칙·문의하기),
+// 설정 화면. 웹 체험판의 체험 계정이면 맨 위 「체험판」 안내(마을이 지워지는 때), 「내 정보」(캐릭터 꾸미기·닉네임·핸들), 「앱 설정」(하루가 바뀌는 시각·차단한 이웃), 「이용 안내」(이용 규칙·문의하기),
 // 「계정」(로그아웃·계정 삭제) 묶음마다 제목 아래 둥근 카드 하나에 줄(왼쪽 이름, 오른쪽 값)로 모은다
 import { router } from 'expo-router';
 import { Children, Fragment, type ReactNode } from 'react';
@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccountActions } from '../auth/account-actions';
 import { useAuth } from '../auth/auth-context';
+import { momentLabel } from '../auth/suspension';
 import { CONTACT_EMAIL } from '../config';
 import { dayStartLabel } from '../day-settings';
 import { colors, fonts, styles } from '../ui/styles';
@@ -38,6 +39,16 @@ export default function SettingsScreen() {
       <Text style={styles.title} accessibilityRole="header">
         설정
       </Text>
+      {me?.demo && (
+        <Section title="체험판">
+          <View style={local.info}>
+            <Text style={local.infoText}>
+              구글 로그인 없이 둘러보는 체험 계정이에요. 이웃은 시연용으로 만든
+              회원이고, 이 마을은 {momentLabel(me.demo.expiresAt)}에 지워져요.
+            </Text>
+          </View>
+        </Section>
+      )}
       {me && (
         <Section title="내 정보">
           {me.avatar && (
@@ -212,6 +223,17 @@ const local = StyleSheet.create({
   },
   pressed: {
     backgroundColor: colors.surface,
+  },
+  // 누르는 줄이 아닌 안내 글
+  info: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  infoText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.text,
   },
   label: {
     flex: 1,

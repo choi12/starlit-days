@@ -70,6 +70,7 @@ beforeEach(() => {
     timeZone: null,
     handle: 'user_3f9a0c7b21',
     friends: false,
+    demo: null,
   };
   // 처음 고를 때 골라 두는 모습을 남자 기본 모습으로 정한다
   jest.spyOn(Math, 'random').mockReturnValue(0);

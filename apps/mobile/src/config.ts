@@ -5,6 +5,9 @@ export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ ? 'http://localhost:3000' : 'https://api.starlitdays.com');
 
+// 웹 체험판 빌드에서만 켠다(EXPO_PUBLIC_DEMO=1, 빌드할 때 값이 들어간다). 로그인 화면에 「체험해 보기」가 생긴다
+export const DEMO_ENABLED = process.env.EXPO_PUBLIC_DEMO === '1';
+
 // 문의·이의 제기를 받는 공개 연락처. 설정의 「문의하기」와 이용 규칙 화면에 보인다
 export const CONTACT_EMAIL = 'hello@starlitdays.com';
 

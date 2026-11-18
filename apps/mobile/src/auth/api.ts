@@ -1,4 +1,4 @@
-// 앱 로그인·내 정보·나와 펫 모습·펫 이름·이용 규칙 동의·닉네임·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
+// 앱 로그인(웹 체험판의 체험해 보기 포함)·내 정보·나와 펫 모습·펫 이름·이용 규칙 동의·닉네임·하루 시각·계정 삭제 api를 부른다. 실패하면 ApiError를 던진다
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
 import type { ReportReason } from '@starlit-days/shared';
 import { API_URL } from '../config';
@@ -39,7 +39,8 @@ export type PetNames = Partial<Record<PetKind, string | null>>;
 // nickname이 null이면 아직 닉네임을 짓지 않았고, rulesVersion은 가장 최근에 동의한 이용 규칙 판이다(없으면 null).
 // nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 아직 새로 짓지 않았다는 뜻이다.
 // suspension은 관리자가 정지한 회원의 끝나는 때와 어긴 이용 규칙이고, 있으면 정지 화면만 보인다.
-// friends는 친구 화면에서 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다
+// friends는 친구 화면에서 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다.
+// demo는 웹 체험판의 체험 계정이면 그 마을이 지워지는 때다
 export type Me = {
   id: number;
   createdAt: string;
@@ -54,6 +55,7 @@ export type Me = {
   dayStartHour: number | null;
   timeZone: string | null;
   friends: boolean;
+  demo: { expiresAt: string } | null;
 };
 
 export type DaySettings = { dayStartHour: number; timeZone: string };
@@ -104,6 +106,15 @@ export function isSignupBlocked(error: unknown): boolean {
     error.status === 403 &&
     error.code === 'signup-blocked'
   );
+}
+
+// 웹 체험판의 「체험해 보기」. 서버가 이 방문자만의 체험 마을을 만들고 세션 토큰을 준다.
+// timeZone은 기기 시간대로, 미리 채운 기록의 날짜 기준이다. 붐비면 429 demo-busy다
+export async function startDemo(timeZone: string): Promise<string> {
+  const { token } = await request<{ token: string }>('POST', '/demo/sessions', {
+    body: { timeZone },
+  });
+  return token;
 }
 
 export function logout(token: string): Promise<void> {

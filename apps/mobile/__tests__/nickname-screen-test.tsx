@@ -58,6 +58,7 @@ beforeEach(() => {
     timeZone: null,
     handle: 'user_3f9a0c7b21',
     friends: false,
+    demo: null,
   };
 });
 
