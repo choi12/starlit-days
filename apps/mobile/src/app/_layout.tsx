@@ -12,6 +12,9 @@ import { colors, styles } from '../ui/styles';
 // 기기에 저장한 세션 토큰을 읽을 때까지 시작 화면을 둔다
 SplashScreen.preventAutoHideAsync();
 
+// 깊은 주소(웹 새로고침, 앱 링크)로 설정 같은 화면을 바로 열면 그 아래에 탭을 깔아 「돌아가기」가 탭으로 간다
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   return (
     <AuthProvider>
@@ -30,10 +33,13 @@ function RootNavigator() {
     if (status !== 'loading' && fontsReady) SplashScreen.hide();
   }, [status, fontsReady]);
 
-  // 웹은 글꼴을 받을 때까지 빈 밤 바탕만 둔다(iOS·Android는 처음부터 준비돼 있다)
-  if (!fontsReady) return <View style={styles.screen} />;
+  // 웹은 글꼴을 받을 때까지 빈 밤 바탕만 둔다(iOS·Android는 처음부터 준비돼 있다).
+  // 토큰을 읽는 동안에도 스택을 띄우지 않는다. 띄우면 그동안 열 수 있는 로그인 화면으로 처음 연 주소(웹 깊은 주소,
+  // 앱 링크)가 바뀌고, 다 읽은 뒤에는 첫 탭으로 가서 그 주소를 잃는다. iOS·Android는 그동안 시작 화면이 가린다
+  if (!fontsReady || status === 'loading') {
+    return <View style={styles.screen} />;
+  }
 
-  // 토큰을 읽는 동안에는 시작 화면 뒤에서 로그인 화면이 열린다
   return (
     <TodoDayProvider>
       <FriendNewsProvider>
@@ -85,9 +91,7 @@ function RootNavigator() {
           <Stack.Protected guard={status === 'suspended'}>
             <Stack.Screen name="suspended" />
           </Stack.Protected>
-          <Stack.Protected
-            guard={status === 'signed-out' || status === 'loading'}
-          >
+          <Stack.Protected guard={status === 'signed-out'}>
             <Stack.Screen name="sign-in" />
           </Stack.Protected>
         </Stack>
