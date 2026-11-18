@@ -27,9 +27,6 @@ import {
 import { router } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -44,6 +41,7 @@ import { errorMessage } from '../auth/messages';
 import { petName } from '../pet/lines';
 import { PetNameSheet } from '../pet/name-sheet';
 import { PixelArt } from '../ui/pixel-art';
+import { SegmentedTabs } from '../ui/segmented-tabs';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -56,8 +54,6 @@ const TABS = [
   { key: 'pet', label: '펫' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
-
-const TABS_PADDING = 4;
 
 const SEXES: Sex[] = ['m', 'f'];
 const SHOES = Object.keys(SHOES_NAMES) as ShoesName[];
@@ -97,10 +93,6 @@ export default function AvatarScreen() {
   // 썸네일 줄의 폭. 처음에는 화면 폭에서 좌우 여백을 빼 어림하고, 그린 뒤 실제 폭(웹은 스크롤 막대를 뺀 폭)으로 고친다
   const [rowWidth, setRowWidth] = useState(window.width - 48);
   const thumbWidth = fitThumbWidth(rowWidth);
-  // 고른 탭 뒤의 노란 표시. 값은 탭 순번이고, 탭을 바꾸면 그 자리로 미끄러진다
-  const [tabsWidth, setTabsWidth] = useState(window.width - 48);
-  const tabWidth = (tabsWidth - 2 * TABS_PADDING) / TABS.length;
-  const [indicator] = useState(() => new Animated.Value(0));
   const panel = useRef<ScrollViewInstance>(null);
 
   function choose<K extends keyof Avatar>(key: K, value: Avatar[K]) {
@@ -108,27 +100,9 @@ export default function AvatarScreen() {
   }
 
   function selectTab(next: Tab) {
-    const index = TABS.findIndex(({ key }) => key === next);
     setTab(next);
     // 앞 탭에서 내려 둔 자리가 아니라 새 탭의 처음부터 보이게 한다
     panel.current?.scrollTo({ y: 0, animated: false });
-    // 기기에서 동작 줄이기를 켰으면 미끄러지지 않고 바로 옮긴다
-    AccessibilityInfo.isReduceMotionEnabled().then(
-      (reduce) => {
-        if (reduce) {
-          indicator.setValue(index);
-          return;
-        }
-        Animated.timing(indicator, {
-          toValue: index,
-          duration: 200,
-          easing: Easing.out(Easing.cubic),
-          // 200ms 이동이라 JS로 충분하다
-          useNativeDriver: false,
-        }).start();
-      },
-      () => indicator.setValue(index),
-    );
   }
 
   // 지금 고른 펫의 이름을 바로 저장한다. name이 null이면 기본 이름으로 돌린다
@@ -178,41 +152,7 @@ export default function AvatarScreen() {
       >
         <PixelArt grid={avatarWithPet(avatar)} cell={previewCell} />
       </View>
-      <View
-        style={local.tabs}
-        accessibilityRole="tablist"
-        onLayout={(event) => setTabsWidth(event.nativeEvent.layout.width)}
-      >
-        <Animated.View
-          style={[
-            local.tabIndicator,
-            {
-              width: tabWidth,
-              transform: [
-                {
-                  translateX: indicator.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, tabWidth],
-                  }),
-                },
-              ],
-            },
-          ]}
-        />
-        {TABS.map(({ key, label }) => (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            aria-selected={tab === key}
-            onPress={() => selectTab(key)}
-            style={local.tab}
-          >
-            <Text style={[local.tabText, tab === key && local.tabTextSelected]}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <SegmentedTabs tabs={TABS} selected={tab} onSelect={selectTab} />
       <ScrollView ref={panel} style={local.panel}>
         <View
           style={local.panelContent}
@@ -524,36 +464,6 @@ const local = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 24,
     backgroundColor: colors.background,
-  },
-  tabs: {
-    flexDirection: 'row',
-    padding: TABS_PADDING,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-  },
-  tabIndicator: {
-    position: 'absolute',
-    top: TABS_PADDING,
-    bottom: TABS_PADDING,
-    left: TABS_PADDING,
-    borderRadius: 999,
-    backgroundColor: colors.accent,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-  },
-  tabText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.muted,
-  },
-  tabTextSelected: {
-    color: colors.onAccent,
   },
   panel: {
     flex: 1,
