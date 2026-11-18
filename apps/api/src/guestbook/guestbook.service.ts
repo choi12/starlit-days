@@ -12,12 +12,14 @@ import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
+import { Friendship } from '../friends/friendship.entity.js';
 import { NEWS_DAYS, NewsService } from '../news/news.service.js';
 import { addDays, todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { UserRuleAgreement } from '../users/user-rule-agreement.entity.js';
 import { User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
+import type { GuestbookPost } from './guestbook-body.js';
 import { GuestbookEntry } from './guestbook-entry.entity.js';
 
 // 한 번에 주는 글 수. 더 있으면 more가 true이고, 앱은 마지막 글 번호를 before로 넘겨 다음 글을 받는다
@@ -29,14 +31,15 @@ export const GUESTBOOK_DAILY_LIMIT = 50;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// 글 한 줄. 쓴 사람의 모습·닉네임(읽는 때의 것)·방 열쇠(그 사람 방을 연다)와, 보는 사람이 쓴 글인지(mine)다.
-// 쓴 사람의 회원 번호는 주지 않는다
+// 글 한 줄. 쓴 사람의 모습·닉네임(읽는 때의 것)·방 열쇠(그 사람 방을 연다)와, 비밀글인지(secret), 보는 사람이 쓴 글인지(mine)다.
+// 비밀글의 글(body)은 방 주인과 쓴 사람에게만 주고 다른 사람에게는 null이다. 쓴 사람의 회원 번호는 주지 않는다
 export type GuestbookEntryView = {
   id: number;
   avatar: Avatar;
   nickname: string | null;
   roomKey: string;
-  body: string;
+  body: string | null;
+  secret: boolean;
   createdAt: Date;
   mine: boolean;
 };
@@ -118,13 +121,14 @@ export class GuestbookService {
     return entries.getExists();
   }
 
-  // 방 주인의 그날(day)로 글을 남긴다. 지금 판의 이용 규칙에 동의하지 않았으면 409, 쓰기 횟수를 넘으면 429다.
+  // 방 주인의 그날(day)로 글을 남긴다. 지금 판의 이용 규칙에 동의하지 않았으면 409 rules-required, 친구가 아닌 방에
+  // 비밀글을 쓰면 409 not-friends, 쓰기 횟수(비밀글도 센다)를 넘으면 429다.
   // 응원처럼 그날 방문 줄도 남겨 쓴 날이 소식 목록에 잡히게 하고, 남긴 뒤 지난 줄을 지운다
   async write(
     writerId: number,
     ownerId: number,
     day: string,
-    body: string,
+    { body, secret }: GuestbookPost,
   ): Promise<GuestbookEntryView> {
     const now = new Date();
     const entry = await this.transaction(writerId, async (manager) => {
@@ -133,6 +137,14 @@ export class GuestbookService {
         version: RULES_VERSION,
       });
       if (!agreed) throw new ConflictException({ error: 'rules-required' });
+      if (
+        secret &&
+        !(await manager.existsBy(Friendship, {
+          userId: writerId,
+          friendId: ownerId,
+        }))
+      )
+        throw new ConflictException({ error: 'not-friends' });
       const counts = await manager
         .createQueryBuilder(GuestbookEntry, 'entry')
         .select('COUNT(*)', 'daily')
@@ -166,6 +178,7 @@ export class GuestbookService {
           writerId,
           day,
           body,
+          secret,
           createdAt: now,
         }),
       );
@@ -204,7 +217,8 @@ export class GuestbookService {
       .andWhere(`NOT ${blockedBetween('entry.ownerId', 'entry.writerId')}`);
   }
 
-  // 쓴 사람의 모습과 지금 닉네임·방 열쇠를 붙인다. 모습이 없는 줄(그 사이 탈퇴해 곧 지워질 줄)은 뺀다
+  // 쓴 사람의 모습과 지금 닉네임·방 열쇠를 붙인다. 모습이 없는 줄(그 사이 탈퇴해 곧 지워질 줄)은 뺀다.
+  // 비밀글은 보는 사람이 방 주인이나 쓴 사람이 아니면 글을 빼고 준다
   private async views(
     manager: EntityManager,
     rows: GuestbookEntry[],
@@ -226,6 +240,8 @@ export class GuestbookService {
     return rows.flatMap((row) => {
       const avatar = avatars.get(row.writerId);
       const writer = writers.get(row.writerId);
+      const shown =
+        !row.secret || viewerId === row.ownerId || viewerId === row.writerId;
       return avatar && writer && row.body !== null
         ? [
             {
@@ -233,7 +249,8 @@ export class GuestbookService {
               avatar,
               nickname: writer.nickname,
               roomKey: writer.roomKey,
-              body: row.body,
+              body: shown ? row.body : null,
+              secret: row.secret,
               createdAt: row.createdAt,
               mine: row.writerId === viewerId,
             },

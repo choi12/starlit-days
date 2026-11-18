@@ -13,17 +13,15 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
-import { guestbookText } from '../guestbook/guestbook-body.js';
+import { guestbookPost } from '../guestbook/guestbook-body.js';
 import { parseBefore } from '../guestbook/guestbook.controller.js';
-import type {
-  GuestbookEntryView,
-  GuestbookPage,
-} from '../guestbook/guestbook.service.js';
+import type { GuestbookEntryView } from '../guestbook/guestbook.service.js';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
 import {
+  type NeighborGuestbookPage,
   type NeighborRoom,
   NeighborRoomsService,
 } from './neighbor-rooms.service.js';
@@ -76,7 +74,7 @@ export class NeighborRoomsController {
     @CurrentUserId() userId: number,
     @Param('slot') slot: string,
     @Query() query: unknown,
-  ): Promise<GuestbookPage> {
+  ): Promise<NeighborGuestbookPage> {
     return this.rooms.guestbook(
       userId,
       { slot: slotOf(slot) },
@@ -84,7 +82,7 @@ export class NeighborRoomsController {
     );
   }
 
-  // 쓴 글을 돌려준다. 욕설이 있으면 400 banned-word다
+  // 쓴 글을 돌려준다. 욕설이 있으면 400 banned-word, 친구가 아닌 방에 비밀글을 쓰면 409 not-friends다
   @Post('guestbook')
   writeGuestbook(
     @CurrentUserId() userId: number,
@@ -92,6 +90,6 @@ export class NeighborRoomsController {
     @Body() body: unknown,
   ): Promise<GuestbookEntryView> {
     const target = { slot: slotOf(slot) };
-    return this.rooms.writeGuestbook(userId, target, guestbookText(body));
+    return this.rooms.writeGuestbook(userId, target, guestbookPost(body));
   }
 }

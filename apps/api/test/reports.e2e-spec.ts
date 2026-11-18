@@ -125,12 +125,14 @@ describe('신고', () => {
     ownerId: number,
     writerId: number,
     body: string | null = '안녕',
+    secret = false,
   ): Promise<number> {
     const { identifiers } = await entries.insert({
       ownerId,
       writerId,
       day: TODAY,
       body,
+      secret,
       createdAt: new Date(),
     });
     return identifiers[0].id as number;
@@ -284,6 +286,26 @@ describe('신고', () => {
         nickname: '곰돌이',
         body: '토끼 방에 쓴 글',
         guestbookEntryId: inRabbitRoom,
+      }),
+    ]);
+  });
+
+  it('방 주인은 내 방의 비밀글을 글 사본과 함께 신고하고, 다른 방의 비밀글은 글을 볼 수 없어 404다', async () => {
+    const inMyRoom = await record(me, bear, '내 방 비밀글', true);
+    // 멍멍(1번 칸)의 방에 곰돌이가 쓴 비밀글
+    const inDogRoom = await record(dog, bear, '멍멍 방 비밀글', true);
+
+    const res = await report({ guestbookEntryId: inDogRoom, reason: 'abuse' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'not-found' });
+    await reported({ guestbookEntryId: inMyRoom, reason: 'abuse' });
+
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        reportedId: bear,
+        source: 'guestbook',
+        body: '내 방 비밀글',
+        guestbookEntryId: inMyRoom,
       }),
     ]);
   });

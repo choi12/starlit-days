@@ -137,12 +137,14 @@ describe('차단', () => {
     ownerId: number,
     writerId: number,
     body: string | null = '안녕',
+    secret = false,
   ): Promise<number> {
     const { identifiers } = await entries.insert({
       ownerId,
       writerId,
       day: TODAY,
       body,
+      secret,
       createdAt: new Date(),
     });
     return identifiers[0].id as number;
@@ -381,6 +383,17 @@ describe('차단', () => {
       `${me}→${rabbit}`,
       `${me}→${dog}`,
     ]);
+  });
+
+  it('방 주인은 내 방의 비밀글로 쓴 회원을 차단하고, 다른 방의 비밀글로는 404다', async () => {
+    // 멍멍(1번 칸)의 방에 곰돌이가 쓴 비밀글
+    const res = await call('POST', '/me/blocks', {
+      body: { guestbookEntryId: await record(dog, bear, '비밀', true) },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'not-found' });
+    await block({ guestbookEntryId: await record(me, bear, '비밀', true) });
+    expect(await pairs()).toEqual([`${me}→${bear}`]);
   });
 
   it('소식의 응원으로 내 방을 응원한 회원을 차단하고, 소식의 응원에는 그 방문 줄 번호와 방 열쇠가 있다', async () => {
