@@ -82,12 +82,14 @@ export class AdminUsersService {
     private readonly accessLogs: AccessLogsService,
   ) {}
 
-  // 최근 가입부터 한 쪽씩. total이 전체 회원 수다. 화면에 보낸 회원 번호를 남긴다
+  // 최근 가입부터 한 쪽씩. total이 전체 회원 수다. 화면에 보낸 회원 번호를 남긴다.
+  // 웹 체험판의 체험 마을 회원(방문자·시연 이웃)은 실제 회원이 아니라서 빼고 센다
   async list(
     page: number,
     actor: Actor,
   ): Promise<{ rows: UserListRow[]; total: number }> {
     const [users, total] = await this.users.findAndCount({
+      where: { villageId: IsNull() },
       order: { id: 'DESC' },
       skip: (page - 1) * USER_PAGE_SIZE,
       take: USER_PAGE_SIZE,

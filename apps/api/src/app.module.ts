@@ -11,6 +11,7 @@ import { AdminSignupsModule } from './admin-signups/admin-signups.module.js';
 import { AdminStatsModule } from './admin-stats/admin-stats.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { BlocksModule } from './blocks/blocks.module.js';
+import { DemoModule } from './demo/demo.module.js';
 import { FriendsModule } from './friends/friends.module.js';
 import { envSchema, type Env } from './config/env.js';
 import { mysqlOptions } from './database/mysql-options.js';
@@ -57,6 +58,7 @@ import { VisitsModule } from './visits/visits.module.js';
     BlocksModule,
     FriendsModule,
     ReportsModule,
+    DemoModule,
     AdminAuthModule,
     AdminStatsModule,
     AdminSignupsModule,

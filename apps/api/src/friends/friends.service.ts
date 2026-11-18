@@ -18,6 +18,7 @@ import {
 } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { UserBlock } from '../blocks/user-block.entity.js';
+import { sameVillage } from '../demo/same-village.js';
 import { litToday } from '../todos/lit-today.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { User } from '../users/user.entity.js';
@@ -237,6 +238,7 @@ export class FriendsService {
       .where('member.handle = :handle', { handle })
       .andWhere('member.id <> :userId', { userId })
       .andWhere(`NOT ${blockedBetween('member.id', ':userId')}`)
+      .andWhere(sameVillage('member.id', ':userId'))
       .getOne();
     const avatar =
       member && (await manager.findOneBy(UserAvatar, { userId: member.id }));

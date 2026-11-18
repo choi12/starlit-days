@@ -4,6 +4,7 @@ import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
+import { sameVillage } from '../demo/same-village.js';
 import { litToday } from '../todos/lit-today.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { User } from '../users/user.entity.js';
@@ -173,6 +174,7 @@ export class NeighborsService {
       .where('avatar.userId <> :userId', { userId })
       .andWhere('user.nickname IS NOT NULL')
       .andWhere(`NOT ${blockedBetween('avatar.userId', ':userId')}`)
+      .andWhere(sameVillage('avatar.userId', ':userId'))
       // 친구 사이는 양쪽에 줄이 있어 내 줄만 본다
       .andWhere(
         'NOT EXISTS (SELECT 1 FROM `friendships` `friendship` WHERE `friendship`.`user_id` = :userId AND `friendship`.`friend_id` = `avatar`.`user_id`)',
