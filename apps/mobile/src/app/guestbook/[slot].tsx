@@ -8,5 +8,5 @@ export default function NeighborGuestbookScreen() {
     slot: string;
     owner?: string;
   }>();
-  return <GuestbookScreen slot={Number(slot)} owner={owner} />;
+  return <GuestbookScreen room={{ slot: Number(slot) }} owner={owner} />;
 }

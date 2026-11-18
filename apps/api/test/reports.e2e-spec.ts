@@ -1,4 +1,4 @@
-// 실제 MySQL로 앱이 보여 준 자리(이웃 방 주인, 방명록 글, 소식의 응원)로만 신고를 받는지, 신고할 때의 닉네임·글 사본을 남기는지,
+// 실제 MySQL로 앱이 보여 준 자리(이웃 방 주인, 방 열쇠로 연 방 주인, 방명록 글, 소식의 응원)로만 신고를 받는지, 신고할 때의 닉네임·글 사본을 남기는지,
 // 처리 전인 같은 대상을 합치고 24시간 20건을 넘으면 막는지, 어느 쪽이 탈퇴하거나 글이 사라져도 신고와 사본이 남는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -16,6 +16,7 @@ import {
 } from 'vitest';
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
+import { UserBlock } from '../src/blocks/user-block.entity.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
@@ -23,7 +24,7 @@ import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { Report } from '../src/reports/report.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { User } from '../src/users/user.entity.js';
+import { newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -82,6 +83,7 @@ describe('신고', () => {
     const { identifiers } = await users.insert({
       createdAt: now,
       ageConfirmedAt: now,
+      roomKey: newRoomKey(),
       lastLoginAt: now,
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
@@ -105,6 +107,11 @@ describe('신고', () => {
       createdAt: new Date(),
     });
     return value;
+  }
+
+  // 그 회원의 방 열쇠
+  async function key(userId: number): Promise<string> {
+    return (await users.findOneByOrFail({ id: userId })).roomKey;
   }
 
   // userId의 건물 slot 칸에 이웃을 넣는다
@@ -221,12 +228,33 @@ describe('신고', () => {
     ]);
   });
 
-  it('방명록 글은 내 방과 지금 내 건물 이웃 방의 남의 글을 글·닉네임 사본과 함께 신고한다', async () => {
+  it('열쇠로 연 방의 주인을 신고하면 이웃 방 주인처럼 닉네임 신고다', async () => {
+    const rabbit = await member(RABBIT_GIRL, '토끼');
+    await reported({ roomKey: await key(rabbit), reason: 'impersonation' });
+
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        reporterId: me,
+        reportedId: rabbit,
+        source: 'room',
+        reason: 'impersonation',
+        nickname: '토끼',
+        body: null,
+        guestbookEntryId: null,
+      }),
+    ]);
+  });
+
+  it('방명록 글은 어느 방이든 남의 글을 글·닉네임 사본과 함께 신고한다', async () => {
+    const rabbit = await member(RABBIT_GIRL, '토끼');
     const inMyRoom = await record(me, bear, '내 방에 쓴 글');
     const inBearRoom = await record(bear, dog, '곰돌이 방에 쓴 글');
+    // 토끼는 내 건물에 없다(열쇠로 건너간 방)
+    const inRabbitRoom = await record(rabbit, bear, '토끼 방에 쓴 글');
 
     await reported({ guestbookEntryId: inMyRoom, reason: 'abuse' });
     await reported({ guestbookEntryId: inBearRoom, reason: 'spam' });
+    await reported({ guestbookEntryId: inRabbitRoom, reason: 'abuse' });
 
     expect(await rows()).toEqual([
       expect.objectContaining({
@@ -246,6 +274,15 @@ describe('신고', () => {
         nickname: '멍멍',
         body: '곰돌이 방에 쓴 글',
         guestbookEntryId: inBearRoom,
+      }),
+      expect.objectContaining({
+        reporterId: me,
+        reportedId: bear,
+        source: 'guestbook',
+        reason: 'abuse',
+        nickname: '곰돌이',
+        body: '토끼 방에 쓴 글',
+        guestbookEntryId: inRabbitRoom,
       }),
     ]);
   });
@@ -273,16 +310,23 @@ describe('신고', () => {
     const rabbit = await member(RABBIT_GIRL, '토끼');
     const mine = await record(bear, me, '내가 쓴 글');
     const removed = await record(me, bear, null);
-    // 토끼는 내 건물에 없다
-    const outside = await record(rabbit, dog, '건물 밖 방의 글');
+    // 나를 차단한 토끼의 방에 멍멍이 쓴 글(그 방명록은 볼 수 없다)
+    const hidden = await record(rabbit, dog, '볼 수 없는 방의 글');
+    await db.getRepository(UserBlock).insert({
+      blockerId: rabbit,
+      blockedId: me,
+      createdAt: new Date(),
+    });
     const quiet = await visited(me, rabbit);
     const others = await visited(bear, rabbit, true);
 
     for (const target of [
       { slot: 2 },
+      { roomKey: 'AAAAAAAAAAAAAAAA' },
+      { roomKey: await key(me) },
       { guestbookEntryId: mine },
       { guestbookEntryId: removed },
-      { guestbookEntryId: outside },
+      { guestbookEntryId: hidden },
       { guestbookEntryId: 999_999 },
       { cheerId: quiet },
       { cheerId: others },
@@ -302,6 +346,7 @@ describe('신고', () => {
       { slot: 0, reason: 'other' },
       { slot: 0, reason: '' },
       { slot: 0, guestbookEntryId: 1, reason: 'abuse' },
+      { roomKey: 'short', reason: 'abuse' },
       { slot: -1, reason: 'abuse' },
       { slot: 0, reason: 'abuse', note: '설명' },
       { cheerId: 0, reason: 'abuse' },

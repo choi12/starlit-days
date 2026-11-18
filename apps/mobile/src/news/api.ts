@@ -3,8 +3,13 @@ import type { Avatar } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 
 // 응원한 이웃. 닉네임은 받는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다.
-// id는 그 응원 번호로, 차단할 때 가리킨다
-export type Cheerer = { id: number; avatar: Avatar; nickname: string | null };
+// id는 그 응원 번호로 차단할 때 가리키고, roomKey로 그 이웃의 방을 연다
+export type Cheerer = {
+  id: number;
+  avatar: Avatar;
+  nickname: string | null;
+  roomKey: string;
+};
 
 // 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원·방명록을 남긴 이웃 포함), guestbook은 그날 받은 방명록 글 수(지운 글 빼고),
 // cheers는 응원한 이웃(늦게 응원한 순)이다

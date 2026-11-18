@@ -1,12 +1,14 @@
 // 방명록 api(이웃 방·내 방의 글 목록 받기, 내 방명록 본 시각 남기기, 이웃 방에 글 남기기, 글 지우기)를 부른다
 import type { Avatar } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
+import { type RoomTarget, roomPath } from '../neighbors/api';
 
-// 글 한 줄. 쓴 사람의 모습·닉네임(받는 때의 것)과 내가 쓴 글인지(mine)다. 쓴 때는 ISO 8601이다
+// 글 한 줄. 쓴 사람의 모습·닉네임(받는 때의 것)·방 열쇠(그 사람 방을 연다)와 내가 쓴 글인지(mine)다. 쓴 때는 ISO 8601이다
 export type GuestbookEntry = {
   id: number;
   avatar: Avatar;
   nickname: string | null;
+  roomKey: string;
   body: string;
   createdAt: string;
   mine: boolean;
@@ -18,13 +20,13 @@ export type GuestbookPage = { entries: GuestbookEntry[]; more: boolean };
 const query = (before?: number) =>
   before === undefined ? '' : `?before=${before}`;
 
-// slot은 건물의 이웃 칸 번호다. 그 칸 이웃이 바뀌었으면 404다
+// 그 칸 이웃이 바뀌었거나, 열쇠의 이웃이 탈퇴했거나 어느 쪽이든 차단했으면 404다
 export function fetchGuestbook(
   token: string,
-  slot: number,
+  room: RoomTarget,
   before?: number,
 ): Promise<GuestbookPage> {
-  return request('GET', `/me/neighbors/${slot}/guestbook${query(before)}`, {
+  return request('GET', `${roomPath(room)}/guestbook${query(before)}`, {
     token,
   });
 }
@@ -48,10 +50,10 @@ export function markGuestbookSeen(
 // 1분에 3개를 넘으면 429 too-fast, 24시간에 50개를 넘으면 429 daily-limit다
 export function writeGuestbook(
   token: string,
-  slot: number,
+  room: RoomTarget,
   body: string,
 ): Promise<GuestbookEntry> {
-  return request('POST', `/me/neighbors/${slot}/guestbook`, {
+  return request('POST', `${roomPath(room)}/guestbook`, {
     token,
     body: { body },
   });

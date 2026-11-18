@@ -29,11 +29,13 @@ export const GUESTBOOK_DAILY_LIMIT = 50;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// 글 한 줄. 쓴 사람의 모습·닉네임(읽는 때의 것)과, 보는 사람이 쓴 글인지(mine)다. 쓴 사람의 회원 번호는 주지 않는다
+// 글 한 줄. 쓴 사람의 모습·닉네임(읽는 때의 것)·방 열쇠(그 사람 방을 연다)와, 보는 사람이 쓴 글인지(mine)다.
+// 쓴 사람의 회원 번호는 주지 않는다
 export type GuestbookEntryView = {
   id: number;
   avatar: Avatar;
   nickname: string | null;
+  roomKey: string;
   body: string;
   createdAt: Date;
   mine: boolean;
@@ -202,7 +204,7 @@ export class GuestbookService {
       .andWhere(`NOT ${blockedBetween('entry.ownerId', 'entry.writerId')}`);
   }
 
-  // 쓴 사람의 모습과 지금 닉네임을 붙인다. 모습이 없는 줄(그 사이 탈퇴해 곧 지워질 줄)은 뺀다
+  // 쓴 사람의 모습과 지금 닉네임·방 열쇠를 붙인다. 모습이 없는 줄(그 사이 탈퇴해 곧 지워질 줄)은 뺀다
   private async views(
     manager: EntityManager,
     rows: GuestbookEntry[],
@@ -213,22 +215,24 @@ export class GuestbookService {
     const [avatarRows, members] = await Promise.all([
       manager.findBy(UserAvatar, { userId: In(ids) }),
       manager.find(User, {
-        select: { id: true, nickname: true },
+        select: { id: true, nickname: true, roomKey: true },
         where: { id: In(ids) },
       }),
     ]);
     const avatars = new Map(
       avatarRows.map((row) => [row.userId, toAvatar(row)]),
     );
-    const nicknames = new Map(members.map((m) => [m.id, m.nickname]));
+    const writers = new Map(members.map((m) => [m.id, m]));
     return rows.flatMap((row) => {
       const avatar = avatars.get(row.writerId);
-      return avatar && row.body !== null
+      const writer = writers.get(row.writerId);
+      return avatar && writer && row.body !== null
         ? [
             {
               id: row.id,
               avatar,
-              nickname: nicknames.get(row.writerId) ?? null,
+              nickname: writer.nickname,
+              roomKey: writer.roomKey,
               body: row.body,
               createdAt: row.createdAt,
               mine: row.writerId === viewerId,

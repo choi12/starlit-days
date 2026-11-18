@@ -21,9 +21,10 @@ import {
 import { type BlockedMember, BlocksService } from './blocks.service.js';
 import { type MemberTarget, targetFields } from './member-target.js';
 
-// 셋 가운데 하나만 보낸다
+// 넷 가운데 하나만 보낸다
 const blockBody: z.ZodType<MemberTarget> = z.union([
   z.strictObject(targetFields.slot),
+  z.strictObject(targetFields.roomKey),
   z.strictObject(targetFields.guestbookEntryId),
   z.strictObject(targetFields.cheerId),
 ]);

@@ -1,6 +1,15 @@
 // 앱 회원 한 명을 담는 users 표. 실명·이메일은 받지 않는다
+import { randomBytes } from 'node:crypto';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+
+// 방 열쇠는 무작위 12바이트(96비트)를 base64url로 쓴 16자다. 차례로 넣어 볼 수 없다
+export const ROOM_KEY_LENGTH = 16;
+export const ROOM_KEY_PATTERN = /^[A-Za-z0-9_-]{16}$/;
+
+export function newRoomKey(): string {
+  return randomBytes(12).toString('base64url');
+}
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다
 @Entity('users')
@@ -79,4 +88,16 @@ export class User {
   // 켜져 있으면 앱이 닉네임 화면에 지운 까닭을 한 줄 띄운다
   @Column({ name: 'nickname_removed', type: 'boolean', default: false })
   nicknameRemoved!: boolean;
+
+  // 다른 회원이 이 회원의 방을 회원 번호 없이 여는 무작위 값(newRoomKey). 바뀌지 않는다.
+  // 방명록 글과 소식의 응원한 이웃에 담겨 앱이 그 방을 연다
+  @Column({
+    name: 'room_key',
+    type: 'char',
+    length: ROOM_KEY_LENGTH,
+    charset: 'ascii',
+    collation: 'ascii_bin',
+    unique: true,
+  })
+  roomKey!: string;
 }

@@ -1,11 +1,12 @@
-// 방명록 화면이 손님(이웃 칸 번호)과 방 주인(내 방명록)으로 글을 받아 보이고, 손님은 내 글만·주인은 모든 글을 지우며,
+// 방명록 화면이 손님(이웃 칸 번호나 방 열쇠)과 방 주인(내 방명록)으로 글을 받아 보이고, 쓴 사람의 모습·닉네임을 누르면 그 사람 방(내 글이면 「내 방」)으로 가며, 손님은 내 글만·주인은 모든 글을 지우며,
 // 「더 보기」로 앞 글을 이어 받고, 손님이 남긴 글이 맨 위에 붙고, 남기지 못한 까닭(욕설·1분 3개·24시간 50개·이웃이 바뀜·규칙 동의)을 알리며,
-// 방 주인은 받은 첫 쪽으로 본 시각을 남기고, 남의 글의 「⋯」 메뉴로 쓴 이웃을 차단하면 주인은 목록을 다시 받고 손님은 차단했다고만 알리는지 확인하는 테스트
+// 방 주인은 받은 첫 쪽으로 본 시각을 남기고 화면이 다시 보이면 다시 받으며(손님은 다시 받지 않는다), 남의 글의 「⋯」 메뉴로 쓴 이웃을 차단하면 주인은 목록을 다시 받고 손님은 차단했다고만 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 
 import NeighborGuestbookScreen from '../src/app/guestbook/[slot]';
 import MyGuestbookScreen from '../src/app/guestbook/index';
+import KeyGuestbookScreen from '../src/app/rooms/[key]/guestbook';
 import type { GuestbookEntry, GuestbookPage } from '../src/guestbook/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
@@ -25,12 +26,15 @@ jest.mock('../src/ui/confirm', () => ({
   confirm: (...args: unknown[]) => mockConfirm(...args),
 }));
 let mockParams: Record<string, string> = {};
+// 화면이 보이는지는 테스트가 바꾼다
+let mockFocused = true;
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => mockFocused,
 }));
 const { router: mockRouter } = jest.requireMock<{
-  router: { back: jest.Mock };
+  router: { back: jest.Mock; push: jest.Mock; dismissTo: jest.Mock };
 }>('expo-router');
 
 // 기기 시각은 2026-11-18 12:00(서울)이다
@@ -42,6 +46,7 @@ function entry(id: number, overrides: Partial<GuestbookEntry> = {}) {
     id,
     avatar: { ...DEFAULT_AVATARS.f, pet: 'cat' },
     nickname: '나비',
+    roomKey: `writer-key-${id}`,
     body: `글 ${id}`,
     createdAt: ago(5 * 60_000),
     mine: false,
@@ -108,6 +113,7 @@ async function send() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
   jest.spyOn(Date, 'now').mockReturnValue(NOW);
   mockConfirm.mockResolvedValue(true);
 });
@@ -314,6 +320,86 @@ describe('손님', () => {
     expect(screen.queryByLabelText('방명록 글')).toBeNull();
   });
 
+  test('열쇠로 연 방은 그 열쇠로 글을 받고 남긴다', async () => {
+    const written = entry(13, { body: '놀러 왔어요', mine: true });
+    const calls = serve({
+      'GET /rooms/abcdefghijklmnop/guestbook': [PAGE],
+      'POST /rooms/abcdefghijklmnop/guestbook': [written],
+    });
+    mockParams = { key: 'abcdefghijklmnop', owner: '별빛' };
+    await render(
+      <SafeArea>
+        <KeyGuestbookScreen />
+      </SafeArea>,
+    );
+    expect(
+      await screen.findByText(/^별빛의 방에 최근 30일 동안 남긴 글이에요/),
+    ).toBeOnTheScreen();
+    await type('놀러 왔어요');
+    await send();
+
+    expect(requests(calls)).toEqual([
+      'GET /rooms/abcdefghijklmnop/guestbook',
+      'POST /rooms/abcdefghijklmnop/guestbook',
+    ]);
+    expect(calls[1].body).toEqual({ body: '놀러 왔어요' });
+    expect(screen.getByText('놀러 왔어요')).toBeOnTheScreen();
+  });
+
+  test('열쇠로 연 방의 이웃이 탈퇴했거나 차단했으면 지금 열 수 없다고 알린다', async () => {
+    serve({ 'GET /rooms/abcdefghijklmnop/guestbook': [[404, 'not-found']] });
+    mockParams = { key: 'abcdefghijklmnop', owner: '별빛' };
+    await render(
+      <SafeArea>
+        <KeyGuestbookScreen />
+      </SafeArea>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '이 이웃의 방은 지금 열 수 없어요.',
+    );
+    expect(screen.queryByLabelText('방명록 글')).toBeNull();
+  });
+
+  test('남의 글은 모습·닉네임을 누르면 쓴 사람의 방을 열쇠로 열고, 내 글은 「내 방」 탭으로 간다', async () => {
+    serve({ 'GET /me/neighbors/3/guestbook': [PAGE] });
+    await renderGuest();
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '콩떡의 방 가기' }),
+    );
+    expect(mockRouter.push).toHaveBeenLastCalledWith({
+      pathname: '/rooms/[key]',
+      params: { key: 'writer-key-11' },
+    });
+    // 닉네임을 아직 짓지 않은 이웃도 닉네임 자리(「이웃」)를 눌러 간다
+    await fireEvent.press(screen.getByText('이웃'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith({
+      pathname: '/rooms/[key]',
+      params: { key: 'writer-key-10' },
+    });
+    expect(mockRouter.push).toHaveBeenCalledTimes(2);
+
+    await fireEvent.press(screen.getByRole('button', { name: '내 방 가기' }));
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/room');
+    expect(mockRouter.push).toHaveBeenCalledTimes(2);
+  });
+
+  test('다른 화면에 갔다가 돌아와 다시 보여도 다시 받지 않는다(남의 방명록은 차단해도 글이 그대로다)', async () => {
+    const calls = serve({ 'GET /me/neighbors/3/guestbook': [PAGE] });
+    await renderGuest();
+    await screen.findByText('오늘도 힘내요');
+    for (const focused of [false, true]) {
+      mockFocused = focused;
+      await screen.rerender(
+        <SafeArea>
+          <NeighborGuestbookScreen />
+        </SafeArea>,
+      );
+    }
+    await act(async () => {});
+    expect(requests(calls)).toEqual(['GET /me/neighbors/3/guestbook']);
+  });
+
   test('돌아가기로 이웃 방으로 돌아간다', async () => {
     serve({ 'GET /me/neighbors/3/guestbook': [PAGE] });
     await renderGuest();
@@ -344,6 +430,49 @@ describe('방 주인', () => {
     expect(screen.getAllByRole('button', { name: /글 메뉴$/ })).toHaveLength(3);
     expect(screen.queryByLabelText('방명록 글')).toBeNull();
     expect(screen.queryByText('방명록 남기기')).toBeNull();
+  });
+
+  test('글쓴이의 모습을 누르면 그 이웃의 방을 열쇠로 연다', async () => {
+    serve({
+      'GET /me/guestbook': [
+        { ...PAGE, entries: PAGE.entries.map((e) => ({ ...e, mine: false })) },
+      ],
+      'PUT /me/guestbook/seen': [null],
+    });
+    await renderOwner();
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '나비의 방 가기' }),
+    );
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/rooms/[key]',
+      params: { key: 'writer-key-12' },
+    });
+  });
+
+  test('글쓴이의 방에 갔다가 돌아와 다시 보이면 첫 쪽부터 다시 받는다(그 방에서 차단한 이웃의 글이 빠진다)', async () => {
+    const mine = PAGE.entries.map((e) => ({ ...e, mine: false }));
+    const calls = serve({
+      'GET /me/guestbook': [
+        { entries: mine, more: false },
+        { entries: mine.slice(1), more: false },
+      ],
+      'PUT /me/guestbook/seen': [null],
+    });
+    await renderOwner();
+    expect(await screen.findByText('오늘도 힘내요')).toBeOnTheScreen();
+    for (const focused of [false, true]) {
+      mockFocused = focused;
+      await screen.rerender(
+        <SafeArea>
+          <MyGuestbookScreen />
+        </SafeArea>,
+      );
+    }
+    await act(async () => {});
+    expect(
+      requests(calls).filter((r) => r === 'GET /me/guestbook'),
+    ).toHaveLength(2);
+    expect(screen.queryByText('오늘도 힘내요')).toBeNull();
   });
 
   test('글로 쓴 이웃을 차단하면 그 이웃의 글이 빠진 목록을 다시 받는다', async () => {

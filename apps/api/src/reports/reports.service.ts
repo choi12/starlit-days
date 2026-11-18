@@ -37,8 +37,11 @@ export class ReportsService {
       });
       // 가리킨 줄은 외래 키로 회원에 묶여 있어서, 없으면 방금 탈퇴했다
       if (!member) throw new NotFoundException({ error: 'not-found' });
-      const source: ReportSource =
-        'slot' in target ? 'room' : entry ? 'guestbook' : 'cheer';
+      const source: ReportSource = entry
+        ? 'guestbook'
+        : 'cheerId' in target
+          ? 'cheer'
+          : 'room';
       const pending = await manager.existsBy(Report, {
         reporterId,
         closedAt: IsNull(),

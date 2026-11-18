@@ -1,4 +1,4 @@
-// 앱 회원의 「이웃」 탭 건물(이웃 목록, 창문 불빛, 새로고침)과 이웃 방 구경·응원·방명록
+// 앱 회원의 「이웃」 탭 건물(이웃 목록, 창문 불빛, 새로고침)과 이웃 방 구경·응원·방명록(건물 칸이나 방 열쇠로 연다)
 import {
   type MiddlewareConsumer,
   Module,
@@ -10,6 +10,7 @@ import { GuestbookModule } from '../guestbook/guestbook.module.js';
 import { NewsModule } from '../news/news.module.js';
 import { RoomsModule } from '../rooms/rooms.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { KeyRoomsController } from './key-rooms.controller.js';
 import { NeighborRoomsController } from './neighbor-rooms.controller.js';
 import { NeighborRoomsService } from './neighbor-rooms.service.js';
 import { NeighborsController } from './neighbors.controller.js';
@@ -25,7 +26,11 @@ import { UserNeighbor } from './user-neighbor.entity.js';
     NewsModule,
     GuestbookModule,
   ],
-  controllers: [NeighborsController, NeighborRoomsController],
+  controllers: [
+    NeighborsController,
+    NeighborRoomsController,
+    KeyRoomsController,
+  ],
   providers: [NeighborsService, NeighborRoomsService],
 })
 export class NeighborsModule implements NestModule {
@@ -33,6 +38,10 @@ export class NeighborsModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(noStore)
-      .forRoutes(NeighborsController, NeighborRoomsController);
+      .forRoutes(
+        NeighborsController,
+        NeighborRoomsController,
+        KeyRoomsController,
+      );
   }
 }
