@@ -1,6 +1,6 @@
 // 이웃 방 화면. 「이웃」 탭 건물에서 이웃 창문을 누르면 열린다. 주인이 꾸민 방에 내 사람·펫이 손님으로 서 있고,
-// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 오른쪽에 「방명록」 버튼, 아래 가운데에 주인 닉네임 리본을 둔다.
-// 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다
+// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 왼쪽에 주인 메뉴 「⋯」(차단하기), 오른쪽에 「방명록」 버튼, 아래 가운데에 주인 닉네임 리본을 둔다.
+// 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다. 주인을 차단하면 건물로 돌아간다
 import { ROOM_ITEM_KINDS, ROOM_ITEM_NAMES } from '@starlit-days/pixel-art';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
+import { type MenuMember, MemberMenu } from '../../blocks/member-menu';
+import { MoreButton } from '../../blocks/more-button';
 import {
   GuestbookButton,
   belowGuestbookButton,
@@ -18,7 +20,7 @@ import * as api from '../../neighbors/api';
 import { NameRibbon } from '../../neighbors/name-ribbon';
 import { VisitScene } from '../../neighbors/visit-scene';
 import { HEART, MAX_SCENE_WIDTH, fitScene } from '../../room/scene';
-import { HUD_TOP, hud, hudInset } from '../../ui/hud';
+import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, styles } from '../../ui/styles';
@@ -43,6 +45,7 @@ export default function VisitScreen() {
   // 응원한 차례 번호(늘면 장면이 하트를 띄운다)와 보내는 중인지
   const [cheer, setCheer] = useState(0);
   const [sending, setSending] = useState(false);
+  const [menu, setMenu] = useState<MenuMember | null>(null);
   // 화면 크기. 재기 전에는 방을 그리지 않는다
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null,
@@ -97,7 +100,8 @@ export default function VisitScreen() {
   ).map((kind) => ROOM_ITEM_NAMES[kind]);
   const cheered = room?.cheered ?? false;
   // 닉네임이 생기기 전에 들어온 이웃이 아직 짓지 않았으면 「이웃」이라 부른다
-  const owner = room && `${room.nickname ?? '이웃'}의 방`;
+  const name = room?.nickname ?? '이웃';
+  const owner = room && `${name}의 방`;
 
   return (
     <View
@@ -154,6 +158,14 @@ export default function VisitScreen() {
           </View>
 
           {room && (
+            <MoreButton
+              label={`${name} 메뉴`}
+              color={colors.cream}
+              onPress={() => setMenu({ name, target: { slot } })}
+              style={[hud.pill, local.more, { top: inset }]}
+            />
+          )}
+          {room && (
             <GuestbookButton
               top={inset}
               onPress={() =>
@@ -194,11 +206,24 @@ export default function VisitScreen() {
           )}
         </View>
       )}
+      {/* 차단한 이웃은 건물에서 빠진다. 건물 탭은 보일 때마다 다시 받는다 */}
+      <MemberMenu
+        member={menu}
+        onClose={() => setMenu(null)}
+        onBlocked={() => router.back()}
+      />
     </View>
   );
 }
 
 const local = StyleSheet.create({
   cheer: { backgroundColor: colors.accent },
+  // 「방명록」 버튼과 같은 줄 왼쪽의 네모 버튼
+  more: {
+    position: 'absolute',
+    left: 16,
+    width: HUD_HEIGHT,
+    paddingHorizontal: 0,
+  },
   cheerText: { color: colors.onAccent },
 });

@@ -1,4 +1,4 @@
-// 설정 화면. 캐릭터 꾸미기, 닉네임, 하루가 바뀌는 시각, 이용 규칙, 로그아웃, 계정 삭제를 모은다
+// 설정 화면. 캐릭터 꾸미기, 닉네임, 하루가 바뀌는 시각, 차단한 이웃, 이용 규칙, 로그아웃, 계정 삭제를 모은다
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
@@ -72,6 +72,16 @@ export default function SettingsScreen() {
         >
           <Text style={styles.quietButtonText}>하루가 바뀌는 시각</Text>
           <Text style={styles.note}>{dayStartLabel(me.dayStartHour)}</Text>
+        </Pressable>
+      )}
+      {me && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => router.push('/blocks')}
+          style={styles.quietButton}
+        >
+          <Text style={styles.quietButtonText}>차단한 이웃</Text>
         </Pressable>
       )}
       <Pressable
