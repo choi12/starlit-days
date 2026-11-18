@@ -327,6 +327,25 @@ export const guestbookIcon = (): Grid =>
     { w: '#fff4dc', l: '#9c8fe0' },
   );
 
+// 「이웃」 탭 「친구」 버튼의 겹친 두 사람 12×10. 뒤는 보라, 앞은 크림이고 사람마다 윤곽선을 둘러 앞사람이 뒷사람과 갈린다
+const BUST_ROWS = [
+  '...xx..',
+  '..xxxx.',
+  '..xxxx.',
+  '...xx..',
+  '..xxxx.',
+  '.xxxxxx',
+  '.xxxxxx',
+];
+const bust = (color: string) =>
+  sprite(8, 9, [layer(1, BUST_ROWS)], { x: color });
+export function friendIcon(): Grid {
+  const g = blank(12, 10);
+  place(g, bust('#9c8fe0'), 0, 0);
+  place(g, bust('#fff4dc'), 4, 1);
+  return g;
+}
+
 // 소식의 「이웃 n명이 놀러 왔어요」 줄에 쓰는 집 10×9(윤곽선 포함). 하트와 같은 분홍 지붕에 크림 벽, 노란 문
 export const visitIcon = (): Grid =>
   sprite(

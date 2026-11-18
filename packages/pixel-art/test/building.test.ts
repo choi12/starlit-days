@@ -9,7 +9,9 @@ import {
   ROOM_MIN_H,
   buildingBackground,
   buildingLayout,
+  friendWindow,
   twinkle,
+  windowPane,
   type BuildingLayout,
   type Grid,
   type RoomSlot,
@@ -227,5 +229,32 @@ test('반짝일 별은 둘레 한 칸까지 하늘이고 위 상태 표시 아�
         }),
       );
     }
+  }
+});
+
+test('친구 창문은 13×14칸에 빠진 색이 없고, 켜진 창은 틀을 두르고 가운데에 사람 그림자가 있으며, 꺼진 창은 틀 자리가 빈다', () => {
+  const on = friendWindow(true);
+  const off = friendWindow(false);
+  for (const g of [on, off]) {
+    assert.equal(g.length, 14);
+    for (const row of g) {
+      assert.equal(row.length, 13);
+      assert.ok(!row.includes(MISSING));
+    }
+    // 맨 아랫줄은 창턱이다
+    assert.ok(g[13].every((c) => c !== null));
+  }
+  assert.ok(on.flat().every((c) => c !== null));
+  on.forEach((row, y) =>
+    assert.deepEqual(row, [...row].reverse(), `켜진 창 ${y}줄 좌우`),
+  );
+  // 그림자가 있어 불만 켠 창과 다르다
+  const pane = windowPane('on', 11, 12);
+  assert.ok(pane.some((row, y) => row.some((c, x) => c !== on[y + 1][x + 1])));
+  // 꺼진 창은 위·양옆 틀 자리를 비워 뒤 바탕이 보인다
+  assert.ok(off[0].every((c) => c === null));
+  for (let y = 0; y < 13; y++) {
+    assert.equal(off[y][0], null, `${y}줄 왼쪽`);
+    assert.equal(off[y][12], null, `${y}줄 오른쪽`);
   }
 });
