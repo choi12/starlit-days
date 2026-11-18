@@ -1,5 +1,6 @@
 // 방명록 화면이 손님(이웃 칸 번호나 방 열쇠)과 방 주인(내 방명록)으로 글을 받아 보이고, 쓴 사람의 모습·닉네임을 누르면 그 사람 방(내 글이면 「내 방」)으로 가며, 손님은 내 글만·주인은 모든 글을 지우며,
 // 「더 보기」로 앞 글을 이어 받고, 손님이 남긴 글이 맨 위에 붙고, 남기지 못한 까닭(욕설·1분 3개·24시간 50개·이웃이 바뀜·규칙 동의)을 알리며,
+// 방 주인과 친구인 손님만 「비밀글」 체크로 비밀글을 남기고(친구가 끊겼으면 알리고 체크를 거둔다), 비밀글은 볼 수 있으면 자물쇠와 글, 볼 수 없으면 「비밀글이에요」 자리로 보이며,
 // 방 주인은 받은 첫 쪽으로 본 시각을 남기고 화면이 다시 보이면 다시 받으며(손님은 다시 받지 않는다), 남의 글의 「⋯」 메뉴로 쓴 이웃을 차단하면 주인은 목록을 다시 받고 손님은 차단했다고만 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -7,7 +8,11 @@ import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import NeighborGuestbookScreen from '../src/app/guestbook/[slot]';
 import MyGuestbookScreen from '../src/app/guestbook/index';
 import KeyGuestbookScreen from '../src/app/rooms/[key]/guestbook';
-import type { GuestbookEntry, GuestbookPage } from '../src/guestbook/api';
+import type {
+  GuestbookEntry,
+  GuestbookPage,
+  NeighborGuestbookPage,
+} from '../src/guestbook/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 
@@ -48,6 +53,7 @@ function entry(id: number, overrides: Partial<GuestbookEntry> = {}) {
     nickname: '나비',
     roomKey: `writer-key-${id}`,
     body: `글 ${id}`,
+    secret: false,
     createdAt: ago(5 * 60_000),
     mine: false,
     ...overrides,
@@ -67,7 +73,12 @@ const PAGE: GuestbookPage = {
   more: false,
 };
 
-type Reply = GuestbookPage | GuestbookEntry | [number, string?] | null;
+type Reply =
+  | GuestbookPage
+  | NeighborGuestbookPage
+  | GuestbookEntry
+  | [number, string?]
+  | null;
 // 요청마다 「메서드 경로」로 답을 찾고, 같은 요청의 답이 여럿이면 차례로 준다(마지막 답은 계속 준다).
 // 배열이면 그 상태 코드와 오류 코드로 답한다
 function serve(routes: Record<string, Reply[]>) {
@@ -150,9 +161,93 @@ describe('손님', () => {
       screen.getByRole('button', { name: '콩떡의 글 메뉴' }),
       screen.getByRole('button', { name: '이웃의 글 메뉴' }),
     ]);
-    // 아래 떠 있는 판에서 쓴다
+    // 아래 떠 있는 판에서 쓴다. 친구가 아니면 「비밀글」 체크가 없다
     expect(screen.getByText('방명록 남기기')).toBeOnTheScreen();
     expect(input()).toBeOnTheScreen();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  test('방 주인과 친구면 「비밀글」 체크와 안내가 있고, 체크해 남기면 비밀글로 보내 자물쇠와 함께 붙이며 남긴 뒤에도 체크가 그대로다', async () => {
+    const written = entry(13, {
+      body: '우리끼리 비밀',
+      secret: true,
+      mine: true,
+      createdAt: ago(0),
+    });
+    const calls = serve({
+      'GET /me/neighbors/3/guestbook': [{ ...PAGE, friend: true }],
+      'POST /me/neighbors/3/guestbook': [written],
+    });
+    await renderGuest();
+    expect(
+      await screen.findByText(/비밀글로 남기면 방 주인과 나만 봐요\.$/),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.queryByLabelText('비밀글')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('checkbox'));
+    await type('우리끼리 비밀');
+    await send();
+
+    expect(calls[1].body).toEqual({ body: '우리끼리 비밀', secret: true });
+    expect(screen.getByText('우리끼리 비밀')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('비밀글')).toHaveLength(1);
+    expect(input()).toHaveDisplayValue('');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+  });
+
+  test('그 사이 친구가 끊겨 비밀글을 남기지 못하면 알리고 체크를 거두며, 다음 글은 보통 글로 보낸다', async () => {
+    const written = entry(13, { body: '안녕', mine: true });
+    const calls = serve({
+      'GET /me/neighbors/3/guestbook': [{ ...PAGE, friend: true }],
+      'POST /me/neighbors/3/guestbook': [[409, 'not-friends'], written],
+    });
+    await renderGuest();
+    await fireEvent.press(await screen.findByRole('checkbox'));
+    await type('안녕');
+    await send();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '이제 친구가 아니라서 비밀글을 남길 수 없어요.',
+    );
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText(/비밀글로 남기면/)).toBeNull();
+    await send();
+    expect(calls[2].body).toEqual({ body: '안녕', secret: false });
+  });
+
+  test('볼 수 없는 비밀글은 쓴 사람과 「비밀글이에요」 자리만 있고 지우기·메뉴가 없으며, 모습을 누르면 쓴 사람의 방으로 간다', async () => {
+    serve({
+      'GET /me/neighbors/3/guestbook': [
+        {
+          entries: [
+            entry(21, { body: '내 비밀', secret: true, mine: true }),
+            entry(20, { nickname: '콩떡', body: null, secret: true }),
+          ],
+          more: false,
+          friend: false,
+        },
+      ],
+    });
+    await renderGuest();
+
+    expect(await screen.findByText('비밀글이에요')).toBeOnTheScreen();
+    // 내가 쓴 비밀글은 글과 자물쇠가 보인다
+    expect(screen.getByText('내 비밀')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('비밀글')).toHaveLength(1);
+    expect(screen.getByText('콩떡')).toBeOnTheScreen();
+    expect(
+      screen.queryByRole('button', { name: '콩떡의 글 지우기' }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /글 메뉴$/ })).toBeNull();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: '콩떡의 방 가기' }),
+    );
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/rooms/[key]',
+      params: { key: 'writer-key-20' },
+    });
   });
 
   test('남의 글로 쓴 이웃을 차단하면 그 글 번호로 차단하고, 이 방의 글은 그대로 둔 채 차단했다고 알린다', async () => {
@@ -224,7 +319,7 @@ describe('손님', () => {
       'GET /me/neighbors/3/guestbook',
       'POST /me/neighbors/3/guestbook',
     ]);
-    expect(calls[1].body).toEqual({ body: '또 올게요 :)' });
+    expect(calls[1].body).toEqual({ body: '또 올게요 :)', secret: false });
     const bodies = screen
       .getAllByText(/^(또 올게요|오늘도 힘내요|방 예뻐요|안녕)/)
       .map((node) => node.props.children);
@@ -342,7 +437,7 @@ describe('손님', () => {
       'GET /rooms/abcdefghijklmnop/guestbook',
       'POST /rooms/abcdefghijklmnop/guestbook',
     ]);
-    expect(calls[1].body).toEqual({ body: '놀러 왔어요' });
+    expect(calls[1].body).toEqual({ body: '놀러 왔어요', secret: false });
     expect(screen.getByText('놀러 왔어요')).toBeOnTheScreen();
   });
 
@@ -430,6 +525,33 @@ describe('방 주인', () => {
     expect(screen.getAllByRole('button', { name: /글 메뉴$/ })).toHaveLength(3);
     expect(screen.queryByLabelText('방명록 글')).toBeNull();
     expect(screen.queryByText('방명록 남기기')).toBeNull();
+  });
+
+  test('친구가 남긴 비밀글은 자물쇠와 글이 보이고 다른 글처럼 지우기와 메뉴가 있다', async () => {
+    serve({
+      'GET /me/guestbook': [
+        {
+          entries: [
+            entry(30, { nickname: '콩떡', body: '친구 비밀', secret: true }),
+          ],
+          more: false,
+        },
+      ],
+      'PUT /me/guestbook/seen': [null],
+    });
+    await renderOwner();
+
+    expect(await screen.findByText('친구 비밀')).toBeOnTheScreen();
+    expect(
+      screen.getByText(/비밀글은 쓴 친구와 나만 봐요\./),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('비밀글')).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: '콩떡의 글 지우기' }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: '콩떡의 글 메뉴' }),
+    ).toBeOnTheScreen();
   });
 
   test('글쓴이의 모습을 누르면 그 이웃의 방을 열쇠로 연다', async () => {
