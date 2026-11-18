@@ -1,10 +1,21 @@
-// 구글 계정으로 회원을 찾거나 만들어 세션을 주고, 내 정보·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 맡는다
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+// 구글 계정으로 회원을 찾거나 만들어 세션을 주고(지운 계정의 다시 가입은 막는다), 내 정보·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·하루 시각·계정 삭제를 맡는다
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
-import { RULES_VERSION } from '@starlit-days/shared';
+import { RULES_VERSION, type ReportReason } from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/mysql-errors.js';
+import {
+  activeSuspension,
+  purgeExpiredRecords,
+  removeMember,
+  signupBlockedUntil,
+} from './account-records.js';
 import type { DaySettings } from './day-settings.js';
 import { UserAvatar } from './user-avatar.entity.js';
 import { UserPetName } from './user-pet-name.entity.js';
@@ -17,10 +28,12 @@ import { UserSessionsService } from './user-sessions.service.js';
 // nickname이 null이거나 rulesVersion(가장 최근에 동의한 이용 규칙 판)이 지금 판이 아니면 앱은 모습 다음에 닉네임 화면으로 보낸다.
 // nicknameRemoved는 관리자가 신고를 처리하며 닉네임을 지웠고 회원이 아직 새로 짓지 않았다는 뜻이다. 앱은 닉네임 화면에 까닭을 띄운다.
 // dayStartHour가 null이면 아직 하루가 바뀌는 시각을 고르지 않았다. 앱은 닉네임 다음에 그 화면으로 보낸다.
-// petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다
+// petNames에 없는 펫은 아직 이름을 묻지 않았고, 값이 null이면 「그대로 둘래」라 기본 이름을 쓴다.
+// suspension은 관리자가 정지한 회원의 끝나는 때와 사유(어긴 이용 규칙 금지 행동)다. 있으면 앱은 정지 화면만 보인다
 export type Me = {
   id: number;
   createdAt: string;
+  suspension: { endsAt: string; reason: ReportReason } | null;
   avatar: Avatar | null;
   nickname: string | null;
   nicknameRemoved: boolean;
@@ -29,6 +42,12 @@ export type Me = {
   dayStartHour: number | null;
   timeZone: string | null;
 };
+
+// 구글 로그인의 결과. signup-blocked는 지운 계정이라 until까지 다시 가입할 수 없다는 뜻이다
+export type LoginResult =
+  | { status: 'signed-in'; token: string }
+  | { status: 'signup-required' }
+  | { status: 'signup-blocked'; until: string };
 
 @Injectable()
 export class UsersService {
@@ -48,25 +67,43 @@ export class UsersService {
     private readonly dataSource: DataSource,
   ) {}
 
-  // 이 구글 계정의 회원이면 새 세션 토큰, 아니면 아무것도 저장하지 않고 null
-  async loginWithGoogle(subject: string): Promise<string | null> {
+  // 이 구글 계정의 회원이면 새 세션 토큰을 준다(정지 중이어도 준다. 앱이 정지 화면을 보인다).
+  // 회원이 아니면 아무것도 저장하지 않고, 지운 계정이라 다시 가입을 막고 있으면 그 끝을 준다.
+  // 로그인할 때 끝난 세션과 기한이 지난 신고·정지 기록·다시 가입 막기를 지운다
+  async loginWithGoogle(subject: string): Promise<LoginResult> {
+    const now = new Date();
     const identity = await this.identities.findOneBy({
       provider: 'google',
       subject,
     });
-    if (!identity) return null;
-    const now = new Date();
+    if (!identity) {
+      const until = await signupBlockedUntil(
+        this.dataSource.manager,
+        'google',
+        subject,
+        now,
+      );
+      return until
+        ? { status: 'signup-blocked', until: until.toISOString() }
+        : { status: 'signup-required' };
+    }
     await this.users.update({ id: identity.userId }, { lastLoginAt: now });
     const token = await this.sessions.create(identity.userId, now);
     await this.sessions.deleteExpired(now);
-    return token;
+    await purgeExpiredRecords(this.dataSource.manager, now);
+    return { status: 'signed-in', token };
   }
 
   // 만 14세 이상을 확인한 사람의 회원·로그인 수단·세션을 한 트랜잭션에서 만든다.
-  // 이미 회원이면(두 번 누르기, 동시 요청) 로그인으로 처리한다
+  // 이미 회원이면(두 번 누르기, 동시 요청) 로그인으로 처리하고, 다시 가입을 막는 계정이면 403이다
   async signupWithGoogle(subject: string): Promise<string> {
     const existing = await this.loginWithGoogle(subject);
-    if (existing) return existing;
+    if (existing.status === 'signed-in') return existing.token;
+    if (existing.status === 'signup-blocked')
+      throw new ForbiddenException({
+        error: 'signup-blocked',
+        until: existing.until,
+      });
     const now = new Date();
     try {
       const { userId, token } = await this.dataSource.transaction(
@@ -93,15 +130,15 @@ export class UsersService {
       return token;
     } catch (error) {
       if (!isDuplicateEntry(error)) throw error;
-      const token = await this.loginWithGoogle(subject);
-      if (!token) throw error;
-      return token;
+      const login = await this.loginWithGoogle(subject);
+      if (login.status !== 'signed-in') throw error;
+      return login.token;
     }
   }
 
   // 지운 직후의 요청처럼 회원이 없으면 null
   async findMe(userId: number): Promise<Me | null> {
-    const [user, avatar, petNames, agreement] = await Promise.all([
+    const [user, avatar, petNames, agreement, suspension] = await Promise.all([
       this.users.findOneBy({ id: userId }),
       this.avatars.findOneBy({ userId }),
       this.petNames.findBy({ userId }),
@@ -109,11 +146,16 @@ export class UsersService {
         where: { userId },
         order: { agreedAt: 'DESC', version: 'DESC' },
       }),
+      activeSuspension(this.dataSource.manager, userId, new Date()),
     ]);
     return (
       user && {
         id: user.id,
         createdAt: user.createdAt.toISOString(),
+        suspension: suspension && {
+          endsAt: suspension.endsAt.toISOString(),
+          reason: suspension.reason,
+        },
         avatar: avatar && toAvatar(avatar),
         nickname: user.nickname,
         nicknameRemoved: user.nicknameRemoved,
@@ -182,10 +224,30 @@ export class UsersService {
   }
 
   // 회원을 지우면 외래 키(ON DELETE CASCADE)로 로그인 수단·세션이 같은 문장 안에서 지워진다.
-  // 뒤에 회원에 딸린 표를 더할 때도 같은 방식으로 묶는다. 신고(reports)만 ON DELETE SET NULL이라 회원 번호만 빈다
+  // 뒤에 회원에 딸린 표를 더할 때도 같은 방식으로 묶는다. 신고(reports)·정지 기록(user_suspensions)만
+  // ON DELETE SET NULL이라 회원 번호만 비고 1년 뒤 지운다. 정지 중에 탈퇴하면 정지가 끝날 때까지 다시 가입을 막는다.
+  // 회원 행을 잠가 관리자의 정지와 엇갈리지 않게 한다
   async remove(userId: number): Promise<void> {
-    const { affected } = await this.users.delete({ id: userId });
-    if (affected) this.logger.log(`회원 삭제(회원 ${userId})`);
+    const removed = await this.dataSource.transaction(
+      'READ COMMITTED',
+      async (manager) => {
+        const user = await manager.findOne(User, {
+          where: { id: userId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!user) return false;
+        const now = new Date();
+        const suspension = await activeSuspension(manager, userId, now);
+        await removeMember(
+          manager,
+          userId,
+          now,
+          suspension && { until: suspension.endsAt, cause: 'suspended' },
+        );
+        return true;
+      },
+    );
+    if (removed) this.logger.log(`회원 삭제(회원 ${userId})`);
   }
 }
 

@@ -166,6 +166,7 @@ describe('앱 구글 로그인', () => {
       nickname: null,
       nicknameRemoved: false,
       rulesVersion: null,
+      suspension: null,
       petNames: {},
       dayStartHour: null,
       timeZone: null,

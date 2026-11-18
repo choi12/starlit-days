@@ -1,4 +1,5 @@
-// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·닉네임·이용 규칙 동의·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다
+// 로그인한 회원의 내 정보, 나·펫 모습과 펫 이름·닉네임·이용 규칙 동의·하루 시각 저장, 계정 삭제 엔드포인트. 공개 api 주소의 /me로 들어온다.
+// 정지 중인 회원은 내 정보와 계정 삭제만 부를 수 있다
 import {
   BadRequestException,
   Body,
@@ -20,7 +21,11 @@ import { hasBannedWord } from '../moderation/banned-words.js';
 import { daySettingsBody } from './day-settings.js';
 import { nicknameBody, rulesAgreementBody } from './names.js';
 import { isPetKind, petNameBody } from './pet-names.js';
-import { CurrentUserId, UserSessionGuard } from './user-session.guard.js';
+import {
+  AllowSuspended,
+  CurrentUserId,
+  UserSessionGuard,
+} from './user-session.guard.js';
 import { type Me, UsersService } from './users.service.js';
 
 @Controller('me')
@@ -28,7 +33,9 @@ import { type Me, UsersService } from './users.service.js';
 export class MeController {
   constructor(private readonly users: UsersService) {}
 
+  // 정지 중이어도 준다. 앱은 suspension이 있으면 정지 화면을 보인다
   @Get()
+  @AllowSuspended()
   async me(@CurrentUserId() userId: number): Promise<Me> {
     const me = await this.users.findMe(userId);
     if (!me) throw new UnauthorizedException({ error: 'unauthenticated' });
@@ -97,8 +104,9 @@ export class MeController {
     await this.users.saveDaySettings(userId, parseBody(daySettingsBody, body));
   }
 
-  // 확인 창은 앱이 띄운다. 지운 뒤에는 이 토큰도 쓸 수 없다
+  // 확인 창은 앱이 띄운다. 지운 뒤에는 이 토큰도 쓸 수 없다. 정지 중에도 지울 수 있다(정지가 끝날 때까지 다시 가입은 막는다)
   @Delete()
+  @AllowSuspended()
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@CurrentUserId() userId: number): Promise<void> {
     await this.users.remove(userId);

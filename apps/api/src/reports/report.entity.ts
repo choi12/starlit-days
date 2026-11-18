@@ -1,5 +1,5 @@
 // 회원이 다른 회원의 닉네임이나 방명록 글을 신고한 것과 관리자가 처리한 결과를 담는 reports 표.
-// 신고한 사람이나 신고당한 사람이 탈퇴해도 줄과 사본은 남는다
+// 신고한 사람이나 신고당한 사람이 탈퇴해도 줄과 사본은 남고, 신고당한 사람이 탈퇴한 지 1년이 지나면 지운다
 import { GUESTBOOK_MAX_LENGTH, type ReportReason } from '@starlit-days/shared';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
 import {
@@ -98,4 +98,15 @@ export class Report {
   // 처리하며 신고당한 회원의 닉네임을 지웠는지
   @Column({ name: 'removed_nickname', type: 'boolean', default: false })
   removedNickname!: boolean;
+
+  // 신고당한 회원이 탈퇴하거나 지워지면 그때 + 1년. 지나면 로그인할 때 지운다.
+  // 신고한 사람만 탈퇴하면 그대로 비어 있다(신고당한 회원이 남아 있는 동안은 판단 근거다)
+  @Index()
+  @Column({
+    name: 'purge_after',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  purgeAfter!: Date | null;
 }
