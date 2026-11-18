@@ -11,6 +11,7 @@ export default [
     index('routes/home.tsx'),
     route('signups', 'routes/signups.tsx'),
     route('users', 'routes/users.tsx'),
+    route('users/:id', 'routes/user.tsx'),
     route('reports', 'routes/reports.tsx'),
     route('reports/:id', 'routes/report.tsx'),
     route('access-logs', 'routes/access-logs.tsx'),
