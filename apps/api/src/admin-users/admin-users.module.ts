@@ -1,4 +1,4 @@
-// 관리자 화면의 앱 회원 목록
+// 관리자 화면의 앱 회원 목록·상세와 정지·정지 풀기·계정 삭제
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessLogsModule } from '../access-logs/access-logs.module.js';

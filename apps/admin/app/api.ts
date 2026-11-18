@@ -109,7 +109,8 @@ export type AccessLogRow = {
 };
 
 // 회원 목록 한 줄. 서버가 구글 계정 번호를 빼고 준다.
-// nickname은 아직 짓지 않았으면, rulesVersion(가장 늦게 동의한 이용 규칙 판)은 아직 동의하지 않았으면 null이다
+// nickname은 아직 짓지 않았으면, rulesVersion(가장 늦게 동의한 이용 규칙 판)은 아직 동의하지 않았으면,
+// suspendedUntil은 정지 중이 아니면 null이다
 export type UserListRow = {
   id: number;
   nickname: string | null;
@@ -117,6 +118,25 @@ export type UserListRow = {
   lastLoginAt: string;
   providers: 'google'[];
   rulesVersion: string | null;
+  suspendedUntil: string | null;
+};
+
+// 정지 기록 한 줄. liftedAt은 일찍 풀지 않았으면 null이다
+export type SuspensionRow = {
+  id: number;
+  reason: ReportReason;
+  startsAt: string;
+  endsAt: string;
+  createdBy: string;
+  liftedAt: string | null;
+  liftedBy: string | null;
+};
+
+// 회원 한 명. suspensions는 늦게 정지한 순이고, reports는 이 회원이 신고당한 수와 그 가운데 처리할 것이다
+export type UserDetail = UserListRow & {
+  nicknameRemoved: boolean;
+  suspensions: SuspensionRow[];
+  reports: { total: number; open: number };
 };
 
 // 신고한 자리. room(이웃 방 주인)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
@@ -174,6 +194,14 @@ export async function fetchUsers(
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
   return res.json();
+}
+
+// 회원 한 명. 세션이 끝났으면 null, 없는 회원은 404 ApiError다
+export async function fetchUser(id: string): Promise<UserDetail | null> {
+  const res = await fetch(`${API}/users/${encodeURIComponent(id)}`);
+  if (res.status === 401) return null;
+  if (!res.ok) throw await apiError(res);
+  return (await res.json()).user;
 }
 
 // 상태와 쪽(빈 값은 처리할 신고, 1쪽)의 신고 목록. 세션이 끝났으면 null
@@ -243,6 +271,9 @@ const apiMessages: Record<string, string> = {
   'nickname-changed':
     '그 사이 닉네임이 바뀌었습니다. 새로 보고 다시 처리해 주세요.',
   'member-gone': '회원이 탈퇴했습니다. 새로 보고 다시 처리해 주세요.',
+  'already-suspended':
+    '이미 정지 중인 회원입니다. 기간을 바꾸려면 정지를 푼 뒤 다시 정지해 주세요.',
+  'not-suspended': '정지 중이 아닙니다. 이미 풀었거나 기간이 끝났습니다.',
 };
 
 export function errorMessage(error: unknown): string {

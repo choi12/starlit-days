@@ -13,16 +13,13 @@ import { parseBody } from '../common/parse-body.js';
 import { GoogleIdTokenVerifier } from './google-id-token.verifier.js';
 import { readBearerToken } from './user-session.guard.js';
 import { UserSessionsService } from './user-sessions.service.js';
-import { UsersService } from './users.service.js';
+import { type LoginResult, UsersService } from './users.service.js';
 
 // 구글 ID 토큰은 1~2KB다. 서명 검증 전에 터무니없이 긴 값을 거른다
 const idToken = z.string().min(1).max(8192);
 const loginBody = z.object({ idToken });
 // 가입 화면의 「만 14세 이상」 체크. 체크하지 않으면 앱이 보내지 않는다
 const signupBody = z.object({ idToken, ageConfirmed: z.literal(true) });
-
-export type AuthResult =
-  { status: 'signed-in'; token: string } | { status: 'signup-required' };
 
 @Controller('auth')
 export class AuthController {
@@ -32,20 +29,21 @@ export class AuthController {
     private readonly sessions: UserSessionsService,
   ) {}
 
-  // 회원이 아니면 저장하지 않고 가입이 필요하다고만 답한다. 앱은 14세 확인 화면을 보인 뒤 같은 토큰으로 가입한다
+  // 회원이 아니면 저장하지 않고 가입이 필요하다고만 답한다. 앱은 14세 확인 화면을 보인 뒤 같은 토큰으로 가입한다.
+  // 지운 계정이라 다시 가입을 막고 있으면 signup-blocked와 다시 가입할 수 있는 때를 준다
   @Post('google')
   @HttpCode(HttpStatus.OK)
-  async google(@Body() body: unknown): Promise<AuthResult> {
+  async google(@Body() body: unknown): Promise<LoginResult> {
     const subject = await this.verify(parseBody(loginBody, body).idToken);
-    const token = await this.users.loginWithGoogle(subject);
-    return token
-      ? { status: 'signed-in', token }
-      : { status: 'signup-required' };
+    return this.users.loginWithGoogle(subject);
   }
 
+  // 다시 가입을 막는 계정이면 403 signup-blocked다
   @Post('google/signup')
   @HttpCode(HttpStatus.OK)
-  async googleSignup(@Body() body: unknown): Promise<AuthResult> {
+  async googleSignup(
+    @Body() body: unknown,
+  ): Promise<{ status: 'signed-in'; token: string }> {
     const subject = await this.verify(parseBody(signupBody, body).idToken);
     return {
       status: 'signed-in',

@@ -1,4 +1,5 @@
-// 신고 한 건. 신고할 때의 닉네임·글 사본과 지금 상태, 신고당한 회원이 받은 신고 수를 보고 글·닉네임을 지우거나 조치 없이 닫는다
+// 신고 한 건. 신고할 때의 닉네임·글 사본과 지금 상태, 신고당한 회원이 받은 신고 수를 보고 글·닉네임을 지우거나 조치 없이 닫는다.
+// 정지·계정 삭제는 신고당한 회원 번호를 눌러 회원 화면에서 한다
 import {
   REPORT_REASON_LABELS,
   REPORT_REASONS,
@@ -122,7 +123,15 @@ function ReportSection({
         <dt>신고한 회원</dt>
         <dd>{memberLabel(report.reporterId)}</dd>
         <dt>신고당한 회원</dt>
-        <dd>{memberLabel(report.reportedId)}</dd>
+        <dd>
+          {current.member && report.reportedId !== null ? (
+            <Link to={`/users/${report.reportedId}`}>
+              {report.reportedId} (정지·계정 삭제)
+            </Link>
+          ) : (
+            memberLabel(report.reportedId)
+          )}
+        </dd>
         <dt>신고 때 닉네임</dt>
         <dd>{report.nickname ?? '없음'}</dd>
         {report.source === 'guestbook' && (

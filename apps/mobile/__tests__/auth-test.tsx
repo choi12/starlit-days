@@ -1,12 +1,19 @@
-// 로그인 상태 흐름(가입, 모습·닉네임과 이용 규칙·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
+// 로그인 상태 흐름(가입, 모습·닉네임과 이용 규칙·하루 시각 고르기, 기기 시간대 알리기, 세션이 끝났을 때 조용한 재로그인, 정지, 지운 계정의 다시 가입 막기, 로그아웃, 계정 삭제)을 가짜 구글·가짜 api로 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/index';
+import { request } from '../src/auth/api';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
@@ -54,6 +61,7 @@ const ME = {
   avatar: DEFAULT_AVATARS.m,
   nickname: '별빛',
   nicknameRemoved: false,
+  suspension: null,
   rulesVersion: RULES_VERSION,
   petNames: {},
   dayStartHour: 0,
@@ -519,4 +527,99 @@ test('계정 삭제가 실패하면 로그인 상태와 토큰, 마지막으로 
   expect(savedToken()).toBe('session-1');
   expect(await AsyncStorage.getItem('seen-stars:7')).toBe('12');
   expect(mocked.revokeGoogleAccess).not.toHaveBeenCalled();
+});
+
+// 관리자가 정지한 회원
+const SUSPENDED_ME = {
+  ...ME,
+  suspension: { endsAt: '2026-12-18T08:38:00.000Z', reason: 'harassment' },
+};
+// 다시 가입을 막는 끝. 올해가 아니라 안내에 해가 붙는다
+const BLOCKED_UNTIL = new Date(2099, 10, 18, 17, 41).toISOString();
+const BLOCKED_NOTICE =
+  '이 구글 계정은 2099년 11월 18일 오후 5시 41분부터 다시 가입할 수 있어요. 궁금한 점은 메일(hello@starlitdays.com)로 보내 주세요.';
+
+test('정지 중인 회원은 시작할 때 모습이 없어도 정지 상태가 되고, 기기 시간대가 달라도 알리지 않는다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockDeviceTimeZone = 'America/New_York';
+  const calls = mockApi(() => [200, { ...SUSPENDED_ME, avatar: null }]);
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('suspended');
+  expect(calls.map(({ path }) => path)).toEqual(['/me']);
+});
+
+test('api가 정지 중이라고 답하면 내 정보를 한 번만 다시 받아 정지 상태가 된다', async () => {
+  mockStore.set('session-token', 'session-1');
+  let suspended = false;
+  const calls = mockApi((method, path) => {
+    if (path === '/me') return [200, suspended ? SUSPENDED_ME : ME];
+    return [403, { error: 'suspended' }];
+  });
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+
+  suspended = true;
+  const results = await act(() =>
+    Promise.allSettled(
+      ['/me/room', '/me/blocks'].map((path) =>
+        authRef.current!.withSession((token) =>
+          request('GET', path, { token }),
+        ),
+      ),
+    ),
+  );
+  expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+  await waitFor(() =>
+    expect(screen.getByTestId('status')).toHaveTextContent('suspended'),
+  );
+  expect(calls.filter(({ path }) => path === '/me')).toHaveLength(2);
+  expect(savedToken()).toBe('session-1');
+});
+
+test('지운 계정으로 로그인하면 구글 로그인을 끊고 다시 가입할 수 있는 때를 안내한다', async () => {
+  mocked.signInInteractively.mockResolvedValue('id-token-1');
+  const calls = mockApi(() => [
+    200,
+    { status: 'signup-blocked', until: BLOCKED_UNTIL },
+  ]);
+  await renderAuth();
+  await act(() => authRef.current!.signIn());
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent(BLOCKED_NOTICE);
+  expect(mocked.signOutOfGoogle).toHaveBeenCalled();
+  expect(savedToken()).toBeUndefined();
+  expect(calls.map(({ path }) => path)).toEqual(['/auth/google']);
+});
+
+test('관리자가 계정을 지워 조용한 재로그인이 막히면 그 안내와 함께 로그인 화면으로 보낸다', async () => {
+  mockStore.set('session-token', 'old');
+  mocked.signInSilently.mockResolvedValue('id-token-2');
+  mockApi((method, path) =>
+    path === '/auth/google'
+      ? [200, { status: 'signup-blocked', until: BLOCKED_UNTIL }]
+      : [401, { error: 'unauthenticated' }],
+  );
+  await renderAuth();
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent(BLOCKED_NOTICE);
+  expect(mocked.signOutOfGoogle).toHaveBeenCalled();
+  expect(savedToken()).toBeUndefined();
+});
+
+test('가입 요청이 다시 가입 막기로 거절되면 로그인 화면으로 돌아가 날 없이 안내한다', async () => {
+  mocked.signInInteractively.mockResolvedValue('id-token-1');
+  mockApi((method, path) =>
+    path === '/auth/google'
+      ? [200, { status: 'signup-required' }]
+      : [403, { error: 'signup-blocked', until: BLOCKED_UNTIL }],
+  );
+  await renderAuth();
+  await act(() => authRef.current!.signIn());
+  await act(() => authRef.current!.completeSignup());
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent(
+    '이 구글 계정은 아직 다시 가입할 수 없어요. 궁금한 점은 메일(hello@starlitdays.com)로 보내 주세요.',
+  );
+  expect(mocked.signOutOfGoogle).toHaveBeenCalled();
+  expect(savedToken()).toBeUndefined();
 });

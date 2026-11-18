@@ -70,7 +70,8 @@ code {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -114,7 +115,8 @@ button:disabled {
 
 input[type='date'],
 input[type='email'],
-input[type='text'] {
+input[type='text'],
+select {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 10px;
@@ -448,6 +450,12 @@ tfoot td {
   margin: 0;
 }
 
+/* 계정 삭제 확인의 사유 고르기는 한 줄을 다 쓴다 */
+.confirm .field {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
 /* 되돌릴 수 없는 동작(신청 삭제) */
 .button-danger {
   background: var(--error);
@@ -483,14 +491,16 @@ tfoot td {
   margin: 0 0 8px;
 }
 
-/* 신고 처리 */
-.close-form {
+/* 신고 처리, 회원 정지·계정 삭제 */
+.close-form,
+.member-action {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
-.close-form fieldset {
+.close-form fieldset,
+.member-action fieldset {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
@@ -499,7 +509,8 @@ tfoot td {
   border: 0;
 }
 
-.close-form legend {
+.close-form legend,
+.member-action legend {
   margin-bottom: 8px;
   padding: 0;
   font-weight: 600;
