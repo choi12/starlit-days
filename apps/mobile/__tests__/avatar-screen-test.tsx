@@ -68,6 +68,7 @@ beforeEach(() => {
     petNames: {},
     dayStartHour: null,
     timeZone: null,
+    handle: 'user_3f9a0c7b21',
     friends: false,
   };
   // 처음 고를 때 골라 두는 모습을 남자 기본 모습으로 정한다

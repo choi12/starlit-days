@@ -2,6 +2,7 @@
 export * from './access-log.ts';
 export * from './channels.ts';
 export * from './guestbook.ts';
+export * from './handle.ts';
 export * from './rules.ts';
 export * from './signup.ts';
 export * from './utm.ts';

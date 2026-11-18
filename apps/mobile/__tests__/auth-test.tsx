@@ -66,6 +66,7 @@ const ME = {
   petNames: {},
   dayStartHour: 0,
   timeZone: 'Asia/Seoul',
+  handle: 'user_3f9a0c7b21',
   friends: false,
 };
 const NEW_ME = {
@@ -303,6 +304,30 @@ test('펫 이름을 저장하면 서버에 보내고 내 정보의 그 펫 이�
     cat: '나비',
     rabbit: null,
   });
+});
+
+test('핸들을 저장하면 서버에 보내고 내 정보의 핸들만 바꾸며, 저장하지 못하면 그대로 둔다', async () => {
+  mockStore.set('session-token', 'session-1');
+  let reply: [number, unknown?] = [204];
+  const calls = mockApi((method) => (method === 'GET' ? [200, ME] : reply));
+  await renderAuth();
+
+  await act(() => authRef.current!.saveHandle('moonlight'));
+  expect(calls.at(-1)).toEqual(
+    expect.objectContaining({
+      method: 'PUT',
+      path: '/me/handle',
+      body: { handle: 'moonlight' },
+    }),
+  );
+  expect(authRef.current!.me).toEqual({ ...ME, handle: 'moonlight' });
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-in');
+
+  reply = [409, { error: 'handle-taken' }];
+  await expect(
+    act(() => authRef.current!.saveHandle('sunlight')),
+  ).rejects.toMatchObject({ status: 409, code: 'handle-taken' });
+  expect(authRef.current!.me?.handle).toBe('moonlight');
 });
 
 test('기기 시간대가 저장한 것과 다르면 시작할 때 고른 하루 시각과 함께 서버에 알린다', async () => {

@@ -57,6 +57,8 @@ type Auth = {
   agreeToRules: () => Promise<void>;
   // 닉네임을 저장한다. 다음 단계(하루 시각)가 남았으면 그 상태가 된다
   saveNickname: (nickname: string) => Promise<void>;
+  // 설정에서 핸들을 바꾼다(normalizeHandle로 맞춘 값)
+  saveHandle: (handle: string) => Promise<void>;
   // 펫 이름을 저장한다. name이 null이면 「그대로 둘래」라 기본 이름을 쓴다
   savePetName: (pet: PetKind, name: string | null) => Promise<void>;
   // 고른 하루가 바뀌는 시각을 지금 기기 시간대와 함께 저장하고 signed-in이 된다
@@ -176,6 +178,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     setMe((prev) => prev && { ...prev, ...done });
     setStatus(me ? statusFor({ ...me, ...done }) : 'signed-in');
+  }
+
+  async function saveHandle(handle: string): Promise<void> {
+    await withSession((current) => api.saveHandle(current, handle));
+    setMe((prev) => prev && { ...prev, handle });
   }
 
   async function savePetName(pet: PetKind, name: string | null): Promise<void> {
@@ -341,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         saveAvatar,
         agreeToRules,
         saveNickname,
+        saveHandle,
         savePetName,
         saveDaySettings,
         signOut,

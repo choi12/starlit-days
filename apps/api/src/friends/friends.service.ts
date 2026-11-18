@@ -16,6 +16,7 @@ import {
   MoreThan,
   Not,
 } from 'typeorm';
+import { blockedBetween } from '../blocks/blocked-between.js';
 import { UserBlock } from '../blocks/user-block.entity.js';
 import { litToday } from '../todos/lit-today.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
@@ -53,6 +54,13 @@ export type FriendRequestView = {
   nickname: string | null;
   roomKey: string;
   requestedAt: Date;
+};
+
+// 핸들로 찾은 회원. 다른 회원에게 핸들은 보이지 않으므로 넣지 않는다. roomKey로 그 방을 열어 신청한다
+export type HandleMatch = {
+  avatar: Avatar;
+  nickname: string | null;
+  roomKey: string;
 };
 
 // friends는 불 켜진 친구 먼저, 그다음 늦게 친구가 된 순이다. received·sent는 늦게 신청한 순이다.
@@ -217,6 +225,27 @@ export class FriendsService {
         ])
       : { affected: 0 };
     if (!affected) throw new NotFoundException({ error: 'not-found' });
+  }
+
+  // 핸들이 정확히 같은 다른 회원. 없거나, 나이거나, 어느 쪽이든 차단했거나, 아직 모습을 고르지 않았으면 404다.
+  // 비슷한 핸들 목록은 모르는 사람을 훑어보는 길이 되어 주지 않는다
+  async findByHandle(userId: number, handle: string): Promise<HandleMatch> {
+    const { manager } = this.dataSource;
+    const member = await manager
+      .createQueryBuilder(User, 'member')
+      .select(['member.id', 'member.nickname', 'member.roomKey'])
+      .where('member.handle = :handle', { handle })
+      .andWhere('member.id <> :userId', { userId })
+      .andWhere(`NOT ${blockedBetween('member.id', ':userId')}`)
+      .getOne();
+    const avatar =
+      member && (await manager.findOneBy(UserAvatar, { userId: member.id }));
+    if (!member || !avatar) throw new NotFoundException({ error: 'not-found' });
+    return {
+      avatar: toAvatar(avatar),
+      nickname: member.nickname,
+      roomKey: member.roomKey,
+    };
   }
 
   async list(userId: number): Promise<Friends> {

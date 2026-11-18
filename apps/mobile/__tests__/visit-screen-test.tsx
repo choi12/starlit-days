@@ -1,7 +1,7 @@
 // 이웃 방 화면이 화면을 잰 뒤 칸 번호로 이웃 방을 받아(방문을 남긴다) 주인의 방과 아래 이름 리본, 손님인 내 사람·펫을 그리고, 두 사람이 마주 보며,
 // 응원하면 「응원했어요」로 바뀌고 손님 펫이 하트를 띄우고, 이미 응원했으면 처음부터 누를 수 없고, 받지 못하면 알리고 다시 불러오며,
 // 펫을 누르면 말없이 동작만 하고, 「방명록」으로 그 칸의 방명록을 열고, 「⋯」 메뉴로 주인을 차단하면 건물로 돌아가고, 돌아가기로 건물로 돌아가며,
-// 친구 버튼이 주인과의 사이에 따라 신청·받아 주기를 보내거나 누를 수 없고, 한도면 까닭을 알리며,
+// 친구 버튼이 주인과의 사이에 따라 신청·수락을 보내거나 누를 수 없고, 한도면 까닭을 알리며,
 // 방 열쇠로 연 방은 그 열쇠로 받고·응원하고·친구 신청하고·방명록을 열고·차단하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
@@ -345,7 +345,7 @@ describe('친구 버튼', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('주인이 나에게 신청했으면 「받아 주기」를 눌러 같은 요청으로 친구가 되고 「친구」가 되어 누를 수 없다', async () => {
+  test('주인이 나에게 신청했으면 「수락하기」를 눌러 같은 요청으로 친구가 되고 「친구」가 되어 누를 수 없다', async () => {
     const calls = serve(
       [neighborRoom({ friend: 'received' })],
       [null],
@@ -354,7 +354,7 @@ describe('친구 버튼', () => {
     await renderVisit();
 
     await act(async () =>
-      fireEvent.press(await screen.findByRole('button', { name: '받아 주기' })),
+      fireEvent.press(await screen.findByRole('button', { name: '수락하기' })),
     );
     expect(calls.at(-1)).toMatchObject({
       method: 'PUT',

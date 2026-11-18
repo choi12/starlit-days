@@ -1,7 +1,13 @@
-// 친구 화면. 「이웃」 탭의 「친구」 버튼으로 연다. 받은 신청(받아 주기·거절), 친구(오늘 창문 불빛, 모습 상자 안 「⋯」에 친구 끊기·신고하기·차단하기),
-// 보낸 신청(「신청했어요」·취소)을 차례로 보이고, 모습·닉네임을 누르면 그 사람의 방(방 열쇠)이 열린다.
+// 친구 화면. 「이웃」 탭의 「친구」 버튼으로 연다. 「친구」(오늘 창문 불빛, 모습 상자 안 「⋯」에 친구 끊기·신고하기·차단하기),
+// 「신청」(안에서 「받은 신청」 수락·거절과 「보낸 신청」 「신청했어요」·취소를 작은 탭으로 나눈다), 「찾기」(핸들 검색과 내 핸들) 세 탭으로 나누고,
+// 받은 신청이 있으면 「신청」 글자 오른쪽 위에 빨간 점을 걸치며 처음 열 때 그 탭부터 연다. 모습·닉네임을 누르면 그 사람의 방(방 열쇠)이 열린다.
 // 보일 때마다 다시 받고, 받으면 「친구」 버튼과 「이웃」 탭 아이콘의 점을 지우고 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다
 import { avatarWithPet, friendWindow } from '@starlit-days/pixel-art';
+import {
+  HANDLE_MAX_LENGTH,
+  HANDLE_MIN_LENGTH,
+  normalizeHandle,
+} from '@starlit-days/shared';
 import { router, useIsFocused } from 'expo-router';
 import {
   type ReactNode,
@@ -10,7 +16,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
@@ -19,8 +31,10 @@ import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import { MoreButton } from '../blocks/more-button';
 import * as api from '../friends/api';
 import { useFriendNews } from '../friends/friend-news-context';
+import { handleInputProps } from '../friends/handle-input';
 import { friendLimitMessage } from '../friends/messages';
 import { PixelArt } from '../ui/pixel-art';
+import { type SegmentedTab, SegmentedTabs } from '../ui/segmented-tabs';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -32,9 +46,21 @@ const NO_NAME = '이웃';
 const openRoom = (roomKey: string) =>
   router.push({ pathname: '/rooms/[key]', params: { key: roomKey } });
 
-// 신청이 그사이 사라졌으면(상대가 취소, 다른 기기에서 처리) 404다
+// 신청이 그사이 사라졌으면(상대가 취소, 다른 기기에서 처리) 404다. 핸들 검색에서는 찾지 못한 것이다
 const isGone = (error: unknown) =>
   error instanceof ApiError && error.status === 404;
+
+// 핸들 검색 결과. 찾은 회원과 찾은 핸들(검색한 사람이 넣은 것이라 보여도 새로 드러나지 않는다)이나 안내 문구다
+type SearchResult =
+  { match: api.HandleMatch; handle: string } | { message: string };
+
+type Tab = 'friends' | 'requests' | 'search';
+// 「신청」 탭 안의 작은 탭
+type RequestTab = 'received' | 'sent';
+const REQUEST_TABS: { key: RequestTab; label: string }[] = [
+  { key: 'received', label: '받은 신청' },
+  { key: 'sent', label: '보낸 신청' },
+];
 
 export default function FriendsScreen() {
   const { withSession } = useAuth();
@@ -45,6 +71,10 @@ export default function FriendsScreen() {
   // 처리 중인 신청 번호. 그동안 신청 버튼을 모두 막는다
   const [busy, setBusy] = useState<number | null>(null);
   const [menu, setMenu] = useState<MenuMember | null>(null);
+  const [tab, setTab] = useState<Tab>('friends');
+  const [requestTab, setRequestTab] = useState<RequestTab>('received');
+  // 여는 탭을 정했는지. 처음 받은 목록에 받은 신청이 있으면 「신청」 탭으로 옮기고, 그 전에 탭을 눌렀으면 그대로 둔다
+  const opened = useRef(false);
   // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
 
@@ -61,6 +91,10 @@ export default function FriendsScreen() {
         setFriends(next);
         setFriendNews(false);
         setError(null);
+        if (!opened.current) {
+          opened.current = true;
+          if (next.received.length > 0) setTab('requests');
+        }
         if (next.latest !== null) markSeen(next.latest);
       },
       (caught: unknown) => {
@@ -102,7 +136,7 @@ export default function FriendsScreen() {
     }
   }
 
-  // 받아 준 신청은 친구 목록으로 옮겨 가고 창문 불빛이 있어 다시 받는다
+  // 수락한 신청은 친구 목록으로 옮겨 가고 창문 불빛이 있어 다시 받는다
   const accept = (id: number) =>
     handle(id, (token) => api.acceptRequest(token, id), load);
 
@@ -126,6 +160,25 @@ export default function FriendsScreen() {
       () => drop('sent', id),
     );
 
+  function selectTab(next: Tab) {
+    opened.current = true;
+    setTab(next);
+  }
+
+  const received = friends?.received.length ?? 0;
+  const tabs: SegmentedTab<Tab>[] = [
+    { key: 'friends', label: '친구' },
+    received > 0
+      ? {
+          key: 'requests',
+          label: '신청',
+          dot: true,
+          accessibilityLabel: `신청, 받은 신청 ${received}개`,
+        }
+      : { key: 'requests', label: '신청' },
+    { key: 'search', label: '찾기' },
+  ];
+
   return (
     <>
       <ScrollView
@@ -145,12 +198,10 @@ export default function FriendsScreen() {
         <Text style={styles.title} accessibilityRole="header">
           친구
         </Text>
-        <Text style={styles.note}>
-          서로 받아 준 이웃이 친구가 돼요. 오늘 할 일을 끝낸 친구는 창문에 불이
-          켜져요.
-        </Text>
+        <SegmentedTabs tabs={tabs} selected={tab} onSelect={selectTab} />
 
-        {error && (
+        {/* 목록을 받지 못했거나 신청을 처리하지 못했으면 목록을 보이는 두 탭에서 알린다 */}
+        {error && tab !== 'search' && (
           <View style={local.group}>
             <Text style={styles.error} accessibilityRole="alert">
               {error}
@@ -167,58 +218,16 @@ export default function FriendsScreen() {
           </View>
         )}
 
-        {friends && friends.received.length > 0 && (
+        {tab === 'friends' && friends && (
           <View style={local.group}>
-            <Text style={local.heading} accessibilityRole="header">
-              {`받은 신청 ${friends.received.length}`}
-            </Text>
-            {friends.received.map((r) => (
-              <Member key={r.id} {...r}>
-                <View style={local.actions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 받아 주기`}
-                    aria-disabled={busy !== null}
-                    disabled={busy !== null}
-                    onPress={() => void accept(r.id)}
-                    style={[
-                      styles.smallButton,
-                      local.accept,
-                      busy !== null && styles.disabled,
-                    ]}
-                  >
-                    <Text style={[styles.smallButtonText, local.acceptText]}>
-                      받아 주기
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 거절`}
-                    aria-disabled={busy !== null}
-                    disabled={busy !== null}
-                    onPress={() => void reject(r.id)}
-                    style={[
-                      styles.smallButton,
-                      busy !== null && styles.disabled,
-                    ]}
-                  >
-                    <Text style={styles.smallButtonText}>거절</Text>
-                  </Pressable>
-                </View>
-              </Member>
-            ))}
-          </View>
-        )}
-
-        {friends && (
-          <View style={local.group}>
-            <Text style={local.heading} accessibilityRole="header">
-              {`친구 ${friends.friends.length}`}
+            <Text style={styles.note}>
+              친구 신청을 수락하면 친구가 돼요. 오늘 할 일을 끝낸 친구는 창문에
+              불이 켜져요.
             </Text>
             {friends.friends.length === 0 && (
               <Text style={styles.body}>
-                아직 친구가 없어요. 이웃 방에서 「친구 신청」을 누르고 상대가
-                받아 주면 친구가 돼요.
+                아직 친구가 없어요. 이웃 방이나 「찾기」로 찾은 방에서 「친구
+                신청」을 누르고 상대가 수락하면 친구가 돼요.
               </Text>
             )}
             {friends.friends.map((f) => {
@@ -249,33 +258,98 @@ export default function FriendsScreen() {
           </View>
         )}
 
-        {friends && friends.sent.length > 0 && (
+        {tab === 'requests' && friends && (
           <View style={local.group}>
-            <Text style={local.heading} accessibilityRole="header">
-              {`보낸 신청 ${friends.sent.length}`}
-            </Text>
-            {friends.sent.map((r) => (
-              <Member key={r.id} {...r}>
-                <View style={local.actions}>
-                  <Text style={styles.note}>신청했어요</Text>
+            <View style={local.chips} accessibilityRole="tablist">
+              {REQUEST_TABS.map(({ key, label }) => {
+                const selected = requestTab === key;
+                return (
                   <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 취소`}
-                    aria-disabled={busy !== null}
-                    disabled={busy !== null}
-                    onPress={() => void cancel(r.id)}
-                    style={[
-                      styles.smallButton,
-                      busy !== null && styles.disabled,
-                    ]}
+                    key={key}
+                    accessibilityRole="tab"
+                    aria-selected={selected}
+                    onPress={() => setRequestTab(key)}
+                    style={[local.chip, selected && local.chipSelected]}
                   >
-                    <Text style={styles.smallButtonText}>취소</Text>
+                    <Text
+                      style={[
+                        local.chipText,
+                        selected && local.chipTextSelected,
+                      ]}
+                    >
+                      {`${label} ${friends[key].length}`}
+                    </Text>
                   </Pressable>
-                </View>
-              </Member>
-            ))}
+                );
+              })}
+            </View>
+            {requestTab === 'received' && friends.received.length === 0 && (
+              <Text style={styles.body}>받은 신청이 없어요.</Text>
+            )}
+            {requestTab === 'received' &&
+              friends.received.map((r) => (
+                <Member key={r.id} {...r}>
+                  <View style={local.actions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 수락`}
+                      aria-disabled={busy !== null}
+                      disabled={busy !== null}
+                      onPress={() => void accept(r.id)}
+                      style={[
+                        styles.smallButton,
+                        local.accept,
+                        busy !== null && styles.disabled,
+                      ]}
+                    >
+                      <Text style={[styles.smallButtonText, local.acceptText]}>
+                        수락
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 거절`}
+                      aria-disabled={busy !== null}
+                      disabled={busy !== null}
+                      onPress={() => void reject(r.id)}
+                      style={[
+                        styles.smallButton,
+                        busy !== null && styles.disabled,
+                      ]}
+                    >
+                      <Text style={styles.smallButtonText}>거절</Text>
+                    </Pressable>
+                  </View>
+                </Member>
+              ))}
+            {requestTab === 'sent' && friends.sent.length === 0 && (
+              <Text style={styles.body}>보낸 신청이 없어요.</Text>
+            )}
+            {requestTab === 'sent' &&
+              friends.sent.map((r) => (
+                <Member key={r.id} {...r}>
+                  <View style={local.actions}>
+                    <Text style={styles.note}>신청했어요</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${r.nickname ?? NO_NAME} 신청 취소`}
+                      aria-disabled={busy !== null}
+                      disabled={busy !== null}
+                      onPress={() => void cancel(r.id)}
+                      style={[
+                        styles.smallButton,
+                        busy !== null && styles.disabled,
+                      ]}
+                    >
+                      <Text style={styles.smallButtonText}>취소</Text>
+                    </Pressable>
+                  </View>
+                </Member>
+              ))}
           </View>
         )}
+
+        {tab === 'search' && <HandleSearch />}
       </ScrollView>
       {/* 끊거나 차단하면 그 친구가 빠진 목록을 다시 받는다 */}
       <MemberMenu
@@ -285,6 +359,115 @@ export default function FriendsScreen() {
         onUnfriended={() => void load()}
       />
     </>
+  );
+}
+
+// 「찾기」 탭의 핸들 검색 칸과 결과, 내 핸들. 핸들이 정확히 같은 다른 회원 한 명만 찾고, 결과를 누르면 그 방이 열려 거기서 신청한다
+function HandleSearch() {
+  const { me, withSession } = useAuth();
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  // 검색할 때와 글자를 고칠 때 올린다. 그사이 늦게 온 응답을 버린다
+  const query = useRef(0);
+
+  function onChange(next: string) {
+    query.current++;
+    setText(next);
+    setResult(null);
+  }
+
+  async function onSearch() {
+    const id = ++query.current;
+    if (text.trim().replace(/^@/, '') === '') {
+      setResult({ message: '찾을 핸들을 적어 주세요.' });
+      return;
+    }
+    const handle = normalizeHandle(text);
+    if (handle === null) {
+      setResult({
+        message: `핸들은 영문·숫자·밑줄(_)로 ${HANDLE_MIN_LENGTH}~${HANDLE_MAX_LENGTH}자예요.`,
+      });
+      return;
+    }
+    if (handle === me?.handle) {
+      setResult({ message: '내 핸들이에요. 친구에게 알려 주세요.' });
+      return;
+    }
+    setSearching(true);
+    try {
+      const match = await withSession((token) => api.findHandle(token, handle));
+      if (id === query.current) setResult({ match, handle });
+    } catch (caught) {
+      // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+      if (id !== query.current || isUnauthenticated(caught)) return;
+      setResult({
+        message: isGone(caught)
+          ? '이 핸들을 쓰는 이웃을 찾지 못했어요.'
+          : errorMessage(caught),
+      });
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <View style={local.group}>
+      <Text style={styles.note}>
+        친구의 핸들을 넣으면 그 방에 갈 수 있어요. 방에서 「친구 신청」을 눌러
+        주세요.
+      </Text>
+      <View style={local.searchRow}>
+        <TextInput
+          {...handleInputProps}
+          accessibilityLabel="찾을 핸들"
+          value={text}
+          onChangeText={onChange}
+          placeholder="@핸들"
+          placeholderTextColor={colors.muted}
+          // 앞에 @를 붙여도 15자를 다 쓸 수 있게 한 자 더 받는다
+          maxLength={HANDLE_MAX_LENGTH + 1}
+          returnKeyType="search"
+          onSubmitEditing={() => void onSearch()}
+          style={local.input}
+        />
+        <Pressable
+          accessibilityRole="button"
+          aria-disabled={searching}
+          disabled={searching}
+          onPress={() => void onSearch()}
+          style={[styles.smallButton, searching && styles.disabled]}
+        >
+          <Text style={styles.smallButtonText}>찾기</Text>
+        </Pressable>
+      </View>
+      {result && 'message' in result && (
+        <Text style={styles.note} accessibilityRole="alert">
+          {result.message}
+        </Text>
+      )}
+      {/* 「방문하기」는 닉네임 아래에 둔다. 옆에 두면 320dp에서 8자 닉네임이 줄지 않아 버튼이 화면 밖으로 밀린다 */}
+      {result && 'match' in result && (
+        <Member {...result.match}>
+          <Text style={styles.note}>{`@${result.handle}`}</Text>
+          <View style={local.actions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openRoom(result.match.roomKey)}
+              style={styles.smallButton}
+            >
+              <Text style={styles.smallButtonText}>방문하기</Text>
+            </Pressable>
+          </View>
+        </Member>
+      )}
+      {/* 길게 눌러 복사할 수 있다. 다른 이웃에게는 보이지 않는다 */}
+      {me && (
+        <Text style={styles.note} selectable>
+          {`내 핸들 @${me.handle} · 설정에서 바꿀 수 있어요.`}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -361,12 +544,52 @@ const local = StyleSheet.create({
   group: {
     gap: 12,
   },
-  heading: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.outline,
+    backgroundColor: colors.surface,
     fontFamily: fonts.body,
     fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
     color: colors.text,
+  },
+  // 작은 탭과 그 아래 목록 사이를 목록 줄 사이보다 넓게 띄운다
+  chips: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  // 「신청」 탭 안의 작은 탭. 위 큰 탭(노랑)과 갈리게 고른 것은 흰 바탕이다
+  chip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.surface,
+  },
+  chipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  chipText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.muted,
+  },
+  chipTextSelected: {
+    color: colors.onPrimary,
   },
   member: {
     flexDirection: 'row',

@@ -24,7 +24,7 @@ import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
-import { newRoomKey, User } from '../src/users/user.entity.js';
+import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -110,6 +110,7 @@ describe('소식', () => {
       createdAt: now,
       ageConfirmedAt: now,
       roomKey: newRoomKey(),
+      handle: newHandle(),
       lastLoginAt: now,
       timeZone,
       dayStartHour,
