@@ -1,7 +1,8 @@
-// 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
+// 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는·차단한 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
+import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
 import { todayFor } from '../todos/days.js';
 import { TodoCompletion } from '../todos/todo-completion.entity.js';
@@ -153,6 +154,7 @@ export class NeighborsService {
   }
 
   // 나를 뺀 이웃 후보(모습과 닉네임이 있고, ACTIVE_MS 안에 할 일을 끝냈거나 가입한 회원)를 무작위로 limit명까지.
+  // 어느 쪽이든 차단한 회원은 후보가 아니라서, 지금 이웃이면 쉬는 이웃처럼 빠진다.
   // among을 주면 그 회원들 가운데서만, exclude를 주면 그 회원들을 빼고 고른다
   private async pick(
     manager: EntityManager,
@@ -172,6 +174,7 @@ export class NeighborsService {
       .select('avatar.userId', 'id')
       .where('avatar.userId <> :userId', { userId })
       .andWhere('user.nickname IS NOT NULL')
+      .andWhere(`NOT ${blockedBetween('avatar.userId', ':userId')}`)
       .andWhere(
         new Brackets((active) =>
           active

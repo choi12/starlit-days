@@ -225,6 +225,7 @@ describe('이웃 방 구경·응원', () => {
     });
     expect(await rows()).toEqual([
       {
+        id: expect.any(Number),
         ownerId: owner,
         day: '2026-11-18',
         visitorId: me,
