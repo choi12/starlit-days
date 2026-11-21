@@ -24,6 +24,9 @@ export const colors = {
   // 화면 아래에 떠 있는 판(방명록 쓰는 칸). 밤 바탕보다 밝은 보라
   raised: '#2a2160',
   danger: '#ff8a80',
+  // 넓은 화면의 앱 틀 바깥(ui/frame.tsx·frame.web.tsx)과 웹 휴대폰 틀의 몸체. 바깥은 밤 바탕보다 어둡고 몸체는 거의 검정이다
+  frameOutside: '#0a0722',
+  phoneBody: '#050409',
 };
 
 // 글꼴 가족 이름. iOS·Android는 app.json의 expo-font가 빌드에 넣고, 웹은 fonts.web.ts가 불러온다

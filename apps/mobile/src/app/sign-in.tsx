@@ -8,7 +8,6 @@ import {
   PixelRatio,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +16,7 @@ import { googleSignInAvailable } from '../auth/google';
 import { GoogleButton } from '../auth/google-button';
 import { demoErrorMessage, errorMessage } from '../auth/messages';
 import { DEMO_ENABLED } from '../config';
+import { useFrameDimensions } from '../ui/frame';
 import { nativeDriver, useReduceMotion } from '../ui/motion';
 import { NightSky, type Star } from '../ui/night-sky';
 import { PixelArt } from '../ui/pixel-art';
@@ -63,7 +63,7 @@ export default function SignInScreen() {
   const { signIn, startDemo, notice } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useFrameDimensions();
   const insets = useSafeAreaInsets();
   // 로고는 칸 5까지 키운다
   const logoCell = Math.max(

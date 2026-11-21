@@ -8,9 +8,9 @@ import {
   Easing,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
+import { useFrameDimensions } from './frame';
 import { PixelArt } from './pixel-art';
 import { colors, fonts } from './styles';
 import { Text } from './text';
@@ -38,7 +38,7 @@ export function SegmentedTabs<K extends string>({
   selected,
   onSelect,
 }: Props<K>) {
-  const window = useWindowDimensions();
+  const window = useFrameDimensions();
   // 처음에는 화면 폭에서 좌우 여백을 빼 어림하고, 그린 뒤 실제 폭으로 고친다
   const [width, setWidth] = useState(window.width - 48);
   const tabWidth = (width - 2 * PADDING) / tabs.length;
