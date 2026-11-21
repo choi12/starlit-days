@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +14,7 @@ import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { confirm } from '../ui/confirm';
+import { useFrameDimensions } from '../ui/frame';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import * as api from './api';
@@ -61,7 +61,7 @@ type Props = {
 export function TodoForm({ today, todo }: Props) {
   const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
+  const window = useFrameDimensions();
   const [title, setTitle] = useState(todo?.title ?? '');
   const [kind, setKind] = useState<Kind>(todo ? kindOf(todo) : 'once');
   // 매주는 처음에 오늘 요일을 골라 둔다

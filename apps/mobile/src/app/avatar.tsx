@@ -31,7 +31,6 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +39,7 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { petName } from '../pet/lines';
 import { PetNameSheet } from '../pet/name-sheet';
+import { useFrameDimensions } from '../ui/frame';
 import { PixelArt } from '../ui/pixel-art';
 import { SegmentedTabs } from '../ui/segmented-tabs';
 import { colors, fonts, styles } from '../ui/styles';
@@ -87,7 +87,7 @@ export default function AvatarScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
+  const window = useFrameDimensions();
   // 키가 작은 화면에서는 고르는 칸이 보이게 미리보기를 줄인다
   const previewCell = window.height < 760 ? 4 : 6;
   // 썸네일 줄의 폭. 처음에는 화면 폭에서 좌우 여백을 빼 어림하고, 그린 뒤 실제 폭(웹은 스크롤 막대를 뺀 폭)으로 고친다

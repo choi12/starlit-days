@@ -2,13 +2,13 @@
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Overlay } from './overlay';
 import { colors, fonts, styles } from './styles';
 import { Text } from './text';
 
@@ -22,12 +22,7 @@ type Props = {
 export function Sheet({ visible, title, onClose, children }: Props) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
+    <Overlay visible={visible} onRequestClose={onClose}>
       {/* 키보드가 창을 가리지 않게 키보드만큼 아래를 띄운다. Android도 앱이 화면 끝까지 그려서 창이 저절로 줄지 않는다 */}
       <KeyboardAvoidingView behavior="padding" style={local.root}>
         {/* 바깥 어두운 곳. 화면 읽기 프로그램은 아래 「닫기」 버튼을 쓴다 */}
@@ -61,7 +56,7 @@ export function Sheet({ visible, title, onClose, children }: Props) {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </Overlay>
   );
 }
 

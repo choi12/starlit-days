@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from '../auth/auth-context';
 import { FriendNewsProvider } from '../friends/friend-news-context';
 import { TodoDayProvider } from '../todos/todo-day-context';
 import { useAppFonts } from '../ui/fonts';
+import { Frame } from '../ui/frame';
 import { colors, styles } from '../ui/styles';
 
 // 기기에 저장한 세션 토큰을 읽을 때까지 시작 화면을 둔다
@@ -18,7 +19,10 @@ export const unstable_settings = { anchor: '(tabs)' };
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      {/* 웹은 넓은 브라우저에서도 앱 전체를 가운데 휴대폰 폭으로 둔다 */}
+      <Frame>
+        <RootNavigator />
+      </Frame>
       {/* 앱은 항상 밤 바탕이라 상태 표시줄 글자를 밝게 둔다 */}
       <StatusBar style="light" />
     </AuthProvider>
