@@ -71,7 +71,7 @@ export function googleErrorMessage(error: unknown): string | null {
     isErrorWithCode(error) &&
     error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
   ) {
-    return '구글 Play 서비스를 쓸 수 없어 로그인할 수 없어요. 업데이트한 뒤 다시 해 주세요.';
+    return 'Google Play 서비스를 쓸 수 없어 로그인할 수 없어요. 업데이트한 뒤 다시 해 주세요.';
   }
   return null;
 }

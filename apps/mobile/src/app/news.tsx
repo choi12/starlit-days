@@ -19,6 +19,7 @@ import { MoreButton } from '../blocks/more-button';
 import * as api from '../news/api';
 import { addDays, dateLabel } from '../todos/dates';
 import { PixelArt } from '../ui/pixel-art';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -85,13 +86,7 @@ export default function NewsScreen() {
           { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={[styles.smallButton, local.back]}
-        >
-          <Text style={styles.smallButtonText}>돌아가기</Text>
-        </Pressable>
+        <BackButton />
         <Text style={styles.title} accessibilityRole="header">
           소식
         </Text>
@@ -198,7 +193,10 @@ export default function NewsScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={load}
-                style={styles.quietButton}
+                style={({ pressed }) => [
+                  styles.quietButton,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Text style={styles.quietButtonText}>다시 불러오기</Text>
               </Pressable>
@@ -227,9 +225,6 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
   group: {
     gap: 8,

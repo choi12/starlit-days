@@ -14,7 +14,12 @@ jest.mock('../src/auth/auth-context', () => ({
   }),
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+  },
+}));
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');
@@ -96,13 +101,13 @@ test('다른 이웃이 쓰는 핸들이나 금칙어는 알리고 화면에 남�
   expect(button('저장하기')).toBeEnabled();
 });
 
-test('취소하면 저장하지 않고 뒤로 간다', async () => {
+test('뒤로가기를 누르면 저장하지 않고 뒤로 간다', async () => {
   await render(
     <SafeArea>
       <HandleScreen />
     </SafeArea>,
   );
-  await fireEvent.press(button('취소'));
+  await fireEvent.press(button('돌아가기'));
   expect(mockSaveHandle).not.toHaveBeenCalled();
   expect(mockRouter.back).toHaveBeenCalled();
 });

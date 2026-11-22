@@ -4,7 +4,7 @@ import {
   ROOM_ITEM_NAMES,
   ROOM_ITEM_SLOTS,
 } from '@starlit-days/pixel-art';
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import * as api from '../room/api';
 import { freeSlot, slotLabel } from '../room/item-labels';
 import { ItemRow } from '../room/item-row';
 import { Sheet } from '../ui/sheet';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -100,13 +101,7 @@ export default function ItemsScreen() {
         { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        style={[styles.smallButton, local.back]}
-      >
-        <Text style={styles.smallButtonText}>돌아가기</Text>
-      </Pressable>
+      <BackButton />
       <Text style={styles.title} accessibilityRole="header">
         모은 물건
       </Text>
@@ -153,10 +148,11 @@ export default function ItemsScreen() {
                               ? setSwapping(item)
                               : void place(item, slot)
                           }
-                          style={[
+                          style={({ pressed }) => [
                             styles.smallButton,
                             !inRoom && local.fill,
                             pending === item.id && styles.disabled,
+                            pressed && styles.smallPressed,
                           ]}
                         >
                           <Text
@@ -186,7 +182,10 @@ export default function ItemsScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={load}
-              style={styles.quietButton}
+              style={({ pressed }) => [
+                styles.quietButton,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.quietButtonText}>다시 불러오기</Text>
             </Pressable>
@@ -246,9 +245,6 @@ const local = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
   },
-  back: {
-    alignSelf: 'flex-start',
-  },
   group: {
     gap: 8,
   },
@@ -274,6 +270,7 @@ const local = StyleSheet.create({
   fill: {
     borderColor: colors.accent,
     backgroundColor: colors.accent,
+    borderBottomColor: colors.accentShadow,
   },
   fillText: {
     color: colors.onAccent,

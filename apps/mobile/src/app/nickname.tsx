@@ -17,6 +17,8 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { RulesText } from '../rules/rules-text';
 import { Checkbox } from '../ui/checkbox';
+import { showToast } from '../ui/dialog';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -66,7 +68,10 @@ export default function NicknameScreen() {
       await saveNickname(nickname);
       // 처음 지으면 뒤로 갈 화면이 없어서 다음 화면으로 바꿔 연다
       if (firstTime) router.replace(next);
-      else router.back();
+      else {
+        router.back();
+        showToast('저장했어요.');
+      }
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(saveError(caught));
@@ -81,9 +86,10 @@ export default function NicknameScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         local.content,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
+      {!firstTime && <BackButton />}
       <Text style={styles.title} accessibilityRole="header">
         {renewing ? '바뀐 이용 규칙' : firstTime ? '닉네임 짓기' : '닉네임'}
       </Text>
@@ -148,20 +154,14 @@ export default function NicknameScreen() {
         aria-disabled={blocked}
         disabled={blocked}
         onPress={() => void onSave()}
-        style={[styles.button, blocked && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          blocked && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>{firstTime ? '다음' : '저장하기'}</Text>
       </Pressable>
-      {!firstTime && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => router.back()}
-          style={styles.quietButton}
-        >
-          <Text style={styles.quietButtonText}>취소</Text>
-        </Pressable>
-      )}
     </ScrollView>
   );
 }

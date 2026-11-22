@@ -15,6 +15,6 @@ export default function EditTodoScreen() {
     return day && todo ? { today: day.today, todo } : null;
   });
   // 웹에서 주소로 바로 열어 홈이 받은 목록에 없으면 홈으로 보낸다
-  if (!opened) return <Redirect href="/" />;
+  if (!opened) return <Redirect href="/todos" />;
   return <TodoForm today={opened.today} todo={opened.todo} />;
 }

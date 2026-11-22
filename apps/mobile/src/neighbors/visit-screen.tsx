@@ -1,12 +1,12 @@
 // 이웃 방 화면. 「이웃」 탭 건물에서 이웃 창문을 누르면 칸 번호로, 소식·방명록에서 이웃의 모습·닉네임을 누르면 방 열쇠로 열린다.
 // 주인이 꾸민 방에 내 사람·펫이 손님으로 서 있고,
-// 위에 돌아가기와 「응원하기」 버튼(강조 색과 하트), 그 아래 왼쪽에 주인 메뉴 「⋯」(차단하기)와 친구 버튼, 오른쪽에 「방명록」 버튼, 아래 가운데에 주인 닉네임 리본을 둔다.
-// 응원은 방 주인의 하루에 한 번이고, 하면 손님 펫이 하트를 띄운다. 친구 버튼은 주인과의 사이에 따라 「친구 신청」·「신청했어요」·「받아 주기」·「친구」이고
-// 신청했어요·친구는 누를 수 없다. 주인을 차단하면 연 화면으로 돌아간다
+// 위에 뒤로가기 꺾쇠와 「응원하기」 버튼(강조 색과 하트), 그 아래 왼쪽에 친구 버튼, 오른쪽에 「방명록」 버튼, 아래 가운데에 주인 닉네임 리본과 주인 메뉴 「⋯」를 둔다.
+// 응원은 방 주인의 하루에 한 번이고, 하면 두 사람과 두 펫이 하트를 띄우며 버튼은 흐려진다. 친구 버튼은 주인과의 사이에 따라
+// 「친구 신청」·「친구 신청 취소」(확인 창을 거친다)·「수락하기」·「친구」이고 친구는 누를 수 없다. 주인을 차단하면 연 화면으로 돌아간다
 import {
   ROOM_ITEM_KINDS,
   ROOM_ITEM_NAMES,
-  friendIcon,
+  buttonIcon,
 } from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -25,7 +25,11 @@ import {
   belowGuestbookButton,
 } from '../guestbook/guestbook-button';
 import { HEART, MAX_SCENE_WIDTH, fitScene } from '../room/scene';
-import { HUD_TOP, hud, hudInset } from '../ui/hud';
+import { BackButton } from '../ui/back-button';
+import { confirm } from '../ui/confirm';
+import { showToast } from '../ui/dialog';
+import { successHaptic } from '../ui/haptics';
+import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../ui/hud';
 import { useReduceMotion } from '../ui/motion';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, styles } from '../ui/styles';
@@ -36,11 +40,17 @@ import { VisitScene } from './visit-scene';
 
 // 화면 아래에서 이름 리본까지(안전 영역 위)
 const RIBBON_BOTTOM = 24;
-const FRIEND_ICON = friendIcon();
-// 주인과의 사이마다 친구 버튼의 글자. 신청했어요·친구는 누를 수 없다
+// 친구 버튼은 사이마다 모양이 다르다. 신청 전·받은 신청은 크림 게임 버튼과 사람·더하기, 신청한 뒤에는 흐린 테두리와 사람·빼기, 친구면 분홍 하트
+const ADD_FRIEND = buttonIcon('addFriend', colors.onPrimary);
+const CANCEL_FRIEND = buttonIcon('cancelFriend', colors.tabOff);
+// 응원한 뒤의 흐린 하트
+const DIM_HEART = HEART.map((row) =>
+  row.map((c) => (c ? colors.tabOff : null)),
+);
+// 주인과의 사이마다 친구 버튼의 글자. 친구는 누를 수 없다
 const FRIEND_BUTTON: Record<FriendRelation, string> = {
   none: '친구 신청',
-  sent: '신청했어요',
+  sent: '친구 신청 취소',
   received: '수락하기',
   friends: '친구',
 };
@@ -109,6 +119,7 @@ export function VisitScreen({ room: target }: Props) {
       await withSession((token) => api.cheerNeighbor(token, target));
       setRoom((now) => now && { ...now, cheered: true });
       setCheer((n) => n + 1);
+      successHaptic();
       setError(null);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(visitError(caught, target));
@@ -126,9 +137,40 @@ export function VisitScreen({ room: target }: Props) {
       );
       setRoom((now) => now && { ...now, friend: status });
       setError(null);
+      showToast(
+        status === 'friends'
+          ? `이제 ${room?.nickname ?? '이웃'}님과 친구예요!`
+          : '친구 신청을 보냈어요.',
+      );
     } catch (caught) {
       if (!isUnauthenticated(caught))
         setError(friendLimitMessage(caught) ?? visitError(caught, target));
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  // 보낸 신청을 취소한다. 버튼이 바로 바뀌어 두 번 누르면 취소되지 않게 확인 창을 거친다
+  async function cancelFriendRequest() {
+    if (
+      !(await confirm(
+        `${room?.nickname ?? '이웃'}님에게 보낸 친구 신청을 취소할까요?`,
+        '',
+        '신청 취소',
+      ))
+    )
+      return;
+    setRequesting(true);
+    try {
+      await withSession((token) => api.cancelFriendRequest(token, target));
+      setRoom((now) => now && { ...now, friend: 'none' });
+      setError(null);
+      showToast('친구 신청을 취소했어요.');
+    } catch (caught) {
+      if (isUnauthenticated(caught)) return;
+      // 그사이 상대가 받아 줬거나 이미 취소했으면 지금 사이를 다시 받는다
+      if (caught instanceof ApiError && caught.status === 404) void load();
+      else setError(visitError(caught, target));
     } finally {
       setRequesting(false);
     }
@@ -170,28 +212,28 @@ export function VisitScreen({ room: target }: Props) {
             owner={room}
             guest={me?.avatar ?? null}
             cheer={cheer}
+            names={{ owner: name, guest: me?.nickname ?? '나' }}
             animate={focused && !reduce}
           />
 
           <View style={[hud.bar, { top: insets.top + HUD_TOP }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={hud.pill}
-            >
-              <Text style={hud.count}>돌아가기</Text>
-            </Pressable>
+            <BackButton overlay />
             {room && (
               <Pressable
                 accessibilityRole="button"
                 aria-disabled={cheered || sending}
                 disabled={cheered || sending}
                 onPress={() => void sendCheer()}
-                // 응원하기 전에는 강조 색으로 눈에 띄게, 한 뒤에는 다른 버튼과 같은 바탕에 하트만 남긴다
-                style={[hud.pill, !cheered && local.cheer]}
+                // 응원하기 전에는 강조 색으로 눈에 띄게, 한 뒤에는 흐린 테두리와 흐린 하트로 누를 수 없어 보이게 한다
+                style={[hud.pill, cheered ? local.dimmed : local.cheer]}
               >
-                <PixelArt grid={HEART} cell={2} />
-                <Text style={[hud.count, !cheered && local.cheerText]}>
+                <PixelArt grid={cheered ? DIM_HEART : HEART} cell={2} />
+                <Text
+                  style={[
+                    hud.count,
+                    cheered ? local.dimmedText : local.cheerText,
+                  ]}
+                >
                   {cheered ? '응원했어요' : '응원하기'}
                 </Text>
               </Pressable>
@@ -201,13 +243,43 @@ export function VisitScreen({ room: target }: Props) {
           {room && (
             <Pressable
               accessibilityRole="button"
-              aria-disabled={!canRequest || requesting}
-              disabled={!canRequest || requesting}
-              onPress={() => void sendFriendRequest()}
-              style={[hud.pill, local.friend, { top: inset }]}
+              aria-disabled={friend === 'friends' || requesting}
+              disabled={friend === 'friends' || requesting}
+              onPress={() =>
+                void (friend === 'sent'
+                  ? cancelFriendRequest()
+                  : sendFriendRequest())
+              }
+              style={({ pressed }) => [
+                hud.pill,
+                local.friend,
+                canRequest && local.friendAsk,
+                friend === 'sent' && local.dimmed,
+                friend === 'friends' && local.friendDone,
+                pressed && canRequest && local.friendPressed,
+                { top: inset },
+              ]}
             >
-              <PixelArt grid={FRIEND_ICON} cell={2} />
-              <Text style={hud.count}>{FRIEND_BUTTON[friend]}</Text>
+              <PixelArt
+                grid={
+                  friend === 'friends'
+                    ? HEART
+                    : friend === 'sent'
+                      ? CANCEL_FRIEND
+                      : ADD_FRIEND
+                }
+                cell={2}
+              />
+              <Text
+                style={[
+                  hud.count,
+                  canRequest && local.friendAskText,
+                  friend === 'sent' && local.dimmedText,
+                  friend === 'friends' && local.friendAskText,
+                ]}
+              >
+                {FRIEND_BUTTON[friend]}
+              </Text>
             </Pressable>
           )}
           {room && (
@@ -262,7 +334,10 @@ export function VisitScreen({ room: target }: Props) {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => void load()}
-                  style={styles.quietButton}
+                  style={({ pressed }) => [
+                    styles.quietButton,
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <Text style={styles.quietButtonText}>다시 불러오기</Text>
                 </Pressable>
@@ -294,5 +369,27 @@ const local = StyleSheet.create({
   friend: {
     position: 'absolute',
     left: 16,
+  },
+  // 신청 전·받은 신청: 크림 게임 버튼(아래 그림자, 누르면 내려앉는다)
+  friendAsk: {
+    backgroundColor: colors.cream,
+    borderBottomWidth: 4,
+    borderBottomColor: colors.creamShadow,
+  },
+  friendPressed: {
+    borderBottomWidth: 0,
+    marginTop: 4,
+    height: HUD_HEIGHT - 4,
+  },
+  friendAskText: { color: colors.onPrimary },
+  // 응원한 뒤·신청한 뒤: 흐린 테두리와 흐린 글자
+  dimmed: {
+    borderWidth: 2,
+    borderColor: colors.tabOff,
+  },
+  dimmedText: { color: colors.tabOff },
+  // 친구: 분홍 바탕과 하트
+  friendDone: {
+    backgroundColor: colors.friendPink,
   },
 });

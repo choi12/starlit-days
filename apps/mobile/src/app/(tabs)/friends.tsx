@@ -1,7 +1,7 @@
-// 친구 화면. 「이웃」 탭의 「친구」 버튼으로 연다. 「친구」(오늘 창문 불빛, 모습 상자 안 「⋯」에 친구 끊기·신고하기·차단하기),
+// 「친구」 탭. 「친구」(오늘 창문 불빛, 모습 상자 안 「⋯」에 친구 끊기·신고하기·차단하기),
 // 「신청」(안에서 「받은 신청」 수락·거절과 「보낸 신청」 「신청했어요」·취소를 작은 탭으로 나눈다), 「찾기」(핸들 검색과 내 핸들) 세 탭으로 나누고,
 // 받은 신청이 있으면 「신청」 글자 오른쪽 위에 빨간 점을 걸치며 처음 열 때 그 탭부터 연다. 모습·닉네임을 누르면 그 사람의 방(방 열쇠)이 열린다.
-// 보일 때마다 다시 받고, 받으면 「친구」 버튼과 「이웃」 탭 아이콘의 점을 지우고 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다
+// 보일 때마다 다시 받고, 받으면 「친구」 탭 아이콘의 점을 지우고 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다
 import { avatarWithPet, friendWindow } from '@starlit-days/pixel-art';
 import {
   HANDLE_MAX_LENGTH,
@@ -24,19 +24,21 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError, isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
-import { errorMessage } from '../auth/messages';
-import { type MenuMember, MemberMenu } from '../blocks/member-menu';
-import { MoreButton } from '../blocks/more-button';
-import * as api from '../friends/api';
-import { useFriendNews } from '../friends/friend-news-context';
-import { handleInputProps } from '../friends/handle-input';
-import { friendLimitMessage } from '../friends/messages';
-import { PixelArt } from '../ui/pixel-art';
-import { type SegmentedTab, SegmentedTabs } from '../ui/segmented-tabs';
-import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { ApiError, isUnauthenticated } from '../../auth/api';
+import { useAuth } from '../../auth/auth-context';
+import { errorMessage } from '../../auth/messages';
+import { type MenuMember, MemberMenu } from '../../blocks/member-menu';
+import { MoreButton } from '../../blocks/more-button';
+import * as api from '../../friends/api';
+import { useFriendNews } from '../../friends/friend-news-context';
+import { handleInputProps } from '../../friends/handle-input';
+import { friendLimitMessage } from '../../friends/messages';
+import { PixelArt } from '../../ui/pixel-art';
+import { type SegmentedTab, SegmentedTabs } from '../../ui/segmented-tabs';
+import { showToast } from '../../ui/dialog';
+import { useTabBarSpace } from '../../ui/tab-bar';
+import { colors, fonts, styles } from '../../ui/styles';
+import { Text } from '../../ui/text';
 
 const LIT = friendWindow(true);
 const DARK = friendWindow(false);
@@ -66,6 +68,7 @@ export default function FriendsScreen() {
   const { withSession } = useAuth();
   const [, setFriendNews] = useFriendNews();
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   const [friends, setFriends] = useState<api.Friends | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 처리 중인 신청 번호. 그동안 신청 버튼을 모두 막는다
@@ -138,7 +141,14 @@ export default function FriendsScreen() {
 
   // 수락한 신청은 친구 목록으로 옮겨 가고 창문 불빛이 있어 다시 받는다
   const accept = (id: number) =>
-    handle(id, (token) => api.acceptRequest(token, id), load);
+    handle(
+      id,
+      (token) => api.acceptRequest(token, id),
+      async () => {
+        await load();
+        showToast('친구가 되었어요!');
+      },
+    );
 
   const drop = (list: 'received' | 'sent', id: number) =>
     setFriends(
@@ -185,16 +195,10 @@ export default function FriendsScreen() {
         style={local.scroll}
         contentContainerStyle={[
           local.content,
-          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+          // 떠 있는 탭 판이 마지막 줄을 가리지 않게 아래를 비운다
+          { paddingTop: insets.top + 16, paddingBottom: tabSpace },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={[styles.smallButton, local.back]}
-        >
-          <Text style={styles.smallButtonText}>돌아가기</Text>
-        </Pressable>
         <Text style={styles.title} accessibilityRole="header">
           친구
         </Text>
@@ -210,7 +214,10 @@ export default function FriendsScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void load()}
-                style={styles.quietButton}
+                style={({ pressed }) => [
+                  styles.quietButton,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Text style={styles.quietButtonText}>다시 불러오기</Text>
               </Pressable>
@@ -239,6 +246,22 @@ export default function FriendsScreen() {
                   row
                   onMenu={() =>
                     setMenu({ name, target: { roomKey: f.roomKey } })
+                  }
+                  footer={
+                    // 모습·닉네임을 눌러도 가지만, 방에 갈 수 있다는 것을 버튼으로 드러낸다
+                    <View style={local.actions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${name}의 방에 놀러 가기`}
+                        onPress={() => openRoom(f.roomKey)}
+                        style={({ pressed }) => [
+                          styles.smallButton,
+                          pressed && styles.smallPressed,
+                        ]}
+                      >
+                        <Text style={styles.smallButtonText}>놀러 가기</Text>
+                      </Pressable>
+                    </View>
                   }
                 >
                   <View
@@ -296,10 +319,11 @@ export default function FriendsScreen() {
                       aria-disabled={busy !== null}
                       disabled={busy !== null}
                       onPress={() => void accept(r.id)}
-                      style={[
+                      style={({ pressed }) => [
                         styles.smallButton,
                         local.accept,
                         busy !== null && styles.disabled,
+                        pressed && styles.smallPressed,
                       ]}
                     >
                       <Text style={[styles.smallButtonText, local.acceptText]}>
@@ -312,9 +336,10 @@ export default function FriendsScreen() {
                       aria-disabled={busy !== null}
                       disabled={busy !== null}
                       onPress={() => void reject(r.id)}
-                      style={[
+                      style={({ pressed }) => [
                         styles.smallButton,
                         busy !== null && styles.disabled,
+                        pressed && styles.smallPressed,
                       ]}
                     >
                       <Text style={styles.smallButtonText}>거절</Text>
@@ -336,9 +361,10 @@ export default function FriendsScreen() {
                       aria-disabled={busy !== null}
                       disabled={busy !== null}
                       onPress={() => void cancel(r.id)}
-                      style={[
+                      style={({ pressed }) => [
                         styles.smallButton,
                         busy !== null && styles.disabled,
+                        pressed && styles.smallPressed,
                       ]}
                     >
                       <Text style={styles.smallButtonText}>취소</Text>
@@ -436,7 +462,11 @@ function HandleSearch() {
           aria-disabled={searching}
           disabled={searching}
           onPress={() => void onSearch()}
-          style={[styles.smallButton, searching && styles.disabled]}
+          style={({ pressed }) => [
+            styles.smallButton,
+            searching && styles.disabled,
+            pressed && styles.smallPressed,
+          ]}
         >
           <Text style={styles.smallButtonText}>찾기</Text>
         </Pressable>
@@ -446,7 +476,7 @@ function HandleSearch() {
           {result.message}
         </Text>
       )}
-      {/* 「방문하기」는 닉네임 아래에 둔다. 옆에 두면 320dp에서 8자 닉네임이 줄지 않아 버튼이 화면 밖으로 밀린다 */}
+      {/* 「놀러 가기」는 닉네임 아래에 둔다. 옆에 두면 320dp에서 8자 닉네임이 줄지 않아 버튼이 화면 밖으로 밀린다 */}
       {result && 'match' in result && (
         <Member {...result.match}>
           <Text style={styles.note}>{`@${result.handle}`}</Text>
@@ -454,9 +484,12 @@ function HandleSearch() {
             <Pressable
               accessibilityRole="button"
               onPress={() => openRoom(result.match.roomKey)}
-              style={styles.smallButton}
+              style={({ pressed }) => [
+                styles.smallButton,
+                pressed && styles.smallPressed,
+              ]}
             >
-              <Text style={styles.smallButtonText}>방문하기</Text>
+              <Text style={styles.smallButtonText}>놀러 가기</Text>
             </Pressable>
           </View>
         </Member>
@@ -480,6 +513,8 @@ type MemberProps = {
   // 넘기면 모습 상자 안 오른쪽 위에 「⋯」을 둔다(소식 화면의 응원한 이웃과 같은 자리. 8자 닉네임이 320dp 화면에서 밀려나지 않게)
   onMenu?: () => void;
   children: ReactNode;
+  // 닉네임 줄 아래에 둘 것(친구의 「놀러 가기」)
+  footer?: ReactNode;
 };
 
 // 모습 상자와 닉네임 한 줄. 모습·닉네임을 누르면 그 사람의 방이 열린다
@@ -490,6 +525,7 @@ function Member({
   row,
   onMenu,
   children,
+  footer,
 }: MemberProps) {
   const name = nickname ?? NO_NAME;
   const open = () => openRoom(roomKey);
@@ -515,11 +551,14 @@ function Member({
           />
         )}
       </View>
-      <View style={row ? local.side : local.stack}>
-        <Text style={local.name} onPress={open}>
-          {name}
-        </Text>
-        {children}
+      <View style={local.stack}>
+        <View style={row ? local.side : local.stack}>
+          <Text style={local.name} onPress={open}>
+            {name}
+          </Text>
+          {children}
+        </View>
+        {footer}
       </View>
     </View>
   );
@@ -537,9 +576,6 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
   group: {
     gap: 12,
@@ -629,6 +665,7 @@ const local = StyleSheet.create({
   accept: {
     borderColor: colors.accent,
     backgroundColor: colors.accent,
+    borderBottomColor: colors.accentShadow,
   },
   acceptText: {
     color: colors.onAccent,

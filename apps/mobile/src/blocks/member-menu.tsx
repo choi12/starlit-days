@@ -13,6 +13,7 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { unfriend as unfriendMember } from '../friends/api';
 import { confirm } from '../ui/confirm';
+import { showToast } from '../ui/dialog';
 import { Sheet } from '../ui/sheet';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
@@ -99,6 +100,7 @@ export function MemberMenu({
     try {
       await withSession((token) => blockMember(token, member.target));
       close();
+      showToast(`${member.name}님을 차단했어요.`);
       onBlocked(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(menuError(caught));
@@ -126,6 +128,7 @@ export function MemberMenu({
         },
       );
       close();
+      showToast(`${member.name}님과 친구를 끊었어요.`);
       onUnfriended?.(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
@@ -140,7 +143,11 @@ export function MemberMenu({
       aria-disabled={busy}
       disabled={busy}
       onPress={() => void block()}
-      style={[styles.quietButton, busy && styles.disabled]}
+      style={({ pressed }) => [
+        styles.quietButton,
+        busy && styles.disabled,
+        pressed && styles.pressed,
+      ]}
     >
       <Text style={[styles.quietButtonText, local.danger]}>차단하기</Text>
     </Pressable>
@@ -161,7 +168,11 @@ export function MemberMenu({
               aria-disabled={busy}
               disabled={busy}
               onPress={() => void unfriend(friendKey)}
-              style={[styles.quietButton, busy && styles.disabled]}
+              style={({ pressed }) => [
+                styles.quietButton,
+                busy && styles.disabled,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.quietButtonText}>친구 끊기</Text>
             </Pressable>
@@ -170,7 +181,10 @@ export function MemberMenu({
             accessibilityRole="button"
             disabled={busy}
             onPress={pickReason}
-            style={styles.quietButton}
+            style={({ pressed }) => [
+              styles.quietButton,
+              pressed && styles.pressed,
+            ]}
           >
             <Text style={styles.quietButtonText}>신고하기</Text>
           </Pressable>
@@ -191,7 +205,11 @@ export function MemberMenu({
               aria-disabled={busy}
               disabled={busy}
               onPress={() => void report(reason)}
-              style={[styles.quietButton, busy && styles.disabled]}
+              style={({ pressed }) => [
+                styles.quietButton,
+                busy && styles.disabled,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.quietButtonText}>
                 {REPORT_REASON_LABELS[reason]}

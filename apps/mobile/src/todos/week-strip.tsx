@@ -1,6 +1,7 @@
-// 홈의 날짜 줄. 고른 날이 든 주를 월요일부터 보이고, 날을 누르거나 앞뒤 주·오늘로 옮긴다
+// 할 일 화면의 날짜 줄. 고른 날이 든 주를 월요일부터 보이고, 날을 누르거나 앞뒤 주로 옮긴다.
+// 다른 날을 보고 있으면 「오늘 보기」 버튼으로 오늘로 돌아온다(「오늘」만 적으면 무엇인지 알기 어려웠다)
 import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, fonts } from '../ui/styles';
+import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import {
   addDays,
@@ -30,9 +31,13 @@ export function WeekStrip({ date, today, onSelect }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={() => onSelect(today)}
-              style={local.todayButton}
+              style={({ pressed }) => [
+                styles.smallButton,
+                local.todayButton,
+                pressed && styles.smallPressed,
+              ]}
             >
-              <Text style={local.todayButtonText}>오늘</Text>
+              <Text style={styles.smallButtonText}>오늘 보기</Text>
             </Pressable>
           )}
           <Pressable
@@ -81,6 +86,14 @@ export function WeekStrip({ date, today, onSelect }: Props) {
               >
                 {Number(day.slice(8))}
               </Text>
+              {/* 오늘은 숫자 아래 작은 점으로 알린다(고른 날은 노랑 바탕) */}
+              <View
+                style={[
+                  local.todayDot,
+                  day === today && local.todayDotOn,
+                  day === today && selected && local.todayDotSelected,
+                ]}
+              />
             </Pressable>
           );
         })}
@@ -108,19 +121,9 @@ const local = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  // 화살표 사이에 끼지 않게 오른쪽에 조금 띄운다
   todayButton: {
-    minHeight: 36,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.outline,
-  },
-  todayButtonText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
+    marginRight: 4,
   },
   arrow: {
     width: 44,
@@ -161,7 +164,18 @@ const local = StyleSheet.create({
   // 오늘은 고르지 않았을 때도 굵게 보인다
   today: {
     fontWeight: '700',
-    textDecorationLine: 'underline',
+  },
+  // 오늘 점 자리. 다른 날도 같은 높이를 둬서 칸 높이가 같다
+  todayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+  todayDotOn: {
+    backgroundColor: colors.accent,
+  },
+  todayDotSelected: {
+    backgroundColor: colors.onAccent,
   },
   selectedText: {
     color: colors.onAccent,

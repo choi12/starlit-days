@@ -45,7 +45,6 @@ const { mockSetStatus } = jest.requireMock('../src/auth/auth-context') as {
 const screenNames = [
   'todos/new',
   'todos/[id]',
-  'settings',
   'rules',
   'items',
   'news',
@@ -55,7 +54,6 @@ const screenNames = [
   'rooms/[key]/index',
   'rooms/[key]/guestbook',
   'blocks',
-  'friends',
   'handle',
   'avatar',
   'nickname',
@@ -70,7 +68,9 @@ async function renderApp(initialUrl: string) {
     {
       _layout: { default: RootLayout, unstable_settings },
       '(tabs)/_layout': () => <Slot />,
-      '(tabs)/index': () => <Text>오늘 화면</Text>,
+      '(tabs)/index': () => <Text>내 방 화면</Text>,
+      '(tabs)/todos': () => <Text>할 일 화면</Text>,
+      '(tabs)/settings': () => <Text>settings 화면</Text>,
       ...Object.fromEntries(
         screenNames.map((name) => [name, () => <Text>{`${name} 화면`}</Text>]),
       ),
@@ -83,7 +83,7 @@ beforeEach(() => {
   mockSetStatus('loading');
 });
 
-test('로그인 상태를 읽는 동안 설정 주소로 열었으면, 로그인돼 있을 때 그 화면이 열린다', async () => {
+test('로그인 상태를 읽는 동안 설정 탭 주소로 열었으면, 로그인돼 있을 때 그 탭이 열린다', async () => {
   await renderApp('/settings');
 
   await act(async () => mockSetStatus('signed-in'));
@@ -101,15 +101,15 @@ test('로그인 상태를 읽는 동안 방 열쇠 주소로 열었으면, 로�
   expect(screen).toHavePathname('/rooms/AAAAAAAAAAAAAAAA');
 });
 
-test('깊은 주소로 연 화면에서 돌아가면 첫 탭으로 간다', async () => {
-  await renderApp('/settings');
+test('깊은 주소로 연 화면에서 돌아가면 첫 탭(내 방)으로 간다', async () => {
+  await renderApp('/rules');
   await act(async () => mockSetStatus('signed-in'));
-  expect(await screen.findByText('settings 화면')).toBeOnTheScreen();
+  expect(await screen.findByText('rules 화면')).toBeOnTheScreen();
 
   expect(router.canGoBack()).toBe(true);
   await act(async () => router.back());
 
-  expect(await screen.findByText('오늘 화면')).toBeOnTheScreen();
+  expect(await screen.findByText('내 방 화면')).toBeOnTheScreen();
   expect(screen).toHavePathname('/');
 });
 

@@ -18,11 +18,11 @@ export function useAppFonts(): boolean {
       ],
     },
     {
-      fontFamily: fonts.display,
+      fontFamily: fonts.title,
       fontDefinitions: [
         {
-          path: require('../../assets/fonts/Cafe24Ssurround.ttf'),
-          weight: 700,
+          path: require('../../assets/fonts/Galmuri11-Bold.ttf'),
+          weight: 400,
         },
       ],
     },

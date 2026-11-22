@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { PixelArt } from '../ui/pixel-art';
 import { useFitText } from './fit-text';
-import { fonts } from '../ui/styles';
+import { colors, fonts } from '../ui/styles';
 import { Text } from '../ui/text';
 
 const TAILS = { down: bubbleTail('down'), left: bubbleTail('left') };
@@ -42,6 +42,9 @@ type Props = {
   // 누르면 할 일과, 화면 읽기 프로그램이 읽을 그 설명
   onPress?: () => void;
   accessibilityHint?: string;
+  // 누를 수 있는 말풍선이면 글 아래에 작게 보이는 단추 이름(「변경하기」)
+  actionLabel?: string;
+  testID?: string;
 };
 
 // 모서리 한 칸을 깎은 도트 상자. 위아래 테두리 줄과 양옆 테두리 줄을 겹쳐 모서리를 비우고 안을 채운다
@@ -70,6 +73,8 @@ export function SpeechBubble({
   onLayout,
   onPress,
   accessibilityHint,
+  actionLabel,
+  testID = 'pet-bubble',
 }: Props) {
   const u = PixelRatio.roundToNearestPixel(unit);
   const label = `${name}, ${text}`;
@@ -107,11 +112,16 @@ export function SpeechBubble({
         <Text style={local.text} {...fit.textProps}>
           {fit.shown}
         </Text>
+        {actionLabel && (
+          <View style={local.action}>
+            <Text style={local.actionText}>{actionLabel}</Text>
+          </View>
+        )}
       </View>
     </>
   );
   const box = {
-    testID: 'pet-bubble',
+    testID,
     accessible: true,
     accessibilityLabel: label,
     'aria-live': 'polite' as const,
@@ -162,5 +172,23 @@ const local = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
     color: BUBBLE.fill,
+  },
+  // 말풍선 안 작은 단추 모양(말풍선 전체를 누르면 된다)
+  action: {
+    alignSelf: 'flex-end',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: colors.accent,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.accentShadow,
+  },
+  actionText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    color: colors.onAccent,
   },
 });

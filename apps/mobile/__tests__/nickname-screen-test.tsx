@@ -22,7 +22,11 @@ jest.mock('../src/auth/auth-context', () => ({
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { replace: jest.fn(), back: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    replace: jest.fn(),
+    back: jest.fn(),
+  },
 }));
 const { router: mockRouter } = jest.requireMock<{
   router: { replace: jest.Mock; back: jest.Mock };
@@ -71,7 +75,7 @@ test('처음에는 이용 규칙을 보여 주고, 동의를 체크해야 「다
     for (const item of items) expect(screen.getByText(item)).toBeOnTheScreen();
   }
   expect(screen.getByText(/나중에 설정에서 바꿀 수 있어요/)).toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
   expect(screen.queryByText(/닉네임을 지웠어요/)).toBeNull();
 
   await fireEvent.changeText(input(), '별빛');
@@ -230,13 +234,13 @@ test('설정에서 열면 규칙 없이 지은 닉네임을 채워 두고, 저�
   expect(mockRouter.replace).not.toHaveBeenCalled();
 });
 
-test('설정에서 열었다가 취소하면 저장하지 않고 뒤로 간다', async () => {
+test('설정에서 열었다가 뒤로가기를 누르면 저장하지 않고 뒤로 간다', async () => {
   mockStatus = 'signed-in';
   mockMe = { ...mockMe!, nickname: '별빛', rulesVersion: '2026-11-18' };
   await renderScreen();
 
   await fireEvent.changeText(input(), '달빛');
-  await fireEvent.press(button('취소'));
+  await fireEvent.press(button('돌아가기'));
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
   expect(mockSaveNickname).not.toHaveBeenCalled();
 });

@@ -17,7 +17,10 @@ jest.mock('../src/auth/auth-context', () => ({
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+  },
   useIsFocused: () => true,
 }));
 const { router: mockRouter } = jest.requireMock<{
@@ -97,7 +100,7 @@ test('종류별로 묶어 습관 이름·끝낸 날 수와 놓기·빼기·바�
       .backgroundColor;
   expect(fill('스트레칭 놓기')).toBe(colors.accent);
   expect(fill('사진 찍기 바꾸기')).toBe(colors.accent);
-  expect(fill('물 마시기 빼기')).toBe(colors.surface);
+  expect(fill('물 마시기 빼기')).toBe(colors.quiet);
 });
 
 test('보내는 동안 누른 버튼만 흐리게 하고, 끝날 때까지 다른 버튼은 받지 않는다', async () => {

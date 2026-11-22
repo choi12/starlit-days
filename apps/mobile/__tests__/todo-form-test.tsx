@@ -13,7 +13,12 @@ jest.mock('../src/auth/auth-context', () => ({
   }),
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+  },
+}));
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');

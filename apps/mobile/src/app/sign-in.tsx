@@ -109,7 +109,7 @@ export default function SignInScreen() {
       style={[
         styles.screen,
         local.screen,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 40 },
       ]}
     >
       <View style={local.skyTop}>
@@ -125,13 +125,13 @@ export default function SignInScreen() {
         </View>
         <Text style={local.tagline}>오늘을 끝낸 방, 내 창문에 불이 켜져요</Text>
       </View>
-      <View style={local.sky}>
+      <View style={local.skyMiddle}>
         <NightSky stars={SKY_MIDDLE} cell={cell} twinkle />
       </View>
       <View style={local.tower} aria-hidden>
         <GlowingTower cell={cell} />
       </View>
-      <View style={local.sky}>
+      <View style={local.skyBottom}>
         <NightSky stars={SKY_BOTTOM} cell={cell} twinkle />
       </View>
       <View style={local.actions}>
@@ -147,13 +147,17 @@ export default function SignInScreen() {
               accessibilityRole="button"
               disabled={busy}
               onPress={() => void run(startDemo, demoErrorMessage)}
-              style={[styles.button, local.demo, busy && styles.disabled]}
+              style={({ pressed }) => [
+                styles.button,
+                local.demo,
+                busy && styles.disabled,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.buttonText}>체험해 보기</Text>
             </Pressable>
             <Text style={[styles.note, local.centered, local.demo]}>
-              구글 로그인 없이 둘러보는 체험판이에요. 이웃은 시연용으로 만든
-              회원이고, 만든 마을은 7일 뒤 지워져요.
+              구글 로그인 없이 둘러보는 체험판이에요.
             </Text>
           </>
         )}
@@ -239,8 +243,10 @@ function WindowGlow({
 const local = StyleSheet.create({
   // 빈 하늘(flex)이 자리를 나누므로 줄 간격을 두지 않는다
   screen: { justifyContent: 'flex-start', gap: 0 },
+  // 로고·문구와 건물을 한 덩어리로 위쪽에 두고, 건물과 버튼 사이를 더 넓게 둔다
   skyTop: { flex: 1 },
-  sky: { flex: 2 },
+  skyMiddle: { flex: 0.6 },
+  skyBottom: { flex: 1.4 },
   brand: { alignItems: 'center', gap: 12 },
   // 갈무리14는 15px용 도트 글꼴이다
   tagline: {

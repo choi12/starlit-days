@@ -5,6 +5,8 @@ import {
   BUILDING_MIN_H,
   buildingBackground,
   buildingLayout,
+  avatarPerson,
+  type Avatar,
   type BuildingLayout,
   type Point,
 } from '@starlit-days/pixel-art';
@@ -18,6 +20,9 @@ import {
 } from 'react-native';
 import { MAX_CELL, TWINKLE_GAP, Twinkle } from '../room/scene';
 import { PixelArt, fitCell } from '../ui/pixel-art';
+import { colors, fonts, styles } from '../ui/styles';
+import { Text } from '../ui/text';
+import { TAIL_H, TipBubble, TipText } from '../ui/tip-bubble';
 
 export type BuildingFit = {
   // 칸 하나의 크기(dp, 기기 화소의 정수배)
@@ -62,6 +67,14 @@ type Props = BuildingFit & {
   // 이웃 창문(빈 방 빼고)을 누르면 그 칸 번호로, 내 창문을 누르면 onMine을 부른다. 없으면 누를 수 없다
   onNeighbor?: (slot: number) => void;
   onMine?: () => void;
+  // 누른 이웃 창문. 그 창문 위(위층이면 아래)에 닉네임 이름표와 「놀러 가기」를 띄운다
+  selected?: {
+    slot: number;
+    nickname: string | null;
+    avatar: Avatar | null;
+    lit: boolean;
+  } | null;
+  onVisit?: (slot: number) => void;
 };
 
 export function BuildingScene({
@@ -74,6 +87,8 @@ export function BuildingScene({
   animate,
   onNeighbor,
   onMine,
+  selected,
+  onVisit,
 }: Props) {
   const background = useMemo(
     () => buildingBackground(layout, mine, neighbors),
@@ -124,6 +139,17 @@ export function BuildingScene({
             />
           ),
         )}
+      {selected && onVisit && (
+        <NameTag
+          {...selected}
+          window={layout.neighbors[selected.slot]}
+          cell={cell}
+          left={left}
+          width={layout.w * cell}
+          height={layout.h * cell}
+          onVisit={() => onVisit(selected.slot)}
+        />
+      )}
       {onMine && (
         <Pressable
           testID="building-mine"
@@ -140,6 +166,128 @@ export function BuildingScene({
   );
 }
 
+// 이름표의 작은 얼굴: 사람 그림(24×32칸)에서 머리 쪽 22×22칸을 잘라 낸다
+const avatarFace = (a: Avatar) =>
+  avatarPerson(a)
+    .slice(2, 24)
+    .map((row) => row.slice(1, 23));
+const FACE_CELL = fitCell(34, 22, 2);
+
+// 이름표 폭과, 이름표를 창문 아래로 내리는 위쪽 자리(dp). 창문 위에 둘 자리가 이보다 적으면 아래에 둔다
+const TAG_W = 196;
+const TAG_ROOM = 150;
+
+function NameTag({
+  nickname,
+  avatar,
+  lit,
+  window,
+  cell,
+  left,
+  width,
+  height,
+  onVisit,
+}: {
+  nickname: string | null;
+  avatar: Avatar | null;
+  lit: boolean;
+  window: Point & { w: number; h: number };
+  cell: number;
+  left: number;
+  width: number;
+  // 장면 높이(dp). 창문 위에 둘 때 아래에서 잰다
+  height: number;
+  onVisit: () => void;
+}) {
+  const centerX = left + (window.x + window.w / 2) * cell;
+  const tagLeft = Math.min(Math.max(8, centerX - TAG_W / 2), width - TAG_W - 8);
+  const top = window.y * cell;
+  const below = top < TAG_ROOM;
+  const name = nickname ?? '이웃';
+  return (
+    <View
+      testID="building-name-tag"
+      style={[
+        local.tag,
+        { left: tagLeft },
+        below
+          ? { top: top + window.h * cell + TAIL_H }
+          : { bottom: height - top + TAIL_H },
+      ]}
+    >
+      <TipBubble tail={below ? 'up' : 'down'} tailX={centerX - tagLeft}>
+        {/* 닉네임 왼쪽에 이웃의 작은 모습을 두어 누구 방인지 알아보게 한다 */}
+        <View style={local.tagTitle}>
+          {avatar && (
+            <View style={local.face} aria-hidden>
+              <PixelArt grid={avatarFace(avatar)} cell={FACE_CELL} />
+            </View>
+          )}
+          <Text style={local.tagName} numberOfLines={1}>
+            {name}
+            <Text style={local.tagSuffix}>의 방</Text>
+          </Text>
+        </View>
+        <TipText>
+          {lit ? '오늘 할 일을 다 끝냈어요.' : '아직 오늘 할 일을 하고 있어요.'}
+        </TipText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${name}의 방에 놀러 가기`}
+          onPress={onVisit}
+          style={({ pressed }) => [
+            styles.smallButton,
+            local.visit,
+            pressed && styles.smallPressed,
+          ]}
+        >
+          <Text style={[styles.smallButtonText, local.visitText]}>
+            놀러 가기
+          </Text>
+        </Pressable>
+      </TipBubble>
+    </View>
+  );
+}
+
 const local = StyleSheet.create({
   scene: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  tag: {
+    position: 'absolute',
+    width: TAG_W,
+  },
+  tagTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // 작은 모습은 다른 화면처럼 중간 밝기 상자 위에 그린다
+  face: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: colors.artBackdrop,
+  },
+  tagName: {
+    flexShrink: 1,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  tagSuffix: {
+    fontWeight: '400',
+    color: colors.inkMuted,
+  },
+  visit: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.accent,
+    borderBottomColor: colors.accentShadow,
+  },
+  visitText: {
+    color: colors.onAccent,
+  },
 });

@@ -37,6 +37,7 @@ import type { RoomTarget } from '../neighbors/api';
 import { Checkbox } from '../ui/checkbox';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import * as api from './api';
@@ -66,7 +67,7 @@ function loadError(error: unknown, room: RoomTarget | null): string {
 
 // 쓴 사람의 방으로 간다. 내 글이면 쌓인 화면을 닫고 「내 방」 탭으로 간다
 function openWriter(entry: api.GuestbookEntry) {
-  if (entry.mine) router.dismissTo('/room');
+  if (entry.mine) router.dismissTo('/');
   else
     router.push({
       pathname: '/rooms/[key]',
@@ -246,13 +247,7 @@ export function GuestbookScreen({ room, owner }: Props) {
           },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={[styles.smallButton, local.back]}
-        >
-          <Text style={styles.smallButtonText}>돌아가기</Text>
-        </Pressable>
+        <BackButton />
         <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
@@ -302,7 +297,11 @@ export function GuestbookScreen({ room, owner }: Props) {
             aria-disabled={loadingMore}
             disabled={loadingMore}
             onPress={() => void loadMore()}
-            style={[styles.quietButton, loadingMore && styles.disabled]}
+            style={({ pressed }) => [
+              styles.quietButton,
+              loadingMore && styles.disabled,
+              pressed && styles.pressed,
+            ]}
           >
             <Text style={styles.quietButtonText}>더 보기</Text>
           </Pressable>
@@ -317,7 +316,10 @@ export function GuestbookScreen({ room, owner }: Props) {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void load()}
-                style={styles.quietButton}
+                style={({ pressed }) => [
+                  styles.quietButton,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Text style={styles.quietButtonText}>다시 불러오기</Text>
               </Pressable>
@@ -494,7 +496,12 @@ function Composer({ onSend, friend, bottom }: ComposerProps) {
             aria-disabled={blocked}
             disabled={blocked}
             onPress={() => void send()}
-            style={[styles.smallButton, local.send, blocked && styles.disabled]}
+            style={({ pressed }) => [
+              styles.smallButton,
+              local.send,
+              blocked && styles.disabled,
+              pressed && styles.smallPressed,
+            ]}
           >
             <Text style={local.sendText}>남기기</Text>
           </Pressable>
@@ -524,9 +531,6 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
   group: {
     gap: 8,

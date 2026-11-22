@@ -24,9 +24,11 @@ type Props = {
   cue: CheerCue | null;
   // 동작 줄이기를 켰으면 뛰지 않는다
   animate: boolean;
+  // 화면 아래에서 띄우는 높이(떠 있는 탭 판과 ＋ 단추 위)
+  bottom: number;
 };
 
-export function CheckCheer({ kind, name, cue, animate }: Props) {
+export function CheckCheer({ kind, name, cue, animate, bottom }: Props) {
   // 시간이 다 된 알림의 id와, 지금 알림의 뛰는 마디
   const [expired, setExpired] = useState(0);
   const [hop, setHop] = useState({ id: 0, part: 1 });
@@ -54,7 +56,7 @@ export function CheckCheer({ kind, name, cue, animate }: Props) {
   const part = hop.id === cue.id ? hop.part : 1;
   const lifted = animate && (part === 1 || part === 3);
   return (
-    <View testID="check-cheer" style={local.wrap}>
+    <View testID="check-cheer" style={[local.wrap, { bottom }]}>
       <View style={local.row}>
         <View style={local.petBox}>
           <Frames
@@ -81,7 +83,6 @@ const local = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 16,
     alignItems: 'center',
     pointerEvents: 'none',
   },

@@ -5,7 +5,12 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import RulesScreen from '../src/app/rules';
 import { SafeArea } from '../test-support/safe-area';
 
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+  },
+}));
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');

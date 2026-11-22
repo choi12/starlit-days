@@ -5,7 +5,7 @@
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import FriendsScreen from '../src/app/friends';
+import FriendsScreen from '../src/app/(tabs)/friends';
 import type { Friends, HandleMatch } from '../src/friends/api';
 import {
   FriendNewsProvider,
@@ -31,7 +31,11 @@ jest.mock('../src/ui/confirm', () => ({
 // 화면이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), push: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+    push: jest.fn(),
+  },
   useIsFocused: () => mockFocused,
 }));
 const { router: mockRouter } = jest.requireMock<{
@@ -360,6 +364,20 @@ test('모습이나 닉네임을 누르면 그 사람의 방을 방 열쇠로 연
   });
 });
 
+test('친구 닉네임 아래 「놀러 가기」로도 그 친구의 방을 연다', async () => {
+  serve([friendList()]);
+  await render(tree());
+  await openTab('친구');
+
+  await fireEvent.press(button('별빛의 방에 놀러 가기'));
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/rooms/[key]',
+    params: { key: 'starlightstarlig' },
+  });
+  // 닉네임이 없는 친구는 「이웃」이라 부른다
+  expect(button('이웃의 방에 놀러 가기')).toBeOnTheScreen();
+});
+
 test('친구 「⋯」에서 친구를 끊으면 그 열쇠로 끊고 다시 받아 그 친구가 빠진다', async () => {
   const [star, noName] = friendList().friends;
   const calls = serve([friendList(), friendList({ friends: [noName] })]);
@@ -413,7 +431,7 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다(점은 
   expect(screen.queryByText('친구 소식 있음')).toBeNull();
 });
 
-test('화면이 다시 보이면 다시 받고, 돌아가기로 돌아간다', async () => {
+test('탭이 다시 보이면 다시 받는다', async () => {
   const calls = serve([friendList()]);
   await render(tree());
   await screen.findByRole('tab', { name: '받은 신청 1' });
@@ -427,8 +445,8 @@ test('화면이 다시 보이면 다시 받고, 돌아가기로 돌아간다', a
     2,
   );
 
-  await fireEvent.press(button('돌아가기'));
-  expect(mockRouter.back).toHaveBeenCalled();
+  // 하단 탭 화면이라 뒤로가기가 없다
+  expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
 });
 
 const searchInput = () => screen.getByLabelText('찾을 핸들');
@@ -448,7 +466,7 @@ test('「찾기」 탭은 핸들 검색 칸 아래에 내 핸들을 보인다', 
   ).toBeOnTheScreen();
 });
 
-test('핸들을 찾으면 그 회원의 모습·닉네임을 보이고, 「방문하기」나 모습으로 그 방을 연다. 앞의 @와 대문자는 맞춰 묻는다', async () => {
+test('핸들을 찾으면 그 회원의 모습·닉네임을 보이고, 「놀러 가기」나 모습으로 그 방을 연다. 앞의 @와 대문자는 맞춰 묻는다', async () => {
   const calls = serve([friendList()]);
   await render(tree());
   await openTab('찾기');
@@ -459,7 +477,7 @@ test('핸들을 찾으면 그 회원의 모습·닉네임을 보이고, 「방�
   // 닉네임 아래에 넣은 핸들을 맞춘 꼴로 보인다
   expect(screen.getByText('@bear_cub')).toBeOnTheScreen();
 
-  await fireEvent.press(button('방문하기'));
+  await fireEvent.press(button('놀러 가기'));
   expect(mockRouter.push).toHaveBeenLastCalledWith({
     pathname: '/rooms/[key]',
     params: { key: 'bearcubbearcubbe' },

@@ -15,6 +15,8 @@ import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { confirm } from '../ui/confirm';
 import { useFrameDimensions } from '../ui/frame';
+import { showToast } from '../ui/dialog';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import * as api from './api';
@@ -120,6 +122,7 @@ export function TodoForm({ today, todo }: Props) {
         else await api.createTodo(token, fields);
       });
       router.back();
+      showToast(todo ? '할 일을 고쳤어요.' : '할 일을 더했어요.');
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(saveErrorMessage(caught));
@@ -140,6 +143,7 @@ export function TodoForm({ today, todo }: Props) {
     try {
       await withSession((token) => api.deleteTodo(token, todo.id));
       router.back();
+      showToast('할 일을 지웠어요.');
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
       setBusy(false);
@@ -155,6 +159,7 @@ export function TodoForm({ today, todo }: Props) {
         { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
+      <BackButton />
       <Text style={styles.title} accessibilityRole="header">
         {todo ? '할 일 고치기' : '할 일 더하기'}
       </Text>
@@ -264,24 +269,24 @@ export function TodoForm({ today, todo }: Props) {
         aria-disabled={busy}
         disabled={busy}
         onPress={onSave}
-        style={[styles.button, busy && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>{todo ? '저장하기' : '더하기'}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={() => router.back()}
-        style={styles.quietButton}
-      >
-        <Text style={styles.quietButtonText}>취소</Text>
       </Pressable>
       {todo && (
         <Pressable
           accessibilityRole="button"
           disabled={busy}
           onPress={onDelete}
-          style={[styles.quietButton, busy && styles.disabled]}
+          style={({ pressed }) => [
+            styles.quietButton,
+            busy && styles.disabled,
+            pressed && styles.pressed,
+          ]}
         >
           <Text style={[styles.quietButtonText, { color: colors.danger }]}>
             지우기

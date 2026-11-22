@@ -13,6 +13,8 @@ import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { handleInputProps } from '../friends/handle-input';
+import { showToast } from '../ui/dialog';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -50,6 +52,7 @@ export default function HandleScreen() {
     try {
       await saveHandle(handle);
       router.back();
+      showToast('저장했어요.');
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(saveError(caught));
@@ -63,9 +66,10 @@ export default function HandleScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         local.content,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
+      <BackButton />
       <Text style={styles.title} accessibilityRole="header">
         핸들
       </Text>
@@ -104,17 +108,13 @@ export default function HandleScreen() {
         aria-disabled={busy}
         disabled={busy}
         onPress={() => void onSave()}
-        style={[styles.button, busy && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>저장하기</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={() => router.back()}
-        style={styles.quietButton}
-      >
-        <Text style={styles.quietButtonText}>취소</Text>
       </Pressable>
     </ScrollView>
   );
