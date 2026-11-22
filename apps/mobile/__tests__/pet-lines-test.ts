@@ -1,4 +1,4 @@
-// 펫의 말 목록이 비거나 겹치지 않고, 고르는 함수가 바로 앞에 고른 것을 다시 고르지 않으며, 펫 이름과 이름을 묻는 말이 맞는지 확인하는 테스트
+// 펫의 말 목록이 비거나 겹치지 않고, 체크할 때의 말이 그 체크에 맞으며, 고르는 함수가 바로 앞에 고른 것을 다시 고르지 않고, 펫 이름과 이름을 묻는 말이 맞는지 확인하는 테스트
 import { PET_KINDS, type PetKind } from '@starlit-days/pixel-art';
 
 import {
@@ -9,6 +9,7 @@ import {
   NAMED_LINES,
   TAP_LINES,
   askNameLine,
+  checkLines,
   petName,
   pickOne,
 } from '../src/pet/lines';
@@ -21,12 +22,23 @@ test('말 목록은 둘 이상이고, 빈 말이나 같은 말이 없다', () =>
     ALL_DONE_LINES,
     NAMED_LINES,
     KEPT_LINES,
+    checkLines(true, true),
   ]) {
     expect(lines.length).toBeGreaterThan(1);
     expect(new Set(lines).size).toBe(lines.length);
     for (const line of lines) expect(line.trim()).toBe(line);
     for (const line of lines) expect(line.length).toBeGreaterThan(0);
   }
+});
+
+test('체크할 때의 말은 오늘 날짜의 체크에만 오늘 이야기를, 별을 받는 체크에만 별 이야기를 한다', () => {
+  const mentions = (lines: readonly string[], word: string) =>
+    lines.some((line) => line.includes(word));
+  expect(mentions(checkLines(false, false), '오늘')).toBe(false);
+  expect(mentions(checkLines(false, false), '별')).toBe(false);
+  expect(mentions(checkLines(true, false), '오늘')).toBe(true);
+  expect(mentions(checkLines(true, false), '별')).toBe(false);
+  expect(mentions(checkLines(true, true), '별')).toBe(true);
 });
 
 test('바로 앞에 고른 것은 다시 고르지 않고, 나머지는 모두 고를 수 있다', () => {

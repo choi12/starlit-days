@@ -19,6 +19,8 @@ type Props = {
   dot?: number;
   // 자리와 바탕. 점의 배치는 이 버튼이 정한다
   style?: StyleProp<ViewStyle>;
+  // 누르는 동안 더할 모양(장면 위 알약이면 짙어지고 작아진다)
+  pressedStyle?: StyleProp<ViewStyle>;
 };
 
 export function MoreButton({
@@ -28,6 +30,7 @@ export function MoreButton({
   hitSlop = 10,
   dot = 4,
   style,
+  pressedStyle,
 }: Props) {
   return (
     <Pressable
@@ -35,7 +38,12 @@ export function MoreButton({
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={hitSlop}
-      style={[style, local.button, { gap: dot - 1 }]}
+      style={({ pressed }) => [
+        style,
+        local.button,
+        { gap: dot - 1 },
+        pressed && pressedStyle,
+      ]}
     >
       {[0, 1, 2].map((i) => (
         <View

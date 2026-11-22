@@ -311,7 +311,7 @@ test('「⋯」로 주인 메뉴를 열어 묻고 차단하면 그 칸으로 차
   );
 
   expect(mockConfirm).toHaveBeenCalledWith(
-    '별빛님을 차단할까요?',
+    '별빛 님을 차단할까요?',
     expect.any(String),
     '차단하기',
   );
@@ -357,7 +357,7 @@ describe('친구 버튼', () => {
     mockConfirm.mockResolvedValueOnce(false);
     await act(() => fireEvent.press(friendButton('친구 신청 취소')));
     expect(mockConfirm).toHaveBeenLastCalledWith(
-      '별빛님에게 보낸 친구 신청을 취소할까요?',
+      '별빛 님에게 보낸 친구 신청을 취소할까요?',
       '',
       '신청 취소',
     );

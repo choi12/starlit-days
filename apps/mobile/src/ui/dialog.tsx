@@ -10,6 +10,7 @@ type ConfirmRequest = {
   title: string;
   message: string;
   confirmText: string;
+  subject?: string;
   resolve: (ok: boolean) => void;
 };
 
@@ -24,9 +25,11 @@ export function requestConfirm(
   title: string,
   message: string,
   confirmText: string,
+  subject?: string,
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    if (openConfirm) openConfirm({ title, message, confirmText, resolve });
+    if (openConfirm)
+      openConfirm({ title, message, confirmText, subject, resolve });
     else resolve(false);
   });
 }
@@ -76,6 +79,11 @@ export function DialogHost() {
               <Text style={local.title} accessibilityRole="header">
                 {request.title}
               </Text>
+              {request.subject !== undefined && (
+                <View style={local.subject}>
+                  <Text style={local.subjectText}>{request.subject}</Text>
+                </View>
+              )}
               {request.message !== '' && (
                 <Text style={local.message}>{request.message}</Text>
               )}
@@ -138,6 +146,20 @@ const local = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 18,
     lineHeight: 26,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  // 무엇에 하는 일인지(회원의 글)를 설명과 나눠 어두운 칸에 굵게 보인다
+  subject: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+  },
+  subjectText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '700',
     color: colors.text,
   },

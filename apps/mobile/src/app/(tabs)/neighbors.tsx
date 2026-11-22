@@ -24,7 +24,13 @@ import { PixelArt } from '../../ui/pixel-art';
 import { colors, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 import { HelpDot } from '../../ui/help-dot';
-import { TAIL_H, TipBold, TipBubble, TipText } from '../../ui/tip-bubble';
+import {
+  HelpBackdrop,
+  TAIL_H,
+  TipBold,
+  TipBubble,
+  TipText,
+} from '../../ui/tip-bubble';
 import { useTutorialTarget } from '../../tutorial/tutorial-targets';
 
 const WINDOW_ICON = windowPane('on', 7, 8);
@@ -49,6 +55,13 @@ export default function NeighborsScreen() {
     null,
   );
   const focused = useIsFocused();
+  // 다른 탭이나 화면으로 옮기면 설명을 닫는다(돌아왔을 때 떠 있지 않게)
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+  const [wasFocused, setWasFocused] = useState(focused);
+  if (wasFocused !== focused) {
+    setWasFocused(focused);
+    if (!focused) setCountHelp(false);
+  }
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
   // 늦게 온 앞 응답(탭으로 다시 와서 받은 것과 이웃 바꾸기)을 버린다
@@ -185,7 +198,7 @@ export default function NeighborsScreen() {
                   setPicked(null);
                   setCountHelp((open) => !open);
                 }}
-                style={hud.pill}
+                style={({ pressed }) => [hud.pill, pressed && hud.pillPressed]}
               >
                 <PixelArt grid={WINDOW_ICON} cell={2} />
                 <Text style={hud.count}>
@@ -213,6 +226,8 @@ export default function NeighborsScreen() {
             </Pressable>
           </View>
 
+          {/* 말풍선 밖 어디를 눌러도 닫히게 화면 전체에 투명한 판을 먼저 깐다 */}
+          {countHelp && <HelpBackdrop onPress={() => setCountHelp(false)} />}
           {countHelp && (
             <Pressable
               accessibilityRole="button"
@@ -225,7 +240,7 @@ export default function NeighborsScreen() {
                   <TipBold>불 켜진 창문</TipBold>은 오늘 할 일을 다 끝낸
                   이웃이에요. 숫자는 <TipBold>불 켜진 이웃 / 모든 이웃</TipBold>
                   이에요. <TipBold>별이 달린 창문</TipBold>이 내 방이고, 이웃
-                  창문을 누르면 그 방에 <TipBold>놀러 갈</TipBold> 수 있어요.
+                  창문을 누르면 그 방에 놀러 갈 수 있어요.
                 </TipText>
               </TipBubble>
             </Pressable>

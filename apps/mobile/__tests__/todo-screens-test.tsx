@@ -37,6 +37,8 @@ const DAY: TodoDay = {
       weekdays: null,
       item: null,
       done: false,
+      sameDay: false,
+      star: false,
     },
   ],
   overdue: [
@@ -47,6 +49,8 @@ const DAY: TodoDay = {
       weekdays: null,
       item: null,
       done: false,
+      sameDay: false,
+      star: false,
     },
   ],
 };

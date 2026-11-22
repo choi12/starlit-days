@@ -26,15 +26,23 @@ export const DOZE_LINES = [
   '깜빡 잠들었네',
 ] as const;
 
-// 「오늘」에서 할 일을 체크하면 하는 말
+// 「할 일」에서 할 일을 체크하면 하는 말. 어느 날의 체크든 맞는 말이다
 export const CHECK_LINES = [
   '잘했어!',
-  '별 하나 들어왔어!',
-  '오늘도 해냈네',
   '하나 끝! 멋져',
   '차근차근 잘하고 있어',
   '와, 해냈다!',
 ] as const;
+
+// 체크할 때 고를 말. 오늘 날짜의 체크면 오늘 이야기를, 별을 받는 체크면 별 이야기를 더한다
+// (지난 날 체크와 하루 10개를 넘은 체크는 별을 받지 않는다)
+export function checkLines(today: boolean, star: boolean): readonly string[] {
+  return [
+    ...CHECK_LINES,
+    ...(today ? ['오늘도 해냈네'] : []),
+    ...(star ? ['별 하나 들어왔어!'] : []),
+  ];
+}
 
 // 오늘 할 일을 모두 끝낸 체크에 하는 말
 export const ALL_DONE_LINES = [
@@ -62,7 +70,7 @@ export const FULL_LINES = [
 
 // 별이 하나도 없는 회원에게 「내 방」에서 하는 말(빈 병 안내)
 export const EMPTY_LINES = [
-  '할 일을 끝내면 저 유리병에 별이 들어와!',
+  '오늘 할 일을 끝내면 저 유리병에 별이 들어와!',
   '할 일 하나에 별 하나! 같이 모아 보자',
 ] as const;
 

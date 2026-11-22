@@ -24,6 +24,7 @@ import { SegmentedTabs } from '../ui/segmented-tabs';
 import { Sheet } from '../ui/sheet';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
+import { balanceLabel } from './star-count';
 
 type Part = keyof RoomStyle;
 
@@ -61,7 +62,7 @@ const BUY_H = 64;
 type Props = {
   visible: boolean;
   style: RoomStyle;
-  // 보유 별과 산 아이템(기본 아이템은 늘 가진 것으로 본다)
+  // 보유 별(마이너스일 수 있다)과 산 아이템(기본 아이템은 늘 가진 것으로 본다)
   balance: number;
   owns: (part: Part, name: string) => boolean;
   buying: boolean;
@@ -170,10 +171,10 @@ export function RoomStyleSheet({
       <View
         style={local.balance}
         accessible
-        accessibilityLabel={`보유 별 ${balance}개`}
+        accessibilityLabel={balanceLabel(balance)}
       >
         <Text style={local.balanceLabel}>보유 별</Text>
-        <PixelArt grid={STAR} cell={2} />
+        <PixelArt grid={STAR} cell={3} />
         <Text style={local.balanceText}>{balance}</Text>
       </View>
       <SegmentedTabs tabs={PARTS} selected={part} onSelect={setPart} />
@@ -247,20 +248,22 @@ const local = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
+  // 아이템을 살지 정할 때 보는 수라 숫자를 크게 둔다
   balance: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
   },
   balanceLabel: {
     fontFamily: fonts.body,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.muted,
   },
   balanceText: {
     fontFamily: fonts.body,
-    fontSize: 15,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '700',
     color: colors.cream,
   },

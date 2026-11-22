@@ -36,6 +36,8 @@ const BANK: Todo = {
   weekdays: null,
   item: null,
   done: false,
+  sameDay: false,
+  star: false,
 };
 const GYM: Todo = {
   id: 3,
@@ -44,6 +46,8 @@ const GYM: Todo = {
   weekdays: [1, 3],
   item: 'shoes',
   done: false,
+  sameDay: false,
+  star: false,
 };
 const ITEMS = ['화분', '액자', '책장', '운동화', '편지함'];
 

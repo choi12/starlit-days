@@ -24,6 +24,20 @@ test('확인 창은 제목·설명과 두 버튼을 보이고, 누른 버튼대�
   await expect(answer!).resolves.toBe(false);
 });
 
+test('무엇에 하는 일인지(subject)를 주면 설명과 나눠 따로 보인다', async () => {
+  await render(<DialogHost />);
+  await act(async () => {
+    void confirm(
+      '물건을 버릴까요?',
+      '버린 물건은 되돌릴 수 없어요.',
+      '버리기',
+      '자기 전 일기 쓰기',
+    );
+  });
+  expect(screen.getByText('자기 전 일기 쓰기')).toBeVisible();
+  expect(screen.getByText('버린 물건은 되돌릴 수 없어요.')).toBeVisible();
+});
+
 test('창이 떠 있는 동안 새 확인 창을 열면 앞 창은 취소로 끝난다', async () => {
   await render(<DialogHost />);
   let first: Promise<boolean>;

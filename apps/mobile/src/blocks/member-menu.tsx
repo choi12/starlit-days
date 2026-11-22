@@ -90,7 +90,7 @@ export function MemberMenu({
   async function block() {
     if (!member) return;
     const ok = await confirm(
-      `${member.name}님을 차단할까요?`,
+      `${member.name} 님을 차단할까요?`,
       '서로의 건물과 방에서 빠지고, 내 방명록과 소식에서도 보이지 않아요. 상대에게는 알리지 않고, 설정의 「차단한 이웃」에서 풀 수 있어요.',
       '차단하기',
     );
@@ -100,7 +100,7 @@ export function MemberMenu({
     try {
       await withSession((token) => blockMember(token, member.target));
       close();
-      showToast(`${member.name}님을 차단했어요.`);
+      showToast(`${member.name} 님을 차단했어요.`);
       onBlocked(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(menuError(caught));
@@ -113,7 +113,7 @@ export function MemberMenu({
   async function unfriend(roomKey: string) {
     if (!member) return;
     const ok = await confirm(
-      `${member.name}님과 친구를 끊을까요?`,
+      `${member.name} 님과 친구를 끊을까요?`,
       '서로의 친구 목록에서 빠져요. 상대에게는 알리지 않아요.',
       '끊기',
     );
@@ -128,7 +128,7 @@ export function MemberMenu({
         },
       );
       close();
-      showToast(`${member.name}님과 친구를 끊었어요.`);
+      showToast(`${member.name} 님과 친구를 끊었어요.`);
       onUnfriended?.(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
@@ -223,7 +223,7 @@ export function MemberMenu({
           <Text style={styles.body} accessibilityRole="alert">
             신고했어요. 확인한 뒤 규칙에 따라 조치해요.
           </Text>
-          <Text style={styles.body}>{`${shown?.name}님을 차단할까요?`}</Text>
+          <Text style={styles.body}>{`${shown?.name} 님을 차단할까요?`}</Text>
           {blockButton}
         </>
       )}

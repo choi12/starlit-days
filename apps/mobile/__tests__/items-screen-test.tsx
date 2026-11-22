@@ -1,5 +1,5 @@
-// 「모은 물건」 화면이 물건을 종류별로 묶어 놓인 물건을 표시하고, 놓기(앞 빈 칸)·빼기·바꾸기(칸 하나는 바로, 둘이면 칸 고르기)를
-// 서버에 보내며 누른 버튼만 기다림을 보이고, 빈 목록·오류를 알리는지 확인하는 테스트
+// 「모은 물건」 화면이 물건을 종류별로 묶어 놓인 물건을 표시하고, 놓기(앞 빈 칸)·빼기·바꾸기(칸 하나는 바로, 둘이면 칸 고르기)와
+// 지운 습관의 버리기(확인한 뒤)를 서버에 보내며 누른 버튼만 기다림을 보이고, 빈 목록·오류를 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
@@ -26,6 +26,10 @@ jest.mock('expo-router', () => ({
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');
+const mockConfirm = jest.fn();
+jest.mock('../src/ui/confirm', () => ({
+  confirm: (...args: unknown[]) => mockConfirm(...args),
+}));
 
 const item = (
   id: number,
@@ -36,10 +40,11 @@ const item = (
   deleted = false,
 ): CollectedItem => ({ id, title, kind, slot, days, deleted });
 
-// 목록은 items로, 놓기는 put 상태 코드로 답하는 가짜 서버. 목록 답을 배열 여럿으로 주면 차례로 준다
+// 목록은 items로, 놓기·버리기는 put 상태 코드로 답하는 가짜 서버. 목록 답을 배열 여럿으로 주면 차례로 준다
 function serve(lists: (CollectedItem[] | number)[], put = 204) {
   return mockApi((method) => {
-    if (method === 'PUT') return [put, put === 204 ? undefined : {}];
+    if (method === 'PUT' || method === 'DELETE')
+      return [put, put === 204 ? undefined : {}];
     const list = lists.length > 1 ? lists.shift()! : lists[0];
     return typeof list === 'number' ? [list, {}] : [200, { items: list }];
   });
@@ -58,9 +63,10 @@ async function renderItems() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockConfirm.mockResolvedValue(true);
 });
 
-test('종류별로 묶어 습관 이름·끝낸 날 수와 놓기·빼기·바꾸기 버튼을 보인다', async () => {
+test('종류별로 묶어 습관 이름·키운 날 수와 놓기·빼기·바꾸기 버튼을 보인다', async () => {
   serve([
     [
       item(1, '그림 그리기', 'frame', 0, 30, true),
@@ -79,12 +85,12 @@ test('종류별로 묶어 습관 이름·끝낸 날 수와 놓기·빼기·바�
     screen.getAllByRole('header').map((header) => header.props.children),
   ).toEqual(['모은 물건', '화분 · 방에 1/2칸', '액자 · 방에 1/1칸']);
   expect(
-    screen.getByText('끝낸 날 15일 · 15일 더 하면 자라요'),
+    screen.getByLabelText('키운 날 15일(15일 더 하면 자라요)'),
   ).toBeOnTheScreen();
   expect(
-    screen.getByText('끝낸 날 0일 · 1일 더 하면 자라요'),
+    screen.getByLabelText('키운 날 0일(1일 더 하면 자라요)'),
   ).toBeOnTheScreen();
-  expect(screen.getByText('끝낸 날 30일 · 다 자랐어요')).toBeOnTheScreen();
+  expect(screen.getByLabelText('키운 날 30일(다 자랐어요)')).toBeOnTheScreen();
   expect(screen.getByText('지운 습관')).toBeOnTheScreen();
   for (const name of [
     '물 마시기 빼기',
@@ -234,6 +240,52 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async
     await screen.findByRole('button', { name: '물 마시기 빼기' }),
   ).toBeOnTheScreen();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('지운 습관에만 「버리기」가 있고, 확인하면 버린 뒤 목록을 다시 받는다', async () => {
+  const calls = serve([
+    [
+      item(1, '그림 그리기', 'frame', 0, 30, true),
+      item(2, '물 마시기', 'pot', 1, 15),
+    ],
+    [item(2, '물 마시기', 'pot', 1, 15)],
+  ]);
+  await renderItems();
+  const discard = await screen.findByRole('button', {
+    name: '그림 그리기 버리기',
+  });
+  expect(screen.queryByRole('button', { name: '물 마시기 버리기' })).toBeNull();
+
+  await act(() => fireEvent.press(discard));
+  expect(mockConfirm).toHaveBeenCalledWith(
+    '물건을 버릴까요?',
+    '버린 물건은 되돌릴 수 없어요. 받은 별은 그대로예요.',
+    '버리기',
+    '그림 그리기',
+  );
+  expect(requests(calls)).toEqual([
+    'GET /me/items',
+    'DELETE /me/items/1',
+    'GET /me/items',
+  ]);
+  expect(calls[1].authorization).toBe('Bearer session-1');
+  expect(screen.queryByText('그림 그리기')).toBeNull();
+});
+
+test('버리기 확인 창에서 취소하면 버리지 않고, 버리지 못하면 알린다', async () => {
+  const calls = serve([[item(1, '그림 그리기', 'frame', 0, 30, true)]], 409);
+  await renderItems();
+  const discard = await screen.findByRole('button', {
+    name: '그림 그리기 버리기',
+  });
+  mockConfirm.mockResolvedValueOnce(false);
+  await act(() => fireEvent.press(discard));
+  expect(requests(calls)).toEqual(['GET /me/items']);
+
+  await act(() => fireEvent.press(discard));
+  expect(requests(calls)).toEqual(['GET /me/items', 'DELETE /me/items/1']);
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  expect(screen.getByText('그림 그리기')).toBeOnTheScreen();
 });
 
 test('놓지 못하면 알리고 목록은 그대로 둔다', async () => {

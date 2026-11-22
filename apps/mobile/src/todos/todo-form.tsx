@@ -240,7 +240,7 @@ export function TodoForm({ today, todo }: Props) {
             }
           />
           <Text style={styles.note}>
-            끝낸 날이 쌓이면 내 방에 놓인 물건이 자라요.
+            할 일을 그날 끝낸 날이 쌓이면 내 방에 놓인 물건이 자라요.
           </Text>
         </>
       )}

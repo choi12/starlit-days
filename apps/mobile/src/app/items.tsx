@@ -1,4 +1,4 @@
-// 「모은 물건」 화면. 반복 할 일로 키운 물건을 종류별로 보여 주고, 방의 칸에 놓기·빼기·바꾸기를 한다
+// 「모은 물건」 화면. 반복 할 일로 키운 물건을 종류별로 보여 주고, 방의 칸에 놓기·빼기·바꾸기와 지운 습관의 물건 버리기를 한다
 import {
   ROOM_ITEM_KINDS,
   ROOM_ITEM_NAMES,
@@ -16,6 +16,8 @@ import { freeSlot, slotLabel } from '../room/item-labels';
 import { ItemRow } from '../room/item-row';
 import { Sheet } from '../ui/sheet';
 import { BackButton } from '../ui/back-button';
+import { confirm } from '../ui/confirm';
+import { showToast } from '../ui/dialog';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -89,6 +91,28 @@ export default function ItemsScreen() {
     }
   }
 
+  // 지운 습관의 물건을 확인 창을 거쳐 버린다
+  async function discard(item: api.CollectedItem) {
+    const ok = await confirm(
+      '물건을 버릴까요?',
+      '버린 물건은 되돌릴 수 없어요. 받은 별은 그대로예요.',
+      '버리기',
+      item.title,
+    );
+    if (!ok) return;
+    setPending(item.id);
+    setError(null);
+    try {
+      await withSession((token) => api.discardItem(token, item.id));
+      await load();
+      showToast('물건을 버렸어요.');
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+    } finally {
+      setPending(null);
+    }
+  }
+
   const kinds = ROOM_ITEM_KINDS.filter((kind) =>
     items?.some((item) => item.kind === kind),
   );
@@ -107,7 +131,7 @@ export default function ItemsScreen() {
       </Text>
       <Text style={styles.note}>
         반복 할 일로 키운 물건이에요. 방의 칸에 놓거나 빼고, 놓인 물건과 바꿀 수
-        있어요.
+        있어요. 지운 습관의 물건은 버릴 수 있어요.
       </Text>
 
       {items?.length === 0 && (
@@ -138,32 +162,59 @@ export default function ItemsScreen() {
                       item={item}
                       status={inRoom ? '방에 있어요' : undefined}
                       trailing={
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`${item.title} ${label}`}
-                          aria-disabled={pending !== null}
-                          disabled={pending !== null}
-                          onPress={() =>
-                            slot === 'choose'
-                              ? setSwapping(item)
-                              : void place(item, slot)
-                          }
-                          style={({ pressed }) => [
-                            styles.smallButton,
-                            !inRoom && local.fill,
-                            pending === item.id && styles.disabled,
-                            pressed && styles.smallPressed,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.smallButtonText,
-                              !inRoom && local.fillText,
+                        <View style={local.actions}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`${item.title} ${label}`}
+                            aria-disabled={pending !== null}
+                            disabled={pending !== null}
+                            onPress={() =>
+                              slot === 'choose'
+                                ? setSwapping(item)
+                                : void place(item, slot)
+                            }
+                            style={({ pressed }) => [
+                              styles.smallButton,
+                              local.actionButton,
+                              !inRoom && local.fill,
+                              pending === item.id && styles.disabled,
+                              pressed && styles.smallPressed,
                             ]}
                           >
-                            {label}
-                          </Text>
-                        </Pressable>
+                            <Text
+                              style={[
+                                styles.smallButtonText,
+                                !inRoom && local.fillText,
+                              ]}
+                            >
+                              {label}
+                            </Text>
+                          </Pressable>
+                          {item.deleted && (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${item.title} 버리기`}
+                              aria-disabled={pending !== null}
+                              disabled={pending !== null}
+                              onPress={() => void discard(item)}
+                              style={({ pressed }) => [
+                                styles.smallButton,
+                                local.actionButton,
+                                pending === item.id && styles.disabled,
+                                pressed && styles.smallPressed,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.smallButtonText,
+                                  { color: colors.danger },
+                                ]}
+                              >
+                                버리기
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
                       }
                     />
                   </View>
@@ -265,6 +316,15 @@ const local = StyleSheet.create({
   },
   inRoom: {
     borderColor: colors.accent,
+  },
+  // 오른쪽 버튼들. 지운 습관이면 아래에 「버리기」를 둔다
+  actions: {
+    gap: 6,
+    alignItems: 'stretch',
+  },
+  // 버튼이 둘이면 넓은 쪽에 폭을 맞추므로 글자를 가운데에 둔다
+  actionButton: {
+    alignItems: 'center',
   },
   // 방에 넣는 버튼(놓기·바꾸기)
   fill: {

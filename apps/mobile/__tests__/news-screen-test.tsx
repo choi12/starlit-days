@@ -320,7 +320,7 @@ describe('응원한 이웃 메뉴', () => {
     await act(() => fireEvent.press(blockButton()));
 
     expect(mockConfirm).toHaveBeenCalledWith(
-      '나비님을 차단할까요?',
+      '나비 님을 차단할까요?',
       '서로의 건물과 방에서 빠지고, 내 방명록과 소식에서도 보이지 않아요. 상대에게는 알리지 않고, 설정의 「차단한 이웃」에서 풀 수 있어요.',
       '차단하기',
     );

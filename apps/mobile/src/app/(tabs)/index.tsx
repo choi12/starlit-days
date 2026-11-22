@@ -7,6 +7,7 @@ import {
   DEFAULT_ROOM_STYLE,
   JAR_CAPACITY,
   buttonIcon,
+  decorateIcon,
   roomStylePrice,
   type RoomStylePart,
   ROOM_ITEM_KINDS,
@@ -19,7 +20,7 @@ import {
   type RoomStyle,
 } from '@starlit-days/pixel-art';
 import { DAILY_STAR_CAP } from '@starlit-days/shared';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -37,6 +38,7 @@ import { PetNameSheet } from '../../pet/name-sheet';
 import * as api from '../../room/api';
 import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
 import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
+import { balanceLabel, shortCount } from '../../room/star-count';
 import { RoomStyleSheet } from '../../room/style-sheet';
 import { SlotTargets } from '../../room/slot-targets';
 import { useStarDrop } from '../../room/star-drop';
@@ -44,7 +46,13 @@ import { showToast } from '../../ui/dialog';
 import { successHaptic } from '../../ui/haptics';
 import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { HelpDot } from '../../ui/help-dot';
-import { TAIL_H, TipBold, TipBubble, TipText } from '../../ui/tip-bubble';
+import {
+  HelpBackdrop,
+  TAIL_H,
+  TipBold,
+  TipBubble,
+  TipText,
+} from '../../ui/tip-bubble';
 import { useTutorialTarget } from '../../tutorial/tutorial-targets';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
@@ -53,10 +61,12 @@ import { Text } from '../../ui/text';
 
 const STAR_ICON = spark(5);
 const JAR_ICON = miniJar();
-const ICON_BRUSH = buttonIcon('brush', colors.cream);
 const ICON_BOX = buttonIcon('box', colors.cream);
 const ICON_ROLLER = buttonIcon('roller', colors.cream);
 const ICON_DONE = buttonIcon('done', colors.cream);
+const DECORATE_ICON = decorateIcon();
+// 내 방이 아닌 하단 탭의 주소. 여기로 옮기면 꾸미기 상태를 끝낸다
+const OTHER_TABS = ['/neighbors', '/todos', '/friends', '/settings'];
 const LETTER_ICON = letter();
 const NEWS_DOT = newsDot();
 // 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
@@ -92,6 +102,24 @@ export default function RoomScreen() {
     null,
   );
   const focused = useIsFocused();
+  // 다른 탭이나 화면으로 옮기면 설명을 닫는다(돌아왔을 때 떠 있지 않게)
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+  const [wasFocused, setWasFocused] = useState(focused);
+  if (wasFocused !== focused) {
+    setWasFocused(focused);
+    if (!focused) setStatsHelp(false);
+  }
+  // 꾸미기 상태는 하단 탭으로 다른 탭에 가면 끝내고, 탭 위로 열리는 「모은 물건」 화면에 다녀오면 그대로 둔다
+  // (놓기·빼기는 누를 때마다 저장해서 끝내도 잃는 것이 없다)
+  const pathname = usePathname();
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    if (OTHER_TABS.includes(pathname)) {
+      setEditing(false);
+      setTarget(null);
+    }
+  }
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
   // 늦게 온 앞 응답을 버린다
@@ -181,7 +209,7 @@ export default function RoomScreen() {
           now && {
             ...now,
             unlocks: [...now.unlocks, { part, name }],
-            balance: Math.max(0, now.balance - price),
+            balance: now.balance - price,
           },
       );
       successHaptic();
@@ -254,7 +282,7 @@ export default function RoomScreen() {
   }
 
   // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다).
-  // 꾸미기 상태는 「완료」를 누를 때까지 두고, 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
+  // 꾸미기 상태로 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
   const loadRoom = useEffectEvent(() => {
     void load();
     if (editing) void loadItems();
@@ -311,7 +339,7 @@ export default function RoomScreen() {
   ).map((kind) => ROOM_ITEM_NAMES[kind]);
 
   const shownStyle = styleDraft ?? room?.style ?? DEFAULT_ROOM_STYLE;
-  // 보유 별(꾸미기를 사는 데 쓴다)
+  // 보유 별(꾸미기를 사는 데 쓴다. 마이너스일 수 있다)
   const balance = room?.balance ?? 0;
   return (
     <View
@@ -369,7 +397,10 @@ export default function RoomScreen() {
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => router.push('/items')}
-                    style={hud.pill}
+                    style={({ pressed }) => [
+                      hud.pill,
+                      pressed && hud.pillPressed,
+                    ]}
                   >
                     <PixelArt grid={ICON_BOX} cell={2} />
                     <Text style={hud.count}>모은 물건</Text>
@@ -377,7 +408,10 @@ export default function RoomScreen() {
                   <Pressable
                     accessibilityRole="button"
                     onPress={openStyle}
-                    style={hud.pill}
+                    style={({ pressed }) => [
+                      hud.pill,
+                      pressed && hud.pillPressed,
+                    ]}
                   >
                     <PixelArt grid={ICON_ROLLER} cell={2} />
                     <Text style={hud.count}>벽지·바닥</Text>
@@ -386,7 +420,10 @@ export default function RoomScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={finishEditing}
-                  style={hud.pill}
+                  style={({ pressed }) => [
+                    hud.pill,
+                    pressed && hud.pillPressed,
+                  ]}
                 >
                   <PixelArt grid={ICON_DONE} cell={2} />
                   <Text style={hud.count}>완료</Text>
@@ -398,15 +435,19 @@ export default function RoomScreen() {
                   <Pressable
                     ref={statsTarget}
                     accessibilityRole="button"
-                    accessibilityLabel={`보유 별 ${balance}개, 별빛 유리병 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 유리병 ${full}개`}
+                    accessibilityLabel={`${balanceLabel(balance)}, 별빛 유리병 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 유리병 ${full}개`}
                     accessibilityHint="누르면 보유 별과 별빛 유리병 설명을 보여요"
                     onPress={() => setStatsHelp((open) => !open)}
-                    style={[hud.pill, local.stats]}
+                    style={({ pressed }) => [
+                      hud.pill,
+                      local.stats,
+                      pressed && hud.pillPressed,
+                    ]}
                   >
                     {/* 별은 보유 별(꾸미기를 사면 준다), 병은 지금 병에 쌓인 별(진행)이다 */}
                     <View style={local.statRow}>
                       <PixelArt grid={STAR_ICON} cell={3} />
-                      <Text style={hud.count}>{balance}</Text>
+                      <Text style={hud.count}>{shortCount(balance)}</Text>
                     </View>
                     <View style={local.statDivider} />
                     <View style={local.statRow}>
@@ -421,15 +462,19 @@ export default function RoomScreen() {
                   <View />
                 )}
                 <View style={local.buttons}>
+                  {/* 스탠드와 안락의자 아이콘만 둔 네모 버튼이다. 글자를 두면 좁은 화면(360dp)에서 보유 별이 세 자리일 때 상태 알약과 부딪혔다 */}
                   <Pressable
                     ref={decorateTarget}
                     accessibilityRole="button"
                     accessibilityLabel="방 꾸미기"
                     onPress={startEditing}
-                    style={hud.pill}
+                    style={({ pressed }) => [
+                      hud.pill,
+                      local.square,
+                      pressed && hud.pillPressed,
+                    ]}
                   >
-                    <PixelArt grid={ICON_BRUSH} cell={2} />
-                    <Text style={hud.count}>꾸미기</Text>
+                    <PixelArt grid={DECORATE_ICON} cell={2} />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -437,7 +482,11 @@ export default function RoomScreen() {
                       room?.news ? '소식, 새 소식 있음' : '소식'
                     }
                     onPress={() => router.push('/news')}
-                    style={[hud.pill, local.square]}
+                    style={({ pressed }) => [
+                      hud.pill,
+                      local.square,
+                      pressed && hud.pillPressed,
+                    ]}
                   >
                     <PixelArt grid={LETTER_ICON} cell={2} />
                     {room?.news && (
@@ -460,7 +509,10 @@ export default function RoomScreen() {
             />
           )}
 
-          {/* 설명은 방명록 버튼보다 뒤에 그려 그 위에 뜨게 한다 */}
+          {/* 설명은 방명록 버튼보다 뒤에 그려 그 위에 뜨게 한다. 말풍선 밖 어디를 눌러도 닫히게 화면 전체에 투명한 판을 먼저 깐다 */}
+          {statsHelp && !editing && (
+            <HelpBackdrop onPress={() => setStatsHelp(false)} />
+          )}
           {statsHelp && !editing && (
             <Pressable
               accessibilityRole="button"
@@ -479,9 +531,11 @@ export default function RoomScreen() {
                       <TipBold>보유 별</TipBold>
                     </TipText>
                     <TipText>
-                      할 일을 하나 끝낼 때마다 <TipBold>1개씩</TipBold>(하루
-                      최대 {DAILY_STAR_CAP}개) 받고, 아이템을 사면{' '}
-                      <TipBold>줄어요</TipBold>.
+                      할 일을 <TipBold>그날</TipBold> 끝낼 때마다{' '}
+                      <TipBold>1개씩</TipBold>(하루 최대 {DAILY_STAR_CAP}개)
+                      받고, 아이템을 사면 <TipBold>줄어요</TipBold>. 별을 쓴 뒤
+                      체크를 취소하면 <TipBold>마이너스</TipBold>가 될 수
+                      있어요.
                     </TipText>
                   </View>
                 </View>
@@ -603,11 +657,11 @@ const local = StyleSheet.create({
   },
   tipRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 6,
   },
   // 별(15dp)과 병(18dp) 그림을 같은 폭 칸 가운데에 둔다
   tipIcon: {
-    width: 20,
+    width: 18,
     alignItems: 'center',
     paddingTop: 2,
   },

@@ -80,12 +80,15 @@ const { roomBackground: mockRoomBackground, starJar: mockStarJar } =
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 // 탭이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
+// 지금 화면 주소. 꾸미기 상태를 끝낼지 보는 테스트가 바꾼다
+let mockPathname = '/';
 jest.mock('expo-router', () => ({
   router: {
     canGoBack: () => true,
     push: jest.fn(),
   },
   useIsFocused: () => mockFocused,
+  usePathname: () => mockPathname,
 }));
 const { router: mockRouter } = jest.requireMock<{
   router: { push: jest.Mock };
@@ -148,6 +151,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
   mockFocused = true;
+  mockPathname = '/';
   mockReduce = true;
   mockPetNames = { dog: null };
 });
@@ -276,7 +280,7 @@ test('받지 못하면 알리고 다시 불러오기로 다시 받는다', async
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('상태 표시를 누르면 보유 별과 별빛 유리병 설명을 띄우고, 설명을 누르면 닫는다', async () => {
+test('상태 표시를 누르면 보유 별과 별빛 유리병 설명을 띄우고, 설명이나 그 밖 어디를 눌러도 닫는다', async () => {
   serve(0);
   await renderRoom();
   // 설정은 하단 탭으로 옮겨 위 줄에 톱니바퀴가 없다
@@ -285,12 +289,73 @@ test('상태 표시를 누르면 보유 별과 별빛 유리병 설명을 띄우
     await screen.findByRole('button', { name: stats(0, 0) }),
   );
   expect(screen.getByText(/아이템을 사면/)).toBeOnTheScreen();
-  // 보유 별은 하루에 받는 수에 상한이 있다(shared DAILY_STAR_CAP)
+  // 보유 별은 그날 체크로 받고 하루에 받는 수에 상한이 있으며(shared DAILY_STAR_CAP), 마이너스가 될 수 있다
+  expect(screen.getByText(/그날/)).toBeOnTheScreen();
   expect(screen.getByText(/하루 최대 10개/)).toBeOnTheScreen();
+  expect(screen.getByText(/마이너스/)).toBeOnTheScreen();
   await fireEvent.press(
     screen.getByRole('button', { name: '보유 별과 별빛 유리병 설명 닫기' }),
   );
   expect(screen.queryByText(/아이템을 사면/)).toBeNull();
+  expect(
+    screen.queryByTestId('help-backdrop', { includeHiddenElements: true }),
+  ).toBeNull();
+
+  // 말풍선 밖(화면 전체에 깐 투명한 판)을 눌러도 닫힌다. 판은 화면 읽기 프로그램에서 뺀다
+  await fireEvent.press(screen.getByRole('button', { name: stats(0, 0) }));
+  await fireEvent.press(
+    screen.getByTestId('help-backdrop', { includeHiddenElements: true }),
+  );
+  expect(screen.queryByText(/아이템을 사면/)).toBeNull();
+});
+
+test('보유 별이 모자라면 마이너스로 보이고 화면 읽기에는 「마이너스」로 읽히며, 벽지·바닥 창도 같다', async () => {
+  // 별 3개로 벽지를 산 뒤 별을 준 체크 하나를 취소했다
+  await seen(2);
+  mockApi((method, path) => {
+    if (path === '/me/room')
+      return [
+        200,
+        {
+          stars: 2,
+          items: [],
+          balance: -1,
+          unlocks: [{ part: 'wall', name: 'mint' }],
+        },
+      ];
+    if (path === '/me/items') return [200, { items: [] }];
+    return [204, undefined];
+  });
+  await renderRoom();
+  expect(
+    await screen.findByRole('button', {
+      name: '보유 별 마이너스 1개, 별빛 유리병 2개 / 16개, 가득 찬 유리병 0개',
+    }),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('-1')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: '방 꾸미기' }));
+  await fireEvent.press(screen.getByRole('button', { name: /벽지·바닥/ }));
+  expect(screen.getByLabelText('보유 별 마이너스 1개')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab', { name: '바닥' }));
+  await fireEvent.press(screen.getByRole('radio', { name: '월넛, 별 3개' }));
+  expect(screen.getByText('별이 4개 모자라요')).toBeOnTheScreen();
+});
+
+test('보유 별이 1,000을 넘으면 상태 알약에는 K로 줄여 보이고, 화면 읽기에는 정확한 수로 읽힌다', async () => {
+  await seen(16);
+  mockApi((method, path) =>
+    path === '/me/room'
+      ? [200, { stars: 16, items: [], balance: 12_345 }]
+      : [200, { items: [] }],
+  );
+  await renderRoom();
+  expect(
+    await screen.findByRole('button', {
+      name: '보유 별 12345개, 별빛 유리병 0개 / 16개, 가득 찬 유리병 1개',
+    }),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('12K')).toBeOnTheScreen();
 });
 
 test('위 줄 아래 오른쪽 「방명록」 버튼으로 내 방명록을 연다', async () => {
@@ -409,6 +474,35 @@ test('새 방명록 글이 없으면 「방명록」 버튼에 점이 없다', a
 });
 
 describe('꾸미기', () => {
+  test('꾸미기 상태로 다른 탭에 가면 끝내고, 「모은 물건」 화면에 다녀오면 그대로 둔다', async () => {
+    mockApi((method, path) =>
+      path === '/me/room'
+        ? [200, { stars: 0, items: [] }]
+        : [200, { items: [] }],
+    );
+    await renderRoom();
+    await fireEvent.press(
+      await screen.findByRole('button', { name: '방 꾸미기' }),
+    );
+    const done = () => screen.queryByRole('button', { name: /완료/ });
+    expect(done()).toBeOnTheScreen();
+    const visit = async (pathname: string) => {
+      mockFocused = false;
+      mockPathname = pathname;
+      await screen.rerender(room());
+      mockFocused = true;
+      mockPathname = '/';
+      await screen.rerender(room());
+    };
+
+    await visit('/items');
+    expect(done()).toBeOnTheScreen();
+
+    await visit('/todos');
+    expect(done()).toBeNull();
+    expect(screen.getByRole('button', { name: '방 꾸미기' })).toBeOnTheScreen();
+  });
+
   test('벽지·바닥 창에서 아이템을 입혀 보고 별로 사며, 닫으면 산 것만 저장하고 사지 않은 것은 되돌린다', async () => {
     const calls = mockApi((method, path) => {
       if (path === '/me/room') return [200, { stars: 10, items: [] }];
@@ -562,7 +656,7 @@ describe('꾸미기', () => {
       screen.getByRole('button', { name: '물 마시기, 화분 칸 1' }),
     ).toBeOnTheScreen();
     expect(
-      screen.getByText('끝낸 날 15일 · 15일 더 하면 자라요'),
+      screen.getByLabelText('키운 날 15일(15일 더 하면 자라요)'),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: '비워 두기' })).toBeNull();
 
@@ -1111,7 +1205,7 @@ describe('움직임', () => {
       await renderRoom();
       expect(
         await screen.findByLabelText(
-          '콩이, 할 일을 끝내면 저 유리병에 별이 들어와!',
+          '콩이, 오늘 할 일을 끝내면 저 유리병에 별이 들어와!',
         ),
       ).toBeOnTheScreen();
       // 뛰지 않고 웃는 얼굴로 말한다
@@ -1147,7 +1241,7 @@ describe('움직임', () => {
       const calls = serve(0, 1);
       await renderRoom();
       await screen.findByLabelText(
-        '콩이, 할 일을 끝내면 저 유리병에 별이 들어와!',
+        '콩이, 오늘 할 일을 끝내면 저 유리병에 별이 들어와!',
       );
       await wait(2600);
 
@@ -1214,7 +1308,9 @@ describe('움직임', () => {
       expect(shown('room-pet')).toBe(5);
       await wait(2600);
       expect(
-        screen.getByLabelText('나비, 할 일을 끝내면 저 유리병에 별이 들어와!'),
+        screen.getByLabelText(
+          '나비, 오늘 할 일을 끝내면 저 유리병에 별이 들어와!',
+        ),
       ).toBeOnTheScreen();
       await wait(2600);
       expect(screen.queryByTestId('pet-bubble')).toBeNull();
@@ -1338,7 +1434,7 @@ describe('움직임', () => {
       await renderRoom();
       expect(
         await screen.findByLabelText(
-          '나비, 할 일을 끝내면 저 유리병에 별이 들어와!',
+          '나비, 오늘 할 일을 끝내면 저 유리병에 별이 들어와!',
         ),
       ).toBeOnTheScreen();
       expect(screen.queryByRole('button', { name: /다른 이름/ })).toBeNull();

@@ -59,10 +59,21 @@ test('「건너뛰기」로 바로 끝내고, 본 회원에게는 다시 띄우�
   expect(screen.queryByTestId('tutorial')).toBeNull();
 });
 
+test('글 속 별·유리병 그림은 화면 읽기 프로그램에 그 이름으로 읽힌다', async () => {
+  await render(tutorial());
+  await screen.findByText('1 / 6');
+  expect(
+    screen.getByLabelText(
+      '별은 보유 별, 유리병은 별빛 유리병에 모인 별이에요. 할 일을 그날 끝낼 때마다 둘 다 하나씩 늘고, 아이템을 사면 보유 별만 줄어요.',
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText(/\[별\]|\[병\]/)).toBeNull();
+});
+
 test('굵게 적은 말은 굵은 글자로 보인다', async () => {
   await render(tutorial());
   await screen.findByText('1 / 6');
-  expect(screen.getByText('할 일을 하나 끝낼 때마다')).toHaveStyle({
+  expect(screen.getByText('할 일을 그날 끝낼 때마다')).toHaveStyle({
     fontWeight: '700',
   });
 });
