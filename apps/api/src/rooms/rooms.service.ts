@@ -1,5 +1,5 @@
-// 회원의 방에 보일 것(유리병에 든 별 수, 방에 놓인 키울 물건, 방 꾸미기)을 할 일과 끝낸 기록·꾸미기 표에서 읽고, 모은 물건을 칸에 놓고 빼며,
-// 방 꾸미기 아이템을 모은 별로 사고 산 아이템으로 꾸민 방을 저장한다
+// 회원의 방에 보일 것(유리병에 든 별 수, 방에 놓인 키울 물건, 방 꾸미기)을 할 일과 끝낸 기록·꾸미기 표에서 읽고, 모은 물건을 칸에 놓고 빼고 버리며,
+// 방 꾸미기 아이템을 받은 별로 사고 산 아이템으로 꾸민 방을 저장한다
 import {
   BadRequestException,
   ConflictException,
@@ -24,23 +24,21 @@ import {
   Repository,
 } from 'typeorm';
 import { isDeadlock } from '../common/mysql-errors.js';
-import { DAILY_STAR_CAP } from '@starlit-days/shared';
-import { todayFor } from '../todos/days.js';
 import { lockItems } from '../todos/item-slots.js';
-import { TodoCompletion } from '../todos/todo-completion.entity.js';
+import { earnedStars } from '../todos/stars.js';
 import { Todo } from '../todos/todo.entity.js';
 import { User } from '../users/user.entity.js';
 import { UserRoomStyle } from './user-room-style.entity.js';
 import { UserRoomUnlock } from './user-room-unlock.entity.js';
 
-// 방의 칸에 놓인 물건. days는 그 할 일을 끝낸 날 수다. 단계는 그림에 묶여 있어 앱이 정한다
+// 방의 칸에 놓인 물건. days는 자란 날 수(그 할 일의 그날 체크 수)다. 단계는 그림에 묶여 있어 앱이 정한다
 export type RoomItem = {
   kind: RoomItemKind;
   slot: number;
   days: number;
 };
 
-// stars는 지금까지 끝낸 기록 수다. 병 하나에 드는 별 수는 그림에 묶여 있어 앱이 병으로 나눈다.
+// stars는 지금까지 받은 별 수(끝낸 날마다 그날 체크를 10개까지 센 합)다. 병 하나에 드는 별 수는 그림에 묶여 있어 앱이 병으로 나눈다.
 // style은 방 주인이 꾸민 방이고, 꾸미지 않았으면 기본 꾸미기다
 export type Room = {
   stars: number;
@@ -51,8 +49,8 @@ export type Room = {
 // 회원이 모은 별로 산 방 꾸미기 아이템 하나
 export type RoomUnlock = { part: RoomStylePart; name: string };
 
-// 회원이 모은 키울 물건 하나(물건을 고른 반복 할 일 하나). slot이 null이면 방에 놓이지 않았다.
-// deleted는 그 할 일을 지웠는지다(물건은 남고 더 자라지 않는다)
+// 회원이 모은 키울 물건 하나(물건을 고른 반복 할 일 하나). slot이 null이면 방에 놓이지 않았다. days는 자란 날 수다.
+// deleted는 그 할 일을 지웠는지다(자란 날이 있던 물건은 남고 더 자라지 않으며, 버릴 수 있다)
 export type CollectedItem = {
   id: number;
   title: string;
@@ -73,13 +71,13 @@ export class RoomsService {
     private readonly dataSource: DataSource,
   ) {}
 
-  // 지운 할 일의 기록과 물건도 센다(모은 별과 물건이 할 일을 지워도 사라지지 않는다)
+  // 지운 할 일의 기록과 물건도 센다(받은 별과 키운 물건이 할 일을 지워도 사라지지 않는다)
   async room(userId: number): Promise<Room> {
     const [stars, items, style] = await Promise.all([
       earnedStars(this.dataSource.manager, userId),
       this.todos
         .createQueryBuilder('todo')
-        .leftJoin('todo.completions', 'completion')
+        .leftJoin('todo.completions', 'completion', 'completion.sameDay = TRUE')
         .select('todo.itemKind', 'kind')
         .addSelect('todo.itemSlot', 'slot')
         .addSelect('COUNT(completion.todoId)', 'days')
@@ -101,11 +99,6 @@ export class RoomsService {
     };
   }
 
-  // 꾸미기를 사는 데 쓸 수 있게 모은 별(하루 상한을 둔 별). 남은 별은 이것에서 쓴 별을 뺀 것이다
-  balanceStars(userId: number): Promise<number> {
-    return balanceStars(this.dataSource.manager, userId);
-  }
-
   // 산 아이템(산 차례)과 쓴 별(산 때 치른 별의 합)
   async unlocks(
     userId: number,
@@ -120,7 +113,7 @@ export class RoomsService {
     };
   }
 
-  // 아이템 하나를 모은 별로 산다. 이미 샀으면 그대로이고, 남은 별(모은 별 − 쓴 별)이 값보다 적으면 409 not-enough-stars다.
+  // 아이템 하나를 받은 별로 산다. 이미 샀으면 그대로이고, 보유 별(받은 별 − 쓴 별)이 값보다 적으면 409 not-enough-stars다.
   // 회원 행을 쓰기 잠금으로 읽어 한 회원의 사기가 차례로 돈다(READ COMMITTED라 잠금을 얻은 뒤 세는 쓴 별에 먼저 끝난 사기가 들어간다).
   // 다른 잠그는 요청과 엇갈려 교착으로 되돌려지면 처음부터 한 번 다시 한다
   async unlock(
@@ -140,7 +133,7 @@ export class RoomsService {
           throw new UnauthorizedException({ error: 'unauthenticated' });
         if (await manager.existsBy(UserRoomUnlock, { userId, part, name }))
           return;
-        const earned = await balanceStars(manager, userId);
+        const earned = await earnedStars(manager, userId);
         const spent = await spentStars(manager, userId);
         if (earned - spent < price)
           throw new ConflictException({ error: 'not-enough-stars' });
@@ -186,11 +179,11 @@ export class RoomsService {
       .execute();
   }
 
-  // 물건을 고른 할 일을 지운 것까지 모두 준다(한 번짜리는 물건이 없다)
+  // 물건을 고른 할 일을 지운 것까지 모두 준다(한 번짜리와 버린 물건은 없다)
   async items(userId: number): Promise<CollectedItem[]> {
     const rows = await this.todos
       .createQueryBuilder('todo')
-      .leftJoin('todo.completions', 'completion')
+      .leftJoin('todo.completions', 'completion', 'completion.sameDay = TRUE')
       .select('todo.id', 'id')
       .addSelect('todo.title', 'title')
       .addSelect('todo.itemKind', 'kind')
@@ -251,57 +244,24 @@ export class RoomsService {
       await manager.update(Todo, { id }, { itemSlot: slot });
     });
   }
-}
 
-// 회원이 모은 별(끝낸 기록 수). 지운 할 일의 기록도 센다
-async function earnedStars(
-  manager: EntityManager,
-  userId: number,
-): Promise<number> {
-  const row = await manager
-    .createQueryBuilder(TodoCompletion, 'completion')
-    .innerJoin('completion.todo', 'todo')
-    .select('COUNT(*)', 'stars')
-    .where('todo.userId = :userId', { userId })
-    // MySQL 드라이버는 COUNT 결과(BIGINT)를 글자로 준다
-    .getRawOne<{ stars: string }>();
-  return Number(row?.stars ?? 0);
-}
-
-// 꾸미기를 사는 데 쓸 수 있게 모은 별. 실제로 체크한 때를 회원의 하루(시간대·하루 시각)로 나눠 하루에 shared DAILY_STAR_CAP개까지만 센다.
-// 지운 할 일의 기록도 세고, 하루 시각을 아직 고르지 않았으면 UTC 0시로 나눈다. 유리병의 별(earnedStars)은 모두 센다
-async function balanceStars(
-  manager: EntityManager,
-  userId: number,
-): Promise<number> {
-  const [user, rows] = await Promise.all([
-    manager.findOne(User, {
-      where: { id: userId },
-      select: { id: true, timeZone: true, dayStartHour: true },
-    }),
-    manager
-      .createQueryBuilder(TodoCompletion, 'completion')
-      .innerJoin('completion.todo', 'todo')
-      .select([
-        'completion.todoId',
-        'completion.date',
-        'completion.completedAt',
-      ])
-      .where('todo.userId = :userId', { userId })
-      .getMany(),
-  ]);
-  const perDay = new Map<string, number>();
-  for (const { completedAt } of rows) {
-    const day = todayFor(
-      completedAt,
-      user?.timeZone ?? 'UTC',
-      user?.dayStartHour ?? 0,
-    );
-    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  // 지운 습관의 물건을 버린다. 방 칸과 모은 물건에서 사라지고 끝낸 기록(받은 별)은 그대로다.
+  // 지우지 않은 할 일의 물건은 버리지 않는다(409 not-deleted). 놓기와 같은 차례(회원 → 할 일)로 잠근다
+  async discard(userId: number, id: number): Promise<void> {
+    await this.dataSource.transaction('READ COMMITTED', async (manager) => {
+      await lockItems(manager, userId);
+      const todo = await manager.findOneBy(Todo, {
+        id,
+        userId,
+        itemKind: Not(IsNull()),
+      });
+      if (!todo) throw new NotFoundException({ error: 'not-found' });
+      if (todo.deletedAt === null) {
+        throw new ConflictException({ error: 'not-deleted' });
+      }
+      await manager.update(Todo, { id }, { itemKind: null, itemSlot: null });
+    });
   }
-  let total = 0;
-  for (const count of perDay.values()) total += Math.min(count, DAILY_STAR_CAP);
-  return total;
 }
 
 // 회원이 아이템을 사는 데 쓴 별

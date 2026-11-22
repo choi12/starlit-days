@@ -134,6 +134,7 @@ describe('이웃 건물', () => {
       todoId: identifiers[0].id as number,
       date,
       completedAt,
+      sameDay: true,
     });
     await users
       .createQueryBuilder()

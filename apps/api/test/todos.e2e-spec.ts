@@ -1,4 +1,4 @@
-// 실제 MySQL로 할 일 만들기·날짜별 목록·체크·고치기·지우기·지난 할 일과 회원 사이의 분리를 확인한다
+// 실제 MySQL로 할 일 만들기·날짜별 목록·체크(그날 체크와 받은 별 표시)·고치기·지우기·지난 할 일과 회원 사이의 분리를 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DataSource, type Repository } from 'typeorm';
@@ -180,6 +180,8 @@ describe('할 일', () => {
       weekdays: null,
       item: null,
       done: false,
+      sameDay: false,
+      star: false,
     });
     const res = await call('GET', '/todos');
     expect(res.headers['cache-control']).toBe('no-store');
@@ -299,6 +301,68 @@ describe('할 일', () => {
       (await call('DELETE', `/todos/${id}/completions/2026-11-18`)).statusCode,
     ).toBe(204);
     expect(await completions.count()).toBe(1);
+  });
+
+  it('오늘 날짜의 체크는 그날 체크로 남아 별을 받고, 지난 날 체크는 기록만 남는다', async () => {
+    const { id } = await create({
+      title: '운동',
+      weekdays: [3],
+      item: 'shoes',
+    });
+    await call('PUT', `/todos/${id}/completions/2026-11-18`);
+    expect((await day()).todos[0]).toMatchObject({
+      done: true,
+      sameDay: true,
+      star: true,
+    });
+    expect(await completions.findOneByOrFail({ todoId: id })).toMatchObject({
+      sameDay: true,
+    });
+
+    // 다음 주 수요일에 지난 수요일 체크를 취소하고 다시 하면 지난 날 체크다
+    setNow(new Date(WED_NOON.getTime() + 7 * DAY_MS));
+    await call('DELETE', `/todos/${id}/completions/2026-11-18`);
+    await call('PUT', `/todos/${id}/completions/2026-11-18`);
+    expect((await day('2026-11-18')).todos[0]).toMatchObject({
+      done: true,
+      sameDay: false,
+      star: false,
+    });
+    // 이미 체크한 날을 다시 체크해도 처음 체크한 그대로다
+    await call('PUT', `/todos/${id}/completions/2026-11-25`);
+    setNow(new Date(WED_NOON.getTime() + 8 * DAY_MS));
+    await call('PUT', `/todos/${id}/completions/2026-11-25`);
+    expect((await day('2026-11-25')).todos[0]).toMatchObject({
+      sameDay: true,
+      star: true,
+    });
+  });
+
+  it('별은 그날 체크 가운데 체크한 차례로 하루 10번째까지 받고, 앞 체크를 취소하면 다음 체크가 받는다', async () => {
+    const made = [];
+    for (let i = 0; i < 12; i++) {
+      made.push(await create({ title: `일 ${i}`, date: '2026-11-18' }));
+    }
+    // 지운 할 일의 그날 체크도 차례에 든다
+    for (const [i, todo] of made.entries()) {
+      setNow(new Date(WED_NOON.getTime() + i * 60_000));
+      await call('PUT', `/todos/${todo.id}/completions/2026-11-18`);
+    }
+    await call('DELETE', `/todos/${made[0].id}`);
+    const stars = async () =>
+      (await day()).todos.map(({ title, star }) => [title, star]);
+    expect(await stars()).toEqual(
+      made.slice(1).map(({ title }, i) => [title, i < 9]),
+    );
+    expect((await day()).todos.every(({ sameDay }) => sameDay)).toBe(true);
+
+    // 「일 1」을 취소하면 11번째로 체크한 「일 10」이 받는다
+    await call('DELETE', `/todos/${made[1].id}/completions/2026-11-18`);
+    expect(await stars()).toEqual([
+      ['일 1', false],
+      ...made.slice(2, 11).map(({ title }) => [title, true]),
+      ['일 11', false],
+    ]);
   });
 
   it('한 번짜리는 그 날짜에만 체크한다', async () => {
@@ -490,7 +554,8 @@ describe('할 일', () => {
       { itemKind: 'pot', itemSlot: null },
     ]);
 
-    // 지운 할 일의 물건도 칸을 차지한다
+    // 자란 날이 있는 지운 할 일의 물건도 칸을 차지한다
+    await call('PUT', `/todos/${pots[0].id}/completions/2026-11-18`);
     await call('DELETE', `/todos/${pots[0].id}`);
     const walk = await create({ title: '산책', weekdays: [3], item: 'pot' });
     expect((await placed(walk.id)).itemSlot).toBeNull();

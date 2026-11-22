@@ -159,8 +159,15 @@ export class DemoService {
         updatedAt: at(todo.date, 1),
       });
       const todoId = identifiers[0].id as number;
+      // 미리 채운 기록은 모두 그날 체크로 넣는다(별·물건 자라기를 받는다). 체크한 때는 하루가 바뀐 지 30분 안이면
+      // 전날 시각이 되지만, 별과 자란 날은 그날 체크를 끝낸 날로 세서 달라지지 않는다
       for (const date of todo.completions)
-        completions.push({ todoId, date, completedAt: at(date, 30) });
+        completions.push({
+          todoId,
+          date,
+          completedAt: at(date, 30),
+          sameDay: true,
+        });
     };
     for (const [i, bot] of plan.bots.entries())
       for (const todo of bot.todos) await addTodo(botIds[i], todo);

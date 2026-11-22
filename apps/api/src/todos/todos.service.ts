@@ -18,13 +18,15 @@ import {
   todayFor,
 } from './days.js';
 import { freeSlot, lockItems } from './item-slots.js';
+import { starredTodos } from './stars.js';
 import type { CreateTodo, UpdateTodo } from './todo-bodies.js';
 import { TodoCompletion } from './todo-completion.entity.js';
 import { Todo } from './todo.entity.js';
 
 // date는 한 번짜리면 그날, 반복이면 시작한 날이다. weekdays가 null이면 한 번짜리다.
 // item은 반복 할 일로 키우는 물건이다(한 번짜리와 물건을 고르기 전에 만든 반복 할 일은 null).
-// done은 목록의 날짜에 끝냈는지다
+// done은 목록의 날짜에 끝냈는지, sameDay는 그 체크가 그날 한 체크(그날 체크, 물건이 자란다)인지,
+// star는 그 체크로 별을 받았는지(그날 체크 가운데 체크한 차례로 하루 10번째까지)다. 끝내지 않았으면 둘 다 false다
 export type TodoView = {
   id: number;
   title: string;
@@ -32,6 +34,8 @@ export type TodoView = {
   weekdays: number[] | null;
   item: RoomItemKind | null;
   done: boolean;
+  sameDay: boolean;
+  star: boolean;
 };
 
 // today는 서버가 회원의 시간대·하루 시각으로 센 오늘이고, date는 보여 주는 날이다.
@@ -92,11 +96,14 @@ export class TodosService {
       .orderBy('todo.date')
       .addOrderBy('todo.id')
       .getMany();
+    const starred = await starredTodos(this.dataSource.manager, userId, day);
     return {
       today,
       date: day,
-      todos: todos.map((todo) => toView(todo, !!todo.completions?.length)),
-      overdue: overdue.map((todo) => toView(todo, false)),
+      todos: todos.map((todo) =>
+        toView(todo, todo.completions?.[0], starred.has(todo.id)),
+      ),
+      overdue: overdue.map((todo) => toView(todo)),
     };
   }
 
@@ -121,7 +128,7 @@ export class TodosService {
     };
     if (values.itemKind === null) {
       const { identifiers } = await this.todos.insert(values);
-      return toView({ id: identifiers[0].id as number, ...values }, false);
+      return toView({ id: identifiers[0].id as number, ...values });
     }
     const kind = values.itemKind;
     return this.dataSource.transaction('READ COMMITTED', async (manager) => {
@@ -131,7 +138,7 @@ export class TodosService {
         ...values,
         itemSlot,
       });
-      return toView({ id: identifiers[0].id as number, ...values }, false);
+      return toView({ id: identifiers[0].id as number, ...values });
     });
   }
 
@@ -175,19 +182,40 @@ export class TodosService {
     });
   }
 
-  // 회원에게서는 사라지고 끝낸 기록은 남는다. 이미 지운 할 일을 다시 지워도 성공이다
+  // 회원에게서는 사라지고 끝낸 기록은 남는다. 이미 지운 할 일을 다시 지워도 성공이다.
+  // 물건은 자란 날(그날 체크)이 있으면 「지운 습관」으로 남고, 없으면 방 칸과 모은 물건에서 같이 없앤다.
+  // 같은 할 일의 체크가 할 일 행을 공유 잠금으로 읽으므로, 쓰기 잠금으로 읽어 그 체크가 끝난 뒤 자란 날을 센다
   async remove(userId: number, id: number): Promise<void> {
-    const todo = await this.todos.findOneBy({ id, userId });
-    if (!todo) throw new NotFoundException({ error: 'not-found' });
-    if (todo.deletedAt === null) {
-      await this.todos.update({ id }, { deletedAt: new Date() });
-    }
+    await this.dataSource.transaction('READ COMMITTED', async (manager) => {
+      // 물건 칸을 정하는 다른 요청과 같은 차례(회원 → 할 일)로 잠근다
+      await lockItems(manager, userId);
+      const todo = await manager.findOne(Todo, {
+        where: { id, userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!todo) throw new NotFoundException({ error: 'not-found' });
+      if (todo.deletedAt !== null) return;
+      const grown =
+        todo.itemKind !== null &&
+        (await manager.existsBy(TodoCompletion, { todoId: id, sameDay: true }));
+      await manager.update(
+        Todo,
+        { id },
+        {
+          deletedAt: new Date(),
+          ...(todo.itemKind !== null &&
+            !grown && { itemKind: null, itemSlot: null }),
+        },
+      );
+    });
   }
 
   // 지난 날은 언제든, 앞으로 올 날은 체크하지 않는다. 한 번짜리는 그 날짜에만,
-  // 반복은 시작한 날부터 지금 고른 요일에만 체크한다. 이미 체크했으면 그대로 성공이다
+  // 반복은 시작한 날부터 지금 고른 요일에만 체크한다. 이미 체크했으면 그대로 성공이다(그날 체크인지도 처음 체크한 그대로다).
+  // 오늘 날짜의 체크는 그날 체크로 남겨 별과 물건 자라기를 받고, 지난 날 체크는 기록으로만 남는다
   async complete(userId: number, id: number, date: string): Promise<void> {
-    if (date > (await this.today(userId))) {
+    const today = await this.today(userId);
+    if (date > today) {
       throw new BadRequestException({ error: 'future-date' });
     }
     await this.dataSource.transaction(async (manager) => {
@@ -204,6 +232,7 @@ export class TodosService {
           todoId: id,
           date,
           completedAt: new Date(),
+          sameDay: date === today,
         });
       } catch (error) {
         if (!isDuplicateEntry(error)) throw error;
@@ -276,9 +305,11 @@ function isScheduled(todo: Todo, date: string): boolean {
   );
 }
 
+// completion은 목록의 날짜에 끝낸 기록이고, star는 그 체크로 별을 받았는지다
 function toView(
   todo: Pick<Todo, 'id' | 'title' | 'date' | 'weekdays' | 'itemKind'>,
-  done: boolean,
+  completion?: Pick<TodoCompletion, 'sameDay'>,
+  star = false,
 ): TodoView {
   return {
     id: todo.id,
@@ -286,6 +317,8 @@ function toView(
     date: todo.date,
     weekdays: todo.weekdays === null ? null : fromWeekdayBits(todo.weekdays),
     item: todo.itemKind,
-    done,
+    done: completion !== undefined,
+    sameDay: completion?.sameDay ?? false,
+    star,
   };
 }

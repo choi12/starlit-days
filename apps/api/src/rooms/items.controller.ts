@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -49,5 +50,15 @@ export class ItemsController {
     @Body() body: unknown,
   ): Promise<void> {
     return this.rooms.place(userId, idOf(id), parseBody(placeBody, body).slot);
+  }
+
+  // 지운 습관의 물건을 버린다
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  discard(
+    @CurrentUserId() userId: number,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.rooms.discard(userId, idOf(id));
   }
 }
