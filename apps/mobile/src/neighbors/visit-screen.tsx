@@ -139,7 +139,7 @@ export function VisitScreen({ room: target }: Props) {
       setError(null);
       showToast(
         status === 'friends'
-          ? `이제 ${room?.nickname ?? '이웃'}님과 친구예요!`
+          ? `이제 ${room?.nickname ?? '이웃'} 님과 친구예요!`
           : '친구 신청을 보냈어요.',
       );
     } catch (caught) {
@@ -154,7 +154,7 @@ export function VisitScreen({ room: target }: Props) {
   async function cancelFriendRequest() {
     if (
       !(await confirm(
-        `${room?.nickname ?? '이웃'}님에게 보낸 친구 신청을 취소할까요?`,
+        `${room?.nickname ?? '이웃'} 님에게 보낸 친구 신청을 취소할까요?`,
         '',
         '신청 취소',
       ))
@@ -225,7 +225,12 @@ export function VisitScreen({ room: target }: Props) {
                 disabled={cheered || sending}
                 onPress={() => void sendCheer()}
                 // 응원하기 전에는 강조 색으로 눈에 띄게, 한 뒤에는 흐린 테두리와 흐린 하트로 누를 수 없어 보이게 한다
-                style={[hud.pill, cheered ? local.dimmed : local.cheer]}
+                style={({ pressed }) => [
+                  hud.pill,
+                  cheered ? local.dimmed : local.cheer,
+                  pressed && hud.pillPressed,
+                  pressed && local.cheerPressed,
+                ]}
               >
                 <PixelArt grid={cheered ? DIM_HEART : HEART} cell={2} />
                 <Text
@@ -316,6 +321,7 @@ export function VisitScreen({ room: target }: Props) {
                 color={colors.cream}
                 onPress={() => setMenu({ name, target })}
                 style={[hud.pill, local.more]}
+                pressedStyle={hud.pillPressed}
               />
             </NameRibbon>
           )}
@@ -358,6 +364,7 @@ export function VisitScreen({ room: target }: Props) {
 
 const local = StyleSheet.create({
   cheer: { backgroundColor: colors.accent },
+  cheerPressed: { backgroundColor: colors.accentShadow },
   // 이름 리본 오른쪽의 네모 버튼. 리본과 높이를 맞춘다
   more: {
     width: RIBBON_HEIGHT,

@@ -98,7 +98,6 @@ const CHECK = [
 
 // 장면 위 버튼·설정 줄 앞의 작은 아이콘(10칸 안팎)
 export type ButtonIconName =
-  | 'brush'
   | 'box'
   | 'roller'
   | 'done'
@@ -115,17 +114,6 @@ export type ButtonIconName =
   | 'addFriend'
   | 'cancelFriend';
 const BUTTON_ICONS: Record<ButtonIconName, readonly string[]> = {
-  // 꾸미기: 붓(8칸, 다른 버튼 아이콘보다 조금 작다)
-  brush: [
-    '......##',
-    '.....###',
-    '....###.',
-    '...###..',
-    '.##.#...',
-    '####....',
-    '###.....',
-    '##......',
-  ],
   // 모은 물건: 리본 묶은 상자
   box: [
     '..##..##..',

@@ -40,7 +40,8 @@ export class Todo {
   @Column({ type: 'tinyint', unsigned: true, nullable: true })
   weekdays!: number | null;
 
-  // 반복 할 일로 키우는 물건 종류(그림 패키지의 이름). 한 번짜리와 물건을 고르기 전에 만든 반복 할 일은 비어 있다
+  // 반복 할 일로 키우는 물건 종류(그림 패키지의 이름). 한 번짜리와 물건을 고르기 전에 만든 반복 할 일은 비어 있다.
+  // 자란 날(그날 체크) 없이 지운 할 일과 회원이 버린 물건도 비운다
   @Column({
     name: 'item_kind',
     type: 'varchar',
@@ -52,7 +53,7 @@ export class Todo {
   itemKind!: RoomItemKind | null;
 
   // 물건이 놓인 방의 칸(그 종류 칸의 0부터 센 번호). 비어 있으면 방에 놓이지 않았다.
-  // 할 일을 지워도 물건은 그 칸에 남는다
+  // 자란 날이 있으면 할 일을 지워도 물건은 그 칸에 남는다
   @Column({
     name: 'item_slot',
     type: 'tinyint',

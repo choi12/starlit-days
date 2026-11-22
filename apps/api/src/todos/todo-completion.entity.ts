@@ -27,4 +27,9 @@ export class TodoCompletion {
   // 체크한 때
   @Column({ name: 'completed_at', type: 'datetime', precision: 3 })
   completedAt!: Date;
+
+  // 체크한 때의 회원의 오늘이 끝낸 날(date)과 같았는지(그날 체크). 별과 물건 자라기는 그날 체크로만 받는다.
+  // 체크할 때 정하고, 뒤에 시간대·하루 시각을 바꿔도 그대로다. 넣는 곳마다 정하게 기본값을 두지 않는다
+  @Column({ name: 'same_day', type: 'boolean' })
+  sameDay!: boolean;
 }

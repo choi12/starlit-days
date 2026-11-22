@@ -1,4 +1,4 @@
-// 모은 물건의 끝낸 날 수·자람 글자, 방 칸 이름, 그 종류의 빈 칸을 정한다
+// 모은 물건의 키운 날 수·자람 글자, 방 칸 이름, 그 종류의 빈 칸을 정한다
 import {
   ITEM_STAGE_DAYS,
   ROOM_ITEM_NAMES,
@@ -8,14 +8,15 @@ import {
 } from '@starlit-days/pixel-art';
 import type { CollectedItem } from './api';
 
-// 「끝낸 날 15일 · 15일 더 하면 자라요」. 마지막 단계면 「끝낸 날 30일 · 다 자랐어요」
-export function growthLabel(days: number): string {
+// 「키운 날 15일」과 「(15일 더 하면 자라요)」. 마지막 단계면 「(다 자랐어요)」다.
+// 키운 날은 그날 체크한 날 수다(지난 날 체크로는 자라지 않는다). 좁은 줄에서 괄호 안이 갈라지지 않게 둘로 준다
+export function growthLabel(days: number): [string, string] {
   const stage = itemStage(days);
   const rest =
     stage === 4
       ? '다 자랐어요'
       : `${ITEM_STAGE_DAYS[stage + 1] - days}일 더 하면 자라요`;
-  return `끝낸 날 ${days}일 · ${rest}`;
+  return [`키운 날 ${days}일`, `(${rest})`];
 }
 
 // 칸이 둘 이상인 종류만 번호를 붙인다(「화분 칸 1」, 「액자 칸」)

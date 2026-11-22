@@ -2,6 +2,7 @@
 // 체크하면 펫이 잠깐 나와 한마디 하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS, type Avatar } from '@starlit-days/pixel-art';
+import { DAILY_STAR_CAP } from '@starlit-days/shared';
 import {
   AccessibilityInfo,
   AppState,
@@ -62,6 +63,8 @@ const WATER = {
   weekdays: [1, 2, 3, 4, 5, 6, 7],
   item: 'pot' as const,
   done: false,
+  sameDay: false,
+  star: false,
 };
 const BANK = {
   id: 2,
@@ -70,6 +73,8 @@ const BANK = {
   weekdays: null,
   item: null,
   done: true,
+  sameDay: true,
+  star: true,
 };
 const LEFT = {
   id: 3,
@@ -78,18 +83,38 @@ const LEFT = {
   weekdays: null,
   item: null,
   done: false,
+  sameDay: false,
+  star: false,
 };
 
 function dayOf(date: string, overrides: Partial<TodoDay> = {}): TodoDay {
   return { today: '2026-11-18', date, todos: [], overdue: [], ...overrides };
 }
 
-// 날짜 쿼리를 보고 그날 목록을 돌려주는 가짜 서버
+// 날짜 쿼리를 보고 그날 목록을 돌려주는 가짜 서버. 체크를 저장하면(status 204) 그날 목록에 남겨,
+// 저장한 뒤 다시 받은 목록이 체크를 따른다. 오늘 날짜의 체크는 그날 체크이고, 그날 받은 별이 10개보다 적으면 별을 받는다
 function serve(days: Record<string, TodoDay>, status = 204) {
+  const stored: Record<string, TodoDay> = JSON.parse(JSON.stringify(days));
   return mockApi((method, path) => {
-    if (method !== 'GET') return [status, { error: 'boom' }];
+    if (method !== 'GET') {
+      const saved = /^\/todos\/(\d+)\/completions\/([\d-]+)$/.exec(path);
+      const day = saved && stored[saved[2]];
+      if (status === 204 && day) {
+        const done = method === 'PUT';
+        const sameDay = done && day.date === day.today;
+        const star =
+          sameDay &&
+          day.todos.filter((todo) => todo.star).length < DAILY_STAR_CAP;
+        day.todos = day.todos.map((todo) =>
+          todo.id === Number(saved[1])
+            ? { ...todo, done, sameDay, star }
+            : todo,
+        );
+      }
+      return [status, { error: 'boom' }];
+    }
     const date = /date=([\d-]+)/.exec(path)?.[1] ?? '2026-11-18';
-    return [200, days[date] ?? dayOf(date)];
+    return [200, stored[date] ?? dayOf(date)];
   });
 }
 
@@ -128,7 +153,7 @@ test('오늘 목록을 받아 날짜·할 일·반복·체크 상태를 보인�
   expect(requests(calls)).toEqual(['GET /todos']);
 });
 
-test('체크하면 바로 바뀌고 그날 기록을 저장하거나 지운다', async () => {
+test('체크하면 바로 바뀌고 그날 기록을 저장하거나 지운 뒤 다시 받는다', async () => {
   const calls = serve({ '2026-11-18': TODAY });
   await renderHome();
 
@@ -140,8 +165,81 @@ test('체크하면 바로 바뀌고 그날 기록을 저장하거나 지운다',
   expect(screen.getByRole('checkbox', { name: '은행 가기' })).not.toBeChecked();
   expect(requests(calls).slice(1)).toEqual([
     'PUT /todos/1/completions/2026-11-18',
+    'GET /todos',
+    'DELETE /todos/2/completions/2026-11-18',
+    'GET /todos',
+  ]);
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '은행 가기' })).not.toBeChecked();
+});
+
+test('체크를 여럿 저장하는 동안에는 다시 받지 않고, 모두 저장한 뒤 한 번 받는다', async () => {
+  // 첫 저장을 붙잡아 두어 두 저장이 겹치게 한다
+  let releaseFirst = () => {};
+  let saves = 0;
+  const calls: string[] = [];
+  globalThis.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push(`${method} ${new URL(url).pathname}`);
+    if (method === 'GET')
+      return { ok: true, status: 200, json: async () => TODAY };
+    if (++saves === 1)
+      await new Promise<void>((resolve) => (releaseFirst = resolve));
+    return { ok: true, status: 204, json: async () => undefined };
+  }) as unknown as typeof fetch;
+  await renderHome();
+
+  await fireEvent.press(
+    await screen.findByRole('checkbox', { name: '물 마시기' }),
+  );
+  await fireEvent.press(screen.getByRole('checkbox', { name: '은행 가기' }));
+  expect(calls).toEqual([
+    'GET /todos',
+    'PUT /todos/1/completions/2026-11-18',
     'DELETE /todos/2/completions/2026-11-18',
   ]);
+  await act(async () => releaseFirst());
+  expect(calls.slice(3)).toEqual(['GET /todos']);
+});
+
+test('별을 받은 체크에만 「+1」을, 그날 체크한 물건에만 「자랐어요」를 붙이고, 지난 날에는 「보상」을 붙이지 않는다', async () => {
+  const STRETCH = {
+    ...WATER,
+    id: 6,
+    title: '스트레칭',
+    done: true,
+    sameDay: true,
+    star: true,
+  };
+  serve({
+    // 은행 가기는 그날 체크지만 하루 10개를 넘어 별을 받지 못했다
+    '2026-11-18': dayOf('2026-11-18', {
+      todos: [WATER, { ...BANK, star: false }, STRETCH],
+    }),
+    // 지난 날에 체크한 물 마시기와 끝내지 않은 영양제
+    '2026-11-17': dayOf('2026-11-17', {
+      todos: [
+        { ...WATER, done: true },
+        { ...WATER, id: 9, title: '영양제' },
+      ],
+    }),
+  });
+  await renderHome();
+  await screen.findByText('11월 18일 수요일 · 오늘');
+  expect(screen.getAllByLabelText('보상으로 별 하나를 받았어요')).toHaveLength(
+    1,
+  );
+  expect(screen.getAllByText('자랐어요')).toHaveLength(1);
+  expect(screen.getAllByText('보상')).toHaveLength(1);
+
+  await fireEvent.press(
+    screen.getByRole('radio', { name: '11월 17일 화요일' }),
+  );
+  await screen.findByText('11월 17일 화요일');
+  expect(screen.getByRole('checkbox', { name: '물 마시기' })).toBeChecked();
+  expect(screen.queryByLabelText('보상으로 별 하나를 받았어요')).toBeNull();
+  expect(screen.queryByText('자랐어요')).toBeNull();
+  expect(screen.queryByText('보상')).toBeNull();
 });
 
 test('체크를 저장하지 못하면 다시 받아 되돌리고 알린다', async () => {
@@ -345,6 +443,8 @@ describe('체크할 때 펫 반응', () => {
     weekdays: null,
     item: null,
     done: false,
+    sameDay: false,
+    star: false,
   };
   const READ = { ...RUN, id: 5, title: '책 읽기' };
   // 물 마시기·산책하기·책 읽기는 아직이고 은행 가기는 끝냈다
@@ -395,8 +495,8 @@ describe('체크할 때 펫 반응', () => {
     await check('물 마시기');
     await wait(2000);
     await check('산책하기');
-    // 「잘했어!」를 빼면 「별 하나 들어왔어!」가 처음이다
-    expect(screen.getByLabelText('치즈, 별 하나 들어왔어!')).toBeOnTheScreen();
+    // 「잘했어!」를 빼면 「하나 끝! 멋져」가 처음이다
+    expect(screen.getByLabelText('치즈, 하나 끝! 멋져')).toBeOnTheScreen();
     await wait(2600 - 1);
     expect(screen.getByTestId('check-cheer')).toBeOnTheScreen();
 
@@ -405,6 +505,49 @@ describe('체크할 때 펫 반응', () => {
     expect(
       screen.getByLabelText('치즈, 오늘 할 일 다 끝냈어!'),
     ).toBeOnTheScreen();
+  });
+
+  test('별을 받는 체크에만 별 이야기를, 오늘 날짜의 체크에만 오늘 이야기를 하고, 별을 받지 못한 체크에는 「+1」이 없다', async () => {
+    // 말 목록의 마지막 말(별을 받으면 별 이야기, 오늘이면 오늘 이야기)을 고른다
+    random.mockReturnValue(0.99);
+    serve({
+      '2026-11-18': BUSY,
+      '2026-11-17': dayOf('2026-11-17', { todos: [RUN, READ] }),
+    });
+    await renderHome();
+    await check('물 마시기');
+    expect(screen.getByLabelText('치즈, 별 하나 들어왔어!')).toBeOnTheScreen();
+    await wait(2600);
+
+    // 지난 날 체크
+    await fireEvent.press(
+      screen.getByRole('radio', { name: '11월 17일 화요일' }),
+    );
+    await check('산책하기');
+    expect(screen.getByLabelText('치즈, 와, 해냈다!')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('보상으로 별 하나를 받았어요')).toBeNull();
+    await wait(2600);
+  });
+
+  test('그날 별을 10개 받았으면 오늘 체크에도 별 이야기와 「+1」이 없다', async () => {
+    random.mockReturnValue(0.99);
+    const starred = Array.from({ length: DAILY_STAR_CAP }, (_, i) => ({
+      ...RUN,
+      id: 100 + i,
+      title: `일 ${i}`,
+      done: true,
+      sameDay: true,
+      star: true,
+    }));
+    serve({
+      '2026-11-18': dayOf('2026-11-18', { todos: [RUN, READ, ...starred] }),
+    });
+    await renderHome();
+    await check('산책하기');
+    expect(screen.getByLabelText('치즈, 오늘도 해냈네')).toBeOnTheScreen();
+    expect(
+      screen.getAllByLabelText('보상으로 별 하나를 받았어요'),
+    ).toHaveLength(DAILY_STAR_CAP);
   });
 
   test('회원이 지은 펫 이름이 말하는 이로 보인다', async () => {

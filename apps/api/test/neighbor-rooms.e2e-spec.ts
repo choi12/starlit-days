@@ -123,7 +123,7 @@ describe('이웃 방 구경·응원', () => {
     });
   }
 
-  // 화분을 키우는 매일 할 일 하나를 dates 날짜마다 끝낸 회원의 방
+  // 화분을 키우는 매일 할 일 하나를 dates 날짜마다 그날 끝낸 회원의 방
   async function grow(userId: number, dates: string[]): Promise<void> {
     const now = new Date();
     const { identifiers } = await db.getRepository(Todo).insert({
@@ -142,6 +142,7 @@ describe('이웃 방 구경·응원', () => {
         todoId: identifiers[0].id as number,
         date,
         completedAt: now,
+        sameDay: true,
       })),
     );
   }

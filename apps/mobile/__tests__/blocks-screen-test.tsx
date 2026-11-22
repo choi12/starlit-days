@@ -108,7 +108,7 @@ test('묻고 풀면 그 차단 번호로 풀고 목록에서 빼며, 취소하�
   await renderBlocks();
   await unblock('콩떡');
   expect(mockConfirm).toHaveBeenCalledWith(
-    '콩떡님 차단을 풀까요?',
+    '콩떡 님 차단을 풀까요?',
     '서로의 건물에 다시 들어올 수 있고, 내 방명록과 소식에서도 다시 보여요.',
     '풀기',
   );

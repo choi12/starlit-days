@@ -254,6 +254,28 @@ describe('체험 마을', () => {
     });
   });
 
+  it('하루가 바뀐 지 30분 안에 만든 마을도 미리 채운 별과 자란 날이 같다', async () => {
+    // 서울 0시 10분. 미리 채운 기록의 체크한 때(그날 지금 시각의 30분 전)가 전날 밤이 되어도 그날 체크로 센다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-17T15:10:00Z'));
+      const token = await visitor();
+      const room = (await call('GET', '/me/room', token)).json<{
+        stars: number;
+        balance: number;
+        items: { kind: string; days: number }[];
+      }>();
+      expect(room).toMatchObject({ stars: 30, balance: 30 });
+      expect(room.items.map(({ kind, days }) => [kind, days]).sort()).toEqual([
+        ['pot', 14],
+        ['shelf', 10],
+        ['shoes', 6],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('시연 이웃은 저마다 다르게 꾸민 방이라 구경하면 그 방이 보이고, 방문자의 방은 꾸미지 않은 방이다', async () => {
     const token = await visitor();
     expect((await call('GET', '/me/room', token)).json()).toMatchObject({

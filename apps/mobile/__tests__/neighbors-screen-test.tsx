@@ -165,6 +165,22 @@ test('화면을 잰 뒤 건물을 그리고, 받은 불빛으로 창문을 켜�
   expect(tokens).toEqual(['Bearer session-1']);
 });
 
+test('창문 수를 누르면 설명을 띄우고, 설명이나 그 밖 어디를 눌러도 닫는다', async () => {
+  serve(building(true, true, false, true));
+  await renderNeighbors();
+  const pill = await screen.findByLabelText(count(2, 3));
+  await fireEvent.press(pill);
+  expect(screen.getByText(/놀러 갈 수 있어요/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '창문 설명 닫기' }));
+  expect(screen.queryByText(/놀러 갈 수 있어요/)).toBeNull();
+
+  await fireEvent.press(pill);
+  await fireEvent.press(
+    screen.getByTestId('help-backdrop', { includeHiddenElements: true }),
+  );
+  expect(screen.queryByText(/놀러 갈 수 있어요/)).toBeNull();
+});
+
 test('받기 전에는 모든 창문을 꺼진 채로 그리고 수를 보이지 않는다', async () => {
   serve(deferred().promise);
   await renderNeighbors();

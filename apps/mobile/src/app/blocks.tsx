@@ -47,7 +47,7 @@ export default function BlocksScreen() {
   async function unblock(member: api.BlockedMember) {
     const name = member.nickname ?? NO_NAME;
     const ok = await confirm(
-      `${name}님 차단을 풀까요?`,
+      `${name} 님 차단을 풀까요?`,
       '서로의 건물에 다시 들어올 수 있고, 내 방명록과 소식에서도 다시 보여요.',
       '풀기',
     );

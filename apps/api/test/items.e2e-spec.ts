@@ -1,5 +1,5 @@
 // 실제 MySQL로 모은 물건 목록이 지운 할 일·놓이지 않은 물건까지 주는지, 칸에 놓기·빼기·맞바꾸기가 한 칸에 하나만
-// 두는지, 칸 번호·다른 회원·한 번짜리 할 일을 막는지 확인한다
+// 두는지, 칸 번호·다른 회원·한 번짜리 할 일을 막는지, 자란 날 없이 지운 할 일의 물건은 같이 없어지고 지운 습관의 물건은 버릴 수 있는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DataSource, type Repository } from 'typeorm';
@@ -147,13 +147,14 @@ describe('모은 물건', () => {
         body: { slot: 0 },
         as: 'not-a-session',
       }),
+      await call('DELETE', '/me/items/1', { as: 'not-a-session' }),
     ]) {
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual({ error: 'unauthenticated' });
     }
   });
 
-  it('물건을 고른 할 일을 지운 것과 놓이지 않은 것까지 끝낸 날 수와 함께 주고, 응답을 저장하지 않게 한다', async () => {
+  it('물건을 고른 할 일을 지운 것과 놓이지 않은 것까지 자란 날 수와 함께 주고, 응답을 저장하지 않게 한다', async () => {
     const water = await create({
       title: '물 마시기',
       weekdays: EVERY_DAY,
@@ -247,6 +248,7 @@ describe('모은 물건', () => {
     expect(await slots()).toEqual([null, 0, 1, 0]);
 
     // 지운 할 일의 물건도 놓을 수 있다
+    await check(draw, '2026-11-18');
     expect((await call('DELETE', `/todos/${draw.id}`)).statusCode).toBe(204);
     await placed(draw, 0);
     expect(await slots()).toEqual([0, null, 1, 0]);
@@ -291,6 +293,78 @@ describe('모은 물건', () => {
       expect(res.json()).toEqual({ error: 'not-found' });
     }
     expect((await place(theirs, null)).statusCode).toBe(404);
+    expect((await items(other)).map(({ slot }) => slot)).toEqual([0]);
+  });
+
+  it('자란 날 없이 지운 할 일의 물건은 방 칸과 모은 물건에서 같이 없어지고, 지난 날 체크만 있어도 그렇다', async () => {
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
+    const stretch = await habit('스트레칭', 'pot');
+    const draw = await habit('그림 그리기', 'frame');
+    // 목요일에 수요일 일을 체크한다(지난 날 체크라 자라지 않는다)
+    vi.setSystemTime(new Date(WED_NOON.getTime() + DAY_MS));
+    await check(water, '2026-11-18');
+    for (const todo of [water, draw])
+      expect((await call('DELETE', `/todos/${todo.id}`)).statusCode).toBe(204);
+    expect((await items()).map(({ id }) => id)).toEqual([stretch.id]);
+    expect((await call('GET', '/me/room')).json<Room>().items).toEqual([
+      { kind: 'pot', slot: 1, days: 0 },
+    ]);
+    // 비운 칸에 새 물건이 들어간다
+    await habit('산책', 'pot');
+    expect(await slots()).toEqual([1, 0]);
+    // 다시 지워도 성공이고, 없어진 물건은 놓을 수 없다
+    expect((await call('DELETE', `/todos/${water.id}`)).statusCode).toBe(204);
+    expect((await place(water, 0)).statusCode).toBe(404);
+  });
+
+  it('지운 습관의 물건을 버리면 방 칸과 모은 물건에서 사라지고, 받은 별은 그대로다', async () => {
+    const draw = await habit('그림 그리기', 'frame');
+    await check(draw, '2026-11-18');
+    expect((await call('DELETE', `/todos/${draw.id}`)).statusCode).toBe(204);
+    expect(await slots()).toEqual([0]);
+
+    const res = await call('DELETE', `/me/items/${draw.id}`);
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect(await items()).toEqual([]);
+    expect((await call('GET', '/me/room')).json<Room>()).toMatchObject({
+      stars: 1,
+      items: [],
+    });
+    // 비운 칸에 새 물건이 들어가고, 버린 물건은 다시 버리거나 놓을 수 없다
+    await habit('사진 찍기', 'frame');
+    expect(await slots()).toEqual([0]);
+    expect((await call('DELETE', `/me/items/${draw.id}`)).statusCode).toBe(404);
+    expect((await place(draw, 0)).statusCode).toBe(404);
+  });
+
+  it('지우지 않은 할 일의 물건은 버리지 않고(409 not-deleted), 다른 회원의 물건·한 번짜리·없는 할 일은 404, 번호가 틀리면 400이다', async () => {
+    const water = await habit('물 마시기', 'pot');
+    let res = await call('DELETE', `/me/items/${water.id}`);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'not-deleted' });
+
+    const other = await member();
+    const theirs = await habit('책 읽기', 'shelf', other);
+    for (const [method, url] of [
+      ['PUT', `/todos/${theirs.id}/completions/2026-11-18`],
+      ['DELETE', `/todos/${theirs.id}`],
+    ] as const)
+      expect((await call(method, url, { as: other })).statusCode).toBe(204);
+    const once = await create({ title: '은행 가기', date: '2026-11-18' });
+    for (const id of [theirs.id, once.id, once.id + 100]) {
+      res = await call('DELETE', `/me/items/${id}`);
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'not-found' });
+    }
+    res = await call('DELETE', '/me/items/abc');
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'invalid-id' });
+    expect(await slots()).toEqual([0]);
     expect((await items(other)).map(({ slot }) => slot)).toEqual([0]);
   });
 

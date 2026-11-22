@@ -4,10 +4,12 @@
 // 형제인 덮개를 기준으로 하면 실패한다. 덮개는 틀을 가득 채우므로 틀 기준 자리가 곧 덮개 안 자리다.
 // 끝내거나 건너뛰면 기기에 회원마다 남겨 다시 띄우지 않는다
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { miniJar, spark, type Grid } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { Fragment, type RefObject, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth/auth-context';
+import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import { TAIL_H, TipBubble } from '../ui/tip-bubble';
@@ -28,7 +30,7 @@ type Step = {
   target: TutorialTargetName;
   // 가리키는 요소의 이름
   title: string;
-  // **로 감싼 말은 굵게 보인다
+  // **로 감싼 말은 굵게 보이고, [별]·[병]은 상태 알약과 같은 별·유리병 그림으로 보인다
   text: string;
 };
 
@@ -37,7 +39,7 @@ export const TUTORIAL: readonly Step[] = [
     route: '/',
     target: 'stats',
     title: '보유 별과 별빛 유리병',
-    text: '별 옆은 **보유 별**, 유리병 옆은 **별빛 유리병**에 모인 별이에요. **할 일을 하나 끝낼 때마다** 둘 다 하나씩 늘고, **아이템을 사면 보유 별만 줄어요.**',
+    text: '[별]은 **보유 별**, [병]은 **별빛 유리병**에 모인 별이에요. **할 일을 그날 끝낼 때마다** 둘 다 하나씩 늘고, **아이템을 사면 보유 별만 줄어요.**',
   },
   {
     route: '/',
@@ -49,7 +51,7 @@ export const TUTORIAL: readonly Step[] = [
     route: '/todos',
     target: 'todos-tab',
     title: '할 일',
-    text: '할 일을 **체크**하면 펫이 응원하고 **별을 하나** 받아요. **매일 하는 일**은 방의 물건도 키워 줘요.',
+    text: '할 일을 **그날 체크**하면 펫이 응원하고 **별을 하나** 받아요. **매일 하는 일**은 방의 물건도 키워 줘요.',
   },
   {
     route: '/neighbors',
@@ -70,6 +72,48 @@ export const TUTORIAL: readonly Step[] = [
     text: '**＋ 버튼으로 오늘 할 일을 더하고** 끝내 보세요. 내 방 유리병에 별이 하나 떨어져요!',
   },
 ];
+
+// 글 속 그림. 상태 알약과 같은 별·유리병이고, 화면 읽기 프로그램에는 그 이름으로 읽힌다.
+// 유리병은 글자 높이(약 16)에 맞게 조금 작게 그려 줄 높이를 늘리지 않는다
+const ICONS: Record<string, { grid: Grid; cell: number; name: string }> = {
+  '[별]': { grid: spark(5), cell: 3, name: '별' },
+  '[병]': { grid: miniJar(), cell: 1.5, name: '유리병' },
+};
+const ICON_TOKEN = /(\[별\]|\[병\])/;
+// 본문 글자 크기(local.text). 글 속 그림은 바닥이 글자의 기준선에 놓이는데 한글의 가운데는 기준선에서
+// 글자 크기의 약 0.36배 위라(프리텐다드 14px로 웹에서 잰 값 5px) 그림이 위로 떠 보인다. 그만큼 내려 가운데를 맞춘다
+const TEXT_SIZE = 14;
+
+function InlineIcon({ grid, cell }: { grid: Grid; cell: number }) {
+  const height = grid.length * PixelRatio.roundToNearestPixel(cell);
+  const drop = PixelRatio.roundToNearestPixel(height / 2 - TEXT_SIZE * 0.36);
+  return (
+    <View style={{ transform: [{ translateY: drop }] }}>
+      <PixelArt grid={grid} cell={cell} />
+    </View>
+  );
+}
+
+function withIcons(part: string) {
+  return part
+    .split(ICON_TOKEN)
+    .map((piece, n) =>
+      n % 2 ? (
+        <InlineIcon key={n} grid={ICONS[piece].grid} cell={ICONS[piece].cell} />
+      ) : (
+        piece
+      ),
+    );
+}
+
+// 화면 읽기 프로그램이 읽을 글(굵게 표시를 빼고 그림을 이름으로 바꾼다)
+function spoken(text: string): string {
+  return text
+    .replaceAll('**', '')
+    .split(ICON_TOKEN)
+    .map((piece, n) => (n % 2 ? ICONS[piece].name : piece))
+    .join('');
+}
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -180,10 +224,14 @@ export function TutorialOverlay({ frame }: Props) {
           <Text style={local.title} accessibilityRole="header">
             {now.title}
           </Text>
-          <Text style={local.text}>
+          <Text style={local.text} accessibilityLabel={spoken(now.text)}>
             {now.text.split('**').map((part, n) => (
               <Fragment key={n}>
-                {n % 2 ? <Text style={local.bold}>{part}</Text> : part}
+                {n % 2 ? (
+                  <Text style={local.bold}>{withIcons(part)}</Text>
+                ) : (
+                  withIcons(part)
+                )}
               </Fragment>
             ))}
           </Text>

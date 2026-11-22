@@ -225,7 +225,7 @@ export function GuestbookScreen({ room, owner }: Props) {
   function blocked({ name }: MenuMember) {
     if (guest)
       setNotice(
-        `${name}님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.`,
+        `${name} 님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.`,
       );
     else void load();
   }

@@ -39,7 +39,12 @@ export function HudButton({
       accessibilityRole="button"
       accessibilityLabel={unseen ? unseenLabel : label}
       onPress={onPress}
-      style={[hud.pill, local.button, { top }]}
+      style={({ pressed }) => [
+        hud.pill,
+        local.button,
+        { top },
+        pressed && hud.pillPressed,
+      ]}
     >
       <View>
         <PixelArt grid={icon} cell={2} />

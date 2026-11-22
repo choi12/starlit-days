@@ -1,6 +1,6 @@
-// 실제 MySQL로 내 방의 별 수가 끝낸 기록을 따라 늘고 줄며, 지운 할 일의 기록은 세고 다른 회원의 기록은 세지 않는지,
-// 방에 놓인 물건과 끝낸 날 수를 주는지, 방 꾸미기 아이템을 남은 별(모은 별 − 쓴 별)로 사고 산 아이템으로만 꾸민 방을 저장해
-// 내 방에 담는지(꾸미지 않았으면 기본 꾸미기), 동시에 사도 남은 별보다 많이 쓰지 않는지 확인한다
+// 실제 MySQL로 내 방의 별 수가 그날 체크를 따라 늘고 줄며(끝낸 날마다 10개까지, 지난 날 체크는 세지 않는다), 지운 할 일의 기록은 세고
+// 다른 회원의 기록은 세지 않는지, 방에 놓인 물건과 자란 날 수를 주는지, 방 꾸미기 아이템을 보유 별(받은 별 − 쓴 별)로 사고
+// 산 아이템으로만 꾸민 방을 저장해 내 방에 담는지(꾸미지 않았으면 기본 꾸미기), 동시에 사도 보유 별보다 많이 쓰지 않는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_ROOM_STYLE, type RoomStyle } from '@starlit-days/pixel-art';
@@ -110,13 +110,9 @@ describe('내 방', () => {
     return res.json<MyRoom>();
   }
 
-  // 그 회원이 지난날마다 하나씩 끝낸 기록 count개(별 count개)를 바로 넣는다. 끝낸 기록을 남기면 별이 되는 것은 위에서 따로 확인한다.
-  // 체크한 때는 at부터 하루씩 앞으로 늘어놓는다(하루 상한에 걸리지 않는다). sameDay면 모두 at에 체크한 것으로 넣는다
-  async function earn(
-    count: number,
-    as = token,
-    { at = new Date(), sameDay = false }: { at?: Date; sameDay?: boolean } = {},
-  ): Promise<void> {
+  // 그 회원이 지난날마다 하나씩 그날 끝낸 기록 count개(별 count개)를 바로 넣는다. 그날 체크가 별이 되는 것은 위에서 따로 확인한다.
+  // 끝낸 날이 하루에 하나라 하루 상한에 걸리지 않는다
+  async function earn(count: number, as = token): Promise<void> {
     const { userId } = await db
       .getRepository(UserSession)
       .findOneByOrFail({ tokenHash: hashToken(as) });
@@ -134,9 +130,8 @@ describe('내 방', () => {
       Array.from({ length: count }, (_, i) => ({
         todoId: identifiers[0].id as number,
         date: addDays('2026-01-01', i),
-        completedAt: sameDay
-          ? at
-          : new Date(at.getTime() - i * 24 * 60 * 60_000),
+        completedAt: now,
+        sameDay: true,
       })),
     );
   }
@@ -218,7 +213,7 @@ describe('내 방', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('끝낸 기록마다 별이 하나씩이고, 체크를 취소하면 그 별만 빠진다', async () => {
+  it('그날 체크마다 별이 하나씩이고, 체크를 취소하면 그 별만 빠진다', async () => {
     const water = await create({
       title: '물 마시기',
       weekdays: EVERY_DAY,
@@ -262,7 +257,72 @@ describe('내 방', () => {
     expect(await stars(other)).toBe(1);
   });
 
-  it('방에 놓인 물건마다 끝낸 날 수를 주고, 지운 할 일의 물건도 준다', async () => {
+  it('지난 날 체크는 별도 물건 자라기도 없고, 그날 체크를 취소한 뒤 다음 날 다시 체크해도 돌아오지 않는다', async () => {
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
+    const bank = await create({ title: '은행 가기', date: '2026-11-18' });
+    await check(water, '2026-11-18');
+    // 목요일에 수요일 일을 체크한다
+    vi.setSystemTime(new Date(WED_NOON.getTime() + DAY_MS));
+    await check(bank, '2026-11-18');
+    expect(await room()).toMatchObject({
+      stars: 1,
+      balance: 1,
+      items: [{ kind: 'pot', slot: 0, days: 1 }],
+    });
+
+    await check(water, '2026-11-18', false);
+    await check(water, '2026-11-18');
+    expect(await room()).toMatchObject({
+      stars: 0,
+      balance: 0,
+      items: [{ kind: 'pot', slot: 0, days: 0 }],
+    });
+  });
+
+  it('그날 체크는 끝낸 날마다 10개까지 별이 되고, 지운 할 일의 체크도 그 10개에 든다', async () => {
+    const todos = [];
+    for (let i = 0; i < 12; i++)
+      todos.push(await create({ title: `일 ${i}`, date: '2026-11-18' }));
+    for (const todo of todos) await check(todo, '2026-11-18');
+    expect((await call('DELETE', `/todos/${todos[0].id}`)).statusCode).toBe(
+      204,
+    );
+    expect(await room()).toMatchObject({ stars: 10, balance: 10 });
+
+    // 다음 날 2개를 더 끝내면 2개가 더 쌓인다
+    vi.setSystemTime(new Date(WED_NOON.getTime() + DAY_MS));
+    for (const title of ['산책', '빨래']) {
+      const todo = await create({ title, date: '2026-11-19' });
+      await check(todo, '2026-11-19');
+    }
+    expect(await room()).toMatchObject({ stars: 12, balance: 12 });
+  });
+
+  it('하루가 바뀌는 시각 전에 한 체크는 전날의 그날 체크다', async () => {
+    await users
+      .createQueryBuilder()
+      .update()
+      .set({ dayStartHour: 4 })
+      .execute();
+    const water = await create({
+      title: '물 마시기',
+      weekdays: EVERY_DAY,
+      item: 'pot',
+    });
+    // 목요일 새벽 2시(서울)는 아직 수요일이다
+    vi.setSystemTime(new Date('2026-11-18T17:00:00Z'));
+    await check(water, '2026-11-18');
+    expect(await room()).toMatchObject({
+      stars: 1,
+      items: [{ kind: 'pot', slot: 0, days: 1 }],
+    });
+  });
+
+  it('방에 놓인 물건마다 자란 날 수를 주고, 지운 할 일의 물건도 준다', async () => {
     const water = await create({
       title: '물 마시기',
       weekdays: EVERY_DAY,
@@ -326,39 +386,6 @@ describe('내 방', () => {
     expect((await room()).balance).toBe(2);
   });
 
-  it('보유 별은 실제로 체크한 때를 회원의 하루로 나눠 하루 10개까지만 쌓이고, 유리병의 별은 모두 센다', async () => {
-    // 수요일 정오(서울)에 12개, 지운 할 일까지 더해 같은 날 3개를 더 체크해도 그날은 10개다
-    await earn(12, token, { at: WED_NOON, sameDay: true });
-    await earn(3, token, { at: WED_NOON, sameDay: true });
-    await db
-      .createQueryBuilder()
-      .update(Todo)
-      .set({ deletedAt: WED_NOON })
-      .execute();
-    expect(await room()).toMatchObject({ stars: 15, balance: 10 });
-
-    // 다음 날 2개를 더 체크하면 2개가 더 쌓인다
-    const thursday = new Date(WED_NOON.getTime() + 24 * 60 * 60_000);
-    await earn(2, token, { at: thursday, sameDay: true });
-    expect(await room()).toMatchObject({ stars: 17, balance: 12 });
-
-    // 하루가 바뀌는 시각(새벽 4시) 전에 체크한 것은 전날로 센다. 목요일 새벽 2시(서울)의 3개는 수요일이라 더 쌓이지 않는다
-    await db
-      .createQueryBuilder()
-      .update(User)
-      .set({ dayStartHour: 4 })
-      .execute();
-    await earn(3, token, {
-      at: new Date('2026-11-18T17:00:00Z'),
-      sameDay: true,
-    });
-    expect(await room()).toMatchObject({ stars: 20, balance: 12 });
-
-    // 상한 넘게 모은 별로는 살 수 없다
-    expect((await buy('wall', 'mint')).statusCode).toBe(204);
-    expect((await room()).balance).toBe(9);
-  });
-
   it('이미 산 아이템은 다시 사도 204이고 별을 더 쓰지 않는다', async () => {
     await earn(3);
     expect((await buy('floor', 'walnut')).statusCode).toBe(204);
@@ -410,14 +437,14 @@ describe('내 방', () => {
     expect((await room()).balance).toBe(10);
   });
 
-  it('체크를 취소해 모은 별이 쓴 별보다 적어지면 남은 별은 0이고, 산 아이템은 그대로 꾸미는 데 쓴다', async () => {
+  it('체크를 취소해 받은 별이 쓴 별보다 적어지면 보유 별은 마이너스이고, 산 아이템은 그대로 꾸미는 데 쓴다', async () => {
     await earn(3);
     expect((await buy('wall', 'peach')).statusCode).toBe(204);
     // 끝낸 기록 하나가 지워졌다(체크 취소)
     await db.getRepository(TodoCompletion).delete({ date: '2026-01-01' });
     expect(await room()).toMatchObject({
       stars: 2,
-      balance: 0,
+      balance: -1,
       unlocks: [{ part: 'wall', name: 'peach' }],
     });
     const res = await call('PUT', '/me/room-style', {

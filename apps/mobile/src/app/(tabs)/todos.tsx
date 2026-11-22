@@ -11,6 +11,7 @@ import {
   type Grid,
   type RoomItemKind,
 } from '@starlit-days/pixel-art';
+import { DAILY_STAR_CAP } from '@starlit-days/shared';
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
@@ -25,7 +26,7 @@ import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
 import { CheckCheer, type CheerCue } from '../../pet/check-cheer';
-import { ALL_DONE_LINES, CHECK_LINES, petName, pickOne } from '../../pet/lines';
+import { ALL_DONE_LINES, checkLines, petName, pickOne } from '../../pet/lines';
 import * as api from '../../todos/api';
 import { dateLabel, repeatLabel, shortDateLabel } from '../../todos/dates';
 import { useTodoDay } from '../../todos/todo-day-context';
@@ -60,6 +61,8 @@ export default function TodosScreen() {
   const latest = useRef(0);
   // 받는 중인 목록 요청의 번호. 없으면 0이다
   const loading = useRef(0);
+  // 저장 중인 체크 수. 모두 저장한 뒤에 한 번 다시 받는다(먼저 끝난 저장 뒤에 받으면 아직 저장하지 않은 체크가 되돌아 보인다)
+  const saving = useRef(0);
 
   async function fetchDay(): Promise<api.TodoDay> {
     // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다. 아직 고르지 않은 단계가 있으면 그 화면으로 간다
@@ -111,18 +114,23 @@ export default function TodosScreen() {
     return () => subscription.remove();
   }, []);
 
-  // 체크는 바로 바꿔 보이고, 실패하면 다시 받아 맞춘다
+  // 체크는 바로 바꿔 보이고, 저장한 뒤 다시 받아 그날 체크·받은 별을 서버와 맞춘다
+  // (목록에 없는 지운 할 일의 그날 체크도 하루 10개에 들고, 앞 체크를 취소하면 다음 체크가 별을 받는다). 실패해도 다시 받아 맞춘다
   async function toggle(todo: api.Todo) {
     if (!day) return;
     const { date } = day;
     const done = !todo.done;
+    // 오늘 날짜의 체크만 그날 체크라 물건이 자라고, 그날 별을 받은 체크가 10개보다 적으면 별도 받는다
+    const sameDay = done && date === day.today;
+    const star =
+      sameDay && day.todos.filter((item) => item.star).length < DAILY_STAR_CAP;
     if (done) {
       // 오늘 할 일을 이 체크로 모두 끝냈으면 다 끝낸 말을 한다
       const allDone =
         date === day.today &&
         day.todos.every((item) => item.id === todo.id || item.done);
       const line = pickOne(
-        allDone ? ALL_DONE_LINES : CHECK_LINES,
+        allDone ? ALL_DONE_LINES : checkLines(date === day.today, star),
         lastLine.current,
       );
       lastLine.current = line;
@@ -138,19 +146,23 @@ export default function TodosScreen() {
         ? {
             ...current,
             todos: current.todos.map((item) =>
-              item.id === todo.id ? { ...item, done } : item,
+              item.id === todo.id ? { ...item, done, sameDay, star } : item,
             ),
           }
         : current,
     );
+    saving.current++;
     try {
       await withSession((token) => api.setTodoDone(token, todo.id, date, done));
-      if (stale) await load();
     } catch (caught) {
       if (isUnauthenticated(caught)) return;
       await load();
       setError(errorMessage(caught));
+      return;
+    } finally {
+      saving.current--;
     }
+    if (saving.current === 0) await load();
   }
 
   // 지난 할 일 칸의 버튼들. 끝나면 목록을 다시 받고, 해냈는지 돌려준다
@@ -186,6 +198,8 @@ export default function TodosScreen() {
   const isToday = day?.date === day?.today;
   // 앞으로 올 날은 그날이 되어야 체크한다
   const canCheck = !!day && day.date <= day.today;
+  // 오늘이나 앞으로 올 날이면 그날 체크로 보상(별·물건 자라기)을 받는다
+  const rewarding = !!day && day.date >= day.today;
   const remaining = day?.todos.filter((todo) => !todo.done) ?? [];
   const finished = day?.todos.filter((todo) => todo.done) ?? [];
 
@@ -201,7 +215,7 @@ export default function TodosScreen() {
           aria-checked={todo.done}
           aria-disabled={!canCheck}
           disabled={!canCheck}
-          onPress={() => toggle(todo)}
+          onPress={() => void toggle(todo)}
           style={local.checkTarget}
         >
           <View
@@ -227,8 +241,8 @@ export default function TodosScreen() {
             <Text style={local.repeat}>{repeatLabel(todo.weekdays)}</Text>
           )}
         </Pressable>
-        {/* 끝낸 일에는 받은 별을, 키우는 물건이 있으면 그 물건을 보상으로 보인다 */}
-        {todo.done && (
+        {/* 별을 받은 체크에는 받은 별을, 키우는 물건이 있으면 그 물건을 보상으로 보인다 */}
+        {todo.star && (
           <View
             style={local.earned}
             accessible
@@ -246,14 +260,17 @@ export default function TodosScreen() {
                 cell={fitCell(THUMB - 6, artSize(ITEM_ARTS[todo.item]), 2)}
               />
             </View>
-            {/* 이름표는 그림보다 넓을 수 있어(「자랐어요」) 그림보다 넓은 띠 가운데에 둔다. 띠가 없으면 Android는 그림 폭에서 글자를 줄바꿈한다 */}
-            <View style={local.rewardTagBand}>
-              <View style={local.rewardTag}>
-                <Text style={local.rewardTagText}>
-                  {todo.done ? '자랐어요' : '보상'}
-                </Text>
+            {/* 이름표는 그림보다 넓을 수 있어(「자랐어요」) 그림보다 넓은 띠 가운데에 둔다. 띠가 없으면 Android는 그림 폭에서 글자를 줄바꿈한다.
+                그날 체크로만 자라서, 지난 날에는 끝내지 않았으면 「보상」을, 지난 날 체크면 「자랐어요」를 붙이지 않는다 */}
+            {(todo.done ? todo.sameDay : rewarding) && (
+              <View style={local.rewardTagBand}>
+                <View style={local.rewardTag}>
+                  <Text style={local.rewardTagText}>
+                    {todo.done ? '자랐어요' : '보상'}
+                  </Text>
+                </View>
               </View>
-            </View>
+            )}
           </View>
         )}
       </View>
@@ -443,14 +460,16 @@ export default function TodosScreen() {
           accessibilityRole="button"
           accessibilityLabel="할 일 더하기"
           onPress={() => router.push('/todos/new')}
-          style={({ pressed }) => [
-            local.fab,
-            { bottom: tabSpace },
-            pressed && local.fabPressed,
-            pressed && { bottom: tabSpace - 5 },
-          ]}
+          style={[local.fab, { bottom: tabSpace }]}
         >
-          <PixelArt grid={PLUS} cell={3} />
+          {({ pressed }) => (
+            <>
+              <View style={local.fabShadow} />
+              <View style={[local.fabFace, pressed && local.fabFacePressed]}>
+                <PixelArt grid={PLUS} cell={3} />
+              </View>
+            </>
+          )}
         </Pressable>
       )}
       {kind && (
@@ -616,21 +635,34 @@ const local = StyleSheet.create({
     color: colors.ink,
   },
   // 오른쪽 아래 떠 있는 크림 동그라미 ＋. 누르면 아래 그림자만큼 내려앉는다
+  // 동그란 ＋ 단추. 아래 테두리로 그림자를 두면 iOS가 동그라미 아래를 평평한 띠로 잘라 그려서,
+  // 같은 크기의 그림자 동그라미를 5 아래에 깔고 누르면 크림 동그라미가 그 위로 내려앉는다
   fab: {
     position: 'absolute',
     right: 20,
     width: 60,
     height: 65,
+  },
+  fabShadow: {
+    position: 'absolute',
+    top: 5,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: colors.creamShadow,
+  },
+  fabFace: {
+    position: 'absolute',
+    top: 0,
+    width: 60,
+    height: 60,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 30,
     backgroundColor: colors.cream,
-    borderBottomWidth: 5,
-    borderBottomColor: colors.creamShadow,
   },
-  fabPressed: {
-    height: 60,
-    borderBottomWidth: 0,
+  fabFacePressed: {
+    top: 5,
   },
   // 노트 종이와 위로 비어져 나온 스프링 고리
   paperWrap: {

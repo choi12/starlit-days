@@ -86,7 +86,7 @@ test('「신고하기」를 누르면 사유 7개가 나오고, 고르면 그 �
   expect(
     screen.getByText('신고했어요. 확인한 뒤 규칙에 따라 조치해요.'),
   ).toBeOnTheScreen();
-  expect(screen.getByText('별빛님을 차단할까요?')).toBeOnTheScreen();
+  expect(screen.getByText('별빛 님을 차단할까요?')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: '괴롭힘·위협' })).toBeNull();
   expect(onClose).not.toHaveBeenCalled();
 });
@@ -100,7 +100,7 @@ test('신고한 뒤 「차단하기」는 확인 창을 거쳐 같은 자리로 
 
   await act(async () => fireEvent.press(button('차단하기')));
   expect(mockConfirm).toHaveBeenCalledWith(
-    '별빛님을 차단할까요?',
+    '별빛 님을 차단할까요?',
     expect.any(String),
     '차단하기',
   );
@@ -213,7 +213,7 @@ describe('친구 끊기', () => {
 
     await act(() => fireEvent.press(button('친구 끊기')));
     expect(mockConfirm).toHaveBeenCalledWith(
-      '별빛님과 친구를 끊을까요?',
+      '별빛 님과 친구를 끊을까요?',
       '서로의 친구 목록에서 빠져요. 상대에게는 알리지 않아요.',
       '끊기',
     );

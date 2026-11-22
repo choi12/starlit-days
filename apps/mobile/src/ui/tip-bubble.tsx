@@ -1,6 +1,13 @@
-// 장면 위에 뜨는 크림 말풍선(설명·이름표·안내). 둥근 판에 부드러운 그림자를 두고, 위나 아래로 작은 마름모 꼬리가 나와 가리키는 것을 짚는다
+// 장면 위에 뜨는 크림 말풍선(설명·이름표·안내). 둥근 판에 부드러운 그림자를 두고, 위나 아래로 작은 마름모 꼬리가 나와 가리키는 것을 짚는다.
+// 설명 말풍선 밖을 누르면 닫는 투명한 판(HelpBackdrop)도 둔다
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { colors, fonts } from './styles';
 import { Text } from './text';
 
@@ -16,6 +23,22 @@ type Props = {
   tailX: number;
   style?: StyleProp<ViewStyle>;
 };
+
+// 설명 말풍선이 떠 있는 동안 그 아래 화면 전체에 까는 투명한 판. 말풍선 밖 어디를 눌러도 설명이 닫힌다.
+// 말풍선에 닫기 버튼 이름이 있어 화면 읽기 프로그램과 키보드 이동에서는 뺀다
+export function HelpBackdrop({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      testID="help-backdrop"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      focusable={false}
+      onPress={onPress}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+}
 
 export function TipBubble({ children, tail, tailX, style }: Props) {
   const tailStyle = {

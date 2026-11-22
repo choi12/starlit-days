@@ -29,6 +29,11 @@ export const hud = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  // 장면 위 알약 버튼을 누르는 동안. 그림자 없이 납작한 알약이라 조금 짙어지고 작아져 눌린 것을 알린다
+  pillPressed: {
+    backgroundColor: colors.overlayPressed,
+    transform: [{ scale: 0.95 }],
+  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

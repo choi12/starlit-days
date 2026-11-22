@@ -271,7 +271,7 @@ describe('손님', () => {
     );
 
     expect(mockConfirm).toHaveBeenCalledWith(
-      '콩떡님을 차단할까요?',
+      '콩떡 님을 차단할까요?',
       expect.any(String),
       '차단하기',
     );
@@ -281,7 +281,7 @@ describe('손님', () => {
     ]);
     expect(calls[1].body).toEqual({ guestbookEntryId: 11 });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '콩떡님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.',
+      '콩떡 님을 차단했어요. 이 방명록은 방 주인의 것이라 글은 그대로 보여요.',
     );
     expect(screen.getByText('방 예뻐요')).toBeOnTheScreen();
   });

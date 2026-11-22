@@ -33,6 +33,8 @@ const todo = (id: number, done: boolean) => ({
   weekdays: null,
   item: null,
   done,
+  sameDay: done,
+  star: done,
 });
 
 beforeEach(() => {

@@ -244,6 +244,7 @@ describe('친구', () => {
       todoId: identifiers[0].id as number,
       date: TODAY,
       completedAt: now,
+      sameDay: true,
     });
   }
 
