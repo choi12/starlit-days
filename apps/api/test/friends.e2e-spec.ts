@@ -305,6 +305,8 @@ describe('친구', () => {
     for (const [method, url] of [
       ['PUT', '/me/neighbors/0/friend-request'],
       ['PUT', `/rooms/${bearKey}/friend-request`],
+      ['DELETE', '/me/neighbors/0/friend-request'],
+      ['DELETE', `/rooms/${bearKey}/friend-request`],
       ['GET', '/me/friends'],
       ['PUT', '/me/friends/seen'],
       ['DELETE', `/me/friends/${bearKey}`],
@@ -487,6 +489,29 @@ describe('친구', () => {
     // 취소한 신청은 서로 신청한 것으로 치지 않는다
     expect(await requested({ member: me }, bearToken)).toBe('sent');
     expect(await requestRows()).toEqual([`${me}→${bear}C`, `${bear}→${me}`]);
+  });
+
+  it('방 화면(건물 칸·방 열쇠)에서 보낸 신청을 취소하고, 보낸 신청이 없으면 404다', async () => {
+    await requested({ slot: 0 });
+    let res = await call('DELETE', '/me/neighbors/0/friend-request');
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await requestRows()).toEqual([`${me}→${bear}C`]);
+    expect((await list(bearToken)).received).toEqual([]);
+    expect(await relation(bear)).toBe('none');
+    res = await call('DELETE', '/me/neighbors/0/friend-request');
+    expect(res.statusCode).toBe(404);
+
+    // 다시 보내면 같은 줄이 살아나고, 열쇠로도 취소한다
+    expect(await requested({ member: bear })).toBe('sent');
+    res = await call('DELETE', `/rooms/${await key(bear)}/friend-request`);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await relation(bear)).toBe('none');
+
+    // 상대가 보낸 신청은 내가 방 화면에서 취소할 수 없다
+    expect(await requested({ member: me }, bearToken)).toBe('sent');
+    res = await call('DELETE', `/rooms/${await key(bear)}/friend-request`);
+    expect(res.statusCode).toBe(404);
+    expect(await relation(bear)).toBe('received');
   });
 
   it('없는 자리·내 방·남의 신청·형식이 틀린 번호는 404다', async () => {

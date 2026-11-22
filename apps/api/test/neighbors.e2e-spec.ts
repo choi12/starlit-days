@@ -260,8 +260,8 @@ describe('이웃 건물', () => {
     const building = res.json<Building>();
     expect(building.neighbors).toHaveLength(BUILDING_NEIGHBORS);
     expect(building.neighbors.slice(0, 2)).toEqual([
-      { lit: false },
-      { lit: false },
+      { lit: false, nickname: '이웃', avatar: DEFAULT_AVATARS.f },
+      { lit: false, nickname: '이웃', avatar: DEFAULT_AVATARS.f },
     ]);
     expect(building.neighbors.slice(2).every((w) => w === null)).toBe(true);
     expect([...(await placements()).keys()]).toEqual([0, 1]);
@@ -327,6 +327,27 @@ describe('이웃 건물', () => {
     expect(await lit(deleted)).toBe(true);
     expect(await lit(noDay)).toBe(false);
     expect(building.neighbors.filter((w) => w !== null)).toHaveLength(7);
+  });
+
+  it('이웃 창문마다 그 이웃의 지금 닉네임과 모습을 주고, 내 창문과 회원 번호는 주지 않는다', async () => {
+    const star = await member({ nickname: '별빛' });
+    const moon = await member({ nickname: '달빛' });
+    let building = await view();
+    expect((await windowOf(building, star))?.nickname).toBe('별빛');
+    expect((await windowOf(building, moon))?.nickname).toBe('달빛');
+    expect((await windowOf(building, star))?.avatar).toEqual(DEFAULT_AVATARS.f);
+    expect(building.mine).toEqual({ lit: false });
+
+    await users.update({ id: star }, { nickname: '새벽별' });
+    building = await refresh();
+    expect((await windowOf(building, star))?.nickname).toBe('새벽별');
+    for (const window of building.neighbors)
+      if (window)
+        expect(Object.keys(window).sort()).toEqual([
+          'avatar',
+          'lit',
+          'nickname',
+        ]);
   });
 
   it('탈퇴한 이웃의 칸은 같은 자리에서 새 후보로 바꾸고, 다른 이웃은 그대로 둔다', async () => {

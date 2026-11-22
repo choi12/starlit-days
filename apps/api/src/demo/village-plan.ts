@@ -1,11 +1,18 @@
-// 체험 마을에 넣을 시연 이웃과 방문자의 2주치 기록을 정하는 순수 함수와 그 문구. 저장은 DemoService가 한다
+// 체험 마을에 넣을 시연 이웃(모습·방 꾸미기 포함)과 방문자의 2주치 기록을 정하는 순수 함수와 그 문구. 저장은 DemoService가 한다
 import {
   type Avatar,
   BOTTOM_COLORS,
   COLORS,
+  DEFAULT_ROOM_STYLE,
   PET_KINDS,
+  ROOM_CURTAINS,
+  ROOM_FLOORS,
   ROOM_ITEM_KINDS,
+  ROOM_PATTERNS,
+  ROOM_RUGS,
+  ROOM_WALLS,
   type RoomItemKind,
+  type RoomStyle,
   SHOES_NAMES,
   SKINS,
   WARDROBE,
@@ -93,6 +100,7 @@ export interface PlannedTodo {
 export interface PlannedBot {
   nickname: string;
   avatar: Avatar;
+  style: RoomStyle;
   // 가입한 날
   joined: string;
   todos: PlannedTodo[];
@@ -121,6 +129,24 @@ export function planVillage(today: string, random: () => number): VillagePlan {
   const pick = <T>(list: readonly T[]): T =>
     list[Math.floor(random() * list.length)];
   const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
+  // 시연 이웃의 방 꾸미기는 서로 다르고, 벽은 방문자의 꾸미지 않은 방과 다르다(구경할 때 방마다 달라 보이게)
+  const walls = keys(ROOM_WALLS).filter((w) => w !== DEFAULT_ROOM_STYLE.wall);
+  const usedStyles = new Set<string>();
+  const roomStyle = (): RoomStyle => {
+    for (;;) {
+      const style: RoomStyle = {
+        wall: pick(walls),
+        pattern: pick(keys(ROOM_PATTERNS)),
+        floor: pick(keys(ROOM_FLOORS)),
+        rug: pick(keys(ROOM_RUGS)),
+        curtain: pick(keys(ROOM_CURTAINS)),
+      };
+      const key = Object.values(style).join();
+      if (usedStyles.has(key)) continue;
+      usedStyles.add(key);
+      return style;
+    }
+  };
 
   const bots = BOT_NICKNAMES.map((nickname, i): PlannedBot => {
     const sex = random() < 0.5 ? 'm' : 'f';
@@ -138,6 +164,7 @@ export function planVillage(today: string, random: () => number): VillagePlan {
       shoesColor: pick(keys(COLORS)),
       pet: pick(keys(PET_KINDS)),
     };
+    const style = roomStyle();
     const pastDays = BOT_PAST_DAYS[i % BOT_PAST_DAYS.length];
     const start = addDays(today, -pastDays);
     // 앞으로 7일(오늘 포함) 가운데 창문이 켜지는 날. 친구는 친구 목록에서 처음 볼 때 불이 켜져 있게 오늘은 늘 켠다
@@ -171,6 +198,7 @@ export function planVillage(today: string, random: () => number): VillagePlan {
     return {
       nickname,
       avatar,
+      style,
       joined: addDays(start, -Math.floor(random() * 6)),
       todos,
     };

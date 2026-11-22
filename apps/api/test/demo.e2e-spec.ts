@@ -1,4 +1,4 @@
-// 실제 MySQL로 웹 체험판의 「체험해 보기」가 방문자만의 체험 마을(시연 이웃과 2주치 기록)을 만들고, 마을끼리·실제 회원과
+// 실제 MySQL로 웹 체험판의 「체험해 보기」가 방문자만의 체험 마을(저마다 꾸민 방의 시연 이웃과 2주치 기록)을 만들고, 마을끼리·실제 회원과
 // 서로 만나지 않으며, 7일 지난 마을을 지우고, 설정과 횟수 제한을 지키는 것을 확인한다
 import { ConfigService } from '@nestjs/config';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
@@ -7,9 +7,11 @@ import {
   type Avatar,
   BUILDING_NEIGHBORS,
   DEFAULT_AVATARS,
+  DEFAULT_ROOM_STYLE,
+  type RoomStyle,
 } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
-import { DataSource, type Repository } from 'typeorm';
+import { DataSource, In, type Repository } from 'typeorm';
 import {
   afterAll,
   beforeAll,
@@ -29,6 +31,8 @@ import {
 import { DEMO_DAILY_VILLAGES } from '../src/demo/demo.service.js';
 import { FRIEND_SECRET_LINE, VISITOR_TODOS } from '../src/demo/village-plan.js';
 import { Report } from '../src/reports/report.entity.js';
+import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
+import { UserRoomUnlock } from '../src/rooms/user-room-unlock.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
@@ -248,6 +252,77 @@ describe('체험 마을', () => {
       received: [expect.objectContaining({ nickname: expect.any(String) })],
       sent: [],
     });
+  });
+
+  it('시연 이웃은 저마다 다르게 꾸민 방이라 구경하면 그 방이 보이고, 방문자의 방은 꾸미지 않은 방이다', async () => {
+    const token = await visitor();
+    expect((await call('GET', '/me/room', token)).json()).toMatchObject({
+      style: DEFAULT_ROOM_STYLE,
+    });
+
+    const { id } = (await call('GET', '/me', token)).json<{ id: number }>();
+    const { villageId } = await users.findOneByOrFail({ id });
+    const members = await users.findBy({ villageId: villageId ?? undefined });
+    const rows = await db
+      .getRepository(UserRoomStyle)
+      .findBy({ userId: In(members.map((m) => m.id)) });
+    // 방문자 말고 모두(시연 이웃) 꾸민 방이 있고 서로 다르다
+    expect(rows.map((row) => row.userId).sort()).toEqual(
+      members
+        .map((m) => m.id)
+        .filter((memberId) => memberId !== id)
+        .sort(),
+    );
+    const styleOf = (row: UserRoomStyle): RoomStyle => ({
+      wall: row.wall,
+      pattern: row.pattern,
+      floor: row.floor,
+      rug: row.rug,
+      curtain: row.curtain,
+    });
+    expect(new Set(rows.map((row) => JSON.stringify(styleOf(row)))).size).toBe(
+      rows.length,
+    );
+
+    const bot = await botOf(token);
+    const visit = await call('POST', `/rooms/${bot.roomKey}/visits`, token);
+    expect(visit.statusCode).toBe(200);
+    const style = visit.json<{ style: RoomStyle }>().style;
+    expect(style).toEqual(
+      styleOf(rows.find((row) => row.userId === bot.id) as UserRoomStyle),
+    );
+    expect(style.wall).not.toBe(DEFAULT_ROOM_STYLE.wall);
+  });
+
+  it('방문자는 산 아이템 없이 시작하고, 미리 채운 별로 아이템을 사서 꾸민다', async () => {
+    const token = await visitor();
+    const before = (await call('GET', '/me/room', token)).json<{
+      stars: number;
+      balance: number;
+      unlocks: unknown[];
+    }>();
+    expect(before.unlocks).toEqual([]);
+    expect(before.balance).toBe(before.stars);
+    expect(
+      (
+        await call('POST', '/me/room-style/unlocks', token, {
+          part: 'wall',
+          name: 'mint',
+        })
+      ).statusCode,
+    ).toBe(204);
+    const style = { ...DEFAULT_ROOM_STYLE, wall: 'mint' };
+    expect((await call('PUT', '/me/room-style', token, style)).statusCode).toBe(
+      204,
+    );
+    expect((await call('GET', '/me/room', token)).json()).toMatchObject({
+      stars: before.stars,
+      balance: before.stars - 3,
+      unlocks: [{ part: 'wall', name: 'mint' }],
+      style,
+    });
+    // 시연 이웃은 아이템을 사지 않고 꾸민 방만 있다
+    expect(await db.getRepository(UserRoomUnlock).count()).toBe(1);
   });
 
   it('방문자의 할 일 제목이 미리 채워져 있다', async () => {

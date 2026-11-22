@@ -1,9 +1,14 @@
-// 실제 MySQL로 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하면 주인의 방(모습·별·놓인 물건)을 주고 방 주인의 하루로
+// 실제 MySQL로 「이웃」 탭 건물의 칸 번호로 이웃 방을 구경하면 주인의 방(모습·별·놓인 물건·꾸민 방)을 주고 방 주인의 하루로
 // 방문을 하루 한 줄 남기는지, 응원이 하루 한 번이고 다음 날 다시 되는지, 내 건물에 없는 칸은 볼 수 없는지,
 // 방 열쇠로는 내 건물에 없는 이웃의 방도 같이 구경·응원하는지(없는·내 열쇠는 404), 탈퇴하면 방문 기록이 같이 지워지는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import {
+  BUILDING_NEIGHBORS,
+  DEFAULT_AVATARS,
+  DEFAULT_ROOM_STYLE,
+  type RoomStyle,
+} from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -21,6 +26,7 @@ import { hashToken, newToken } from '../src/common/tokens.js';
 import type { NeighborRoom } from '../src/neighbors/neighbor-rooms.service.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
+import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
@@ -223,13 +229,27 @@ describe('이웃 방 구경·응원', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('구경하면 주인의 모습·닉네임·별 수·놓인 물건을 주고, 회원 번호와 펫 이름은 주지 않으며, 방문을 한 줄 남긴다', async () => {
+  it('구경하면 주인의 모습·닉네임·별 수·놓인 물건·꾸민 방을 주고, 회원 번호와 펫 이름은 주지 않으며, 방문을 한 줄 남긴다', async () => {
     const owner = await member({ nickname: '별빛' });
     await grow(owner, ['2026-11-16', '2026-11-17', '2026-11-18']);
     await db.getRepository(UserPetName).insert({
       userId: owner,
       pet: 'bear',
       name: '보리',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const style: RoomStyle = {
+      wall: 'peach',
+      pattern: 'stripe',
+      floor: 'cherry',
+      rug: 'cream',
+      curtain: 'mint',
+    };
+    // 아이템을 사고 꾸미는 요청은 내 방 테스트에서 따로 확인한다
+    await db.getRepository(UserRoomStyle).insert({
+      userId: owner,
+      ...style,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -240,6 +260,7 @@ describe('이웃 방 구경·응원', () => {
       nickname: '별빛',
       stars: 3,
       items: [{ kind: 'pot', slot: 1, days: 3 }],
+      style,
       cheered: false,
       friend: 'none',
     });
@@ -367,6 +388,7 @@ describe('이웃 방 구경·응원', () => {
       nickname: '별빛',
       stars: 2,
       items: [{ kind: 'pot', slot: 1, days: 2 }],
+      style: DEFAULT_ROOM_STYLE,
       cheered: false,
       friend: 'none',
     });

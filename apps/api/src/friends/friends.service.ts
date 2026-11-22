@@ -212,6 +212,16 @@ export class FriendsService {
     if (!affected) throw new NotFoundException({ error: 'not-found' });
   }
 
+  // 방 화면에서 그 회원에게 보낸 취소하지 않은 신청을 취소한다. 보낸 신청이 없으면(친구가 됐거나 이미 취소했으면) 404다
+  async cancelTo(userId: number, otherId: number): Promise<void> {
+    const { affected } = await this.dataSource.manager.update(
+      FriendRequest,
+      { requesterId: userId, recipientId: otherId, canceledAt: IsNull() },
+      { canceledAt: new Date() },
+    );
+    if (!affected) throw new NotFoundException({ error: 'not-found' });
+  }
+
   // 친구를 끊는다(두 줄을 지운다). 친구가 아니면 404이고, 상대에게는 알리지 않는다
   async unfriend(userId: number, roomKey: string): Promise<void> {
     const { manager } = this.dataSource;

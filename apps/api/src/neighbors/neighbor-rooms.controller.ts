@@ -2,6 +2,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -67,6 +68,16 @@ export class NeighborRoomsController {
     @Param('slot') slot: string,
   ): Promise<{ status: 'sent' | 'friends' }> {
     return this.rooms.requestFriend(userId, { slot: slotOf(slot) });
+  }
+
+  // 방 화면의 「신청 취소」. 보낸 신청이 없으면 404다
+  @Delete('friend-request')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelFriendRequest(
+    @CurrentUserId() userId: number,
+    @Param('slot') slot: string,
+  ): Promise<void> {
+    return this.rooms.cancelFriendRequest(userId, { slot: slotOf(slot) });
   }
 
   @Get('guestbook')
