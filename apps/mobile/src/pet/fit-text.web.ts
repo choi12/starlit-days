@@ -30,7 +30,15 @@ export function useFitText(text: string): FitText {
     textProps: {
       onLayout: (event: LayoutChangeEvent) => {
         const node = (event.nativeEvent as { target?: unknown }).target;
-        if (node instanceof Node) remember(breakLines(lineTexts(node)));
+        if (!(node instanceof Element)) return;
+        const measure = () => {
+          if (node.isConnected) remember(breakLines(lineTexts(node)));
+        };
+        // 글꼴은 글자 묶음 조각으로 받는다(fonts.web.ts). 조각이 오기 전에 재면 브라우저 글꼴로 나눈 줄이 남으니,
+        // 이 말을 그리는 조각을 받은 뒤에 잰다
+        const font = getComputedStyle(node).font;
+        if (!font || document.fonts.check(font, text)) measure();
+        else document.fonts.load(font, text).then(measure, measure);
       },
     },
   };

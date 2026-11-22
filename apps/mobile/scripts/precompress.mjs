@@ -10,16 +10,8 @@ if (!dir) {
   process.exit(1);
 }
 
-// PNG 같은 이미지는 이미 압축돼 있어 줄지 않는다
-const COMPRESSIBLE = new Set([
-  '.html',
-  '.js',
-  '.json',
-  '.css',
-  '.svg',
-  '.ttf',
-  '.otf',
-]);
+// PNG 같은 이미지와 웹 글꼴(WOFF2)은 이미 압축돼 있어 줄지 않는다
+const COMPRESSIBLE = new Set(['.html', '.js', '.json', '.css', '.svg']);
 
 let before = 0;
 let after = 0;
