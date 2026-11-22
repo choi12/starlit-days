@@ -289,6 +289,28 @@ const LETTER_ROWS = [
 export const letter = (): Grid =>
   sprite(13, 10, [layer(0, LETTER_ROWS)], { c: '#fff4dc' }, null);
 
+// 내 방 위 꾸미기 버튼의 스탠드 조명과 안락의자 16×10. 편지·방명록 아이콘과 같은 크림에 연보라 그림자(윤곽선 없음)
+const DECORATE_ROWS = [
+  '.ccc............',
+  'ccccc...wwwwww..',
+  'lllll..wccccccc.',
+  '..l....cccccccc.',
+  '..l...w.cccccc.w',
+  '..l...cw......wc',
+  '..l...cssssssssc',
+  '..l...cllllllllc',
+  '..l...llllllllll',
+  '.lll...l......l.',
+];
+export const decorateIcon = (): Grid =>
+  sprite(
+    16,
+    10,
+    [layer(0, DECORATE_ROWS)],
+    { c: '#fff4dc', w: '#fffdf6', s: '#c9c3e0', l: '#9c8fe0' },
+    null,
+  );
+
 // 새 소식·새 방명록 글이 있을 때 편지(소식 버튼)·말풍선(「방명록」 버튼) 오른쪽 위에 겹치는 빨간 점 4×4
 export const newsDot = (): Grid =>
   sprite(

@@ -17,6 +17,7 @@ import {
   WARDROBE,
   avatarPerson,
   bubbleTail,
+  decorateIcon,
   glassJar,
   guestbookIcon,
   heart,
@@ -487,6 +488,19 @@ test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
   ])
     assert.equal(g[y][x], null);
   assert.equal(g.flat().filter((c) => c !== null).length, 12);
+});
+
+test('꾸미기 버튼의 스탠드와 안락의자는 16×10칸에 빠진 색이 없고, 의자는 좌우가 대칭이며 편지와 같은 크림을 쓴다', () => {
+  const g = decorateIcon();
+  assert.equal(g.length, 10);
+  g.forEach((row, y) => {
+    assert.equal(row.length, 16, `${y}줄 폭`);
+    for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
+    // 의자는 오른쪽 10칸이다
+    const chair = row.slice(6).map((c) => c !== null);
+    assert.deepEqual(chair, [...chair].reverse(), `${y}줄 의자 좌우`);
+  });
+  assert.ok(g.flat().includes(letter()[0][0]), '편지와 같은 크림');
 });
 
 test('방명록 말풍선·놀러 옴 집·휴지통·자물쇠는 정한 크기에 빠진 색이 없고, 집·휴지통·자물쇠는 좌우가 대칭이다', () => {
