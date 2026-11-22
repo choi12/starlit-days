@@ -17,8 +17,6 @@ import {
   WARDROBE,
   avatarPerson,
   bubbleTail,
-  friendIcon,
-  gear,
   glassJar,
   guestbookIcon,
   heart,
@@ -455,18 +453,6 @@ test('떨어지는 별은 병목에서 쌓일 자리 바로 위까지 점점 빠
   assert.deepEqual(starJar(JAR_CAPACITY, [8, 1]), starJar(JAR_CAPACITY));
 });
 
-test('설정 톱니바퀴는 13×13칸에 위아래·좌우가 대칭이고 가운데가 비어 있다', () => {
-  const g = gear();
-  assert.equal(g.length, 13);
-  g.forEach((row, y) => {
-    assert.equal(row.length, 13, `${y}줄 폭`);
-    assert.deepEqual(row, [...row].reverse(), `${y}줄 좌우`);
-    assert.deepEqual(row, g[12 - y], `${y}줄 위아래`);
-    for (const c of row) assert.notEqual(c, MISSING, `${y}줄 빠진 색`);
-  });
-  assert.equal(g[6][6], null);
-});
-
 test('소식 편지는 13×10칸에 좌우가 대칭이고, 덮개 선만 비어 있고 테두리는 채워져 있다', () => {
   const g = letter();
   assert.equal(g.length, 10);
@@ -503,10 +489,9 @@ test('새 소식 점은 4×4칸에 모서리만 비운 한 색이다', () => {
   assert.equal(g.flat().filter((c) => c !== null).length, 12);
 });
 
-test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람·자물쇠는 정한 크기에 빠진 색이 없고, 집·휴지통·자물쇠는 좌우가 대칭이다', () => {
+test('방명록 말풍선·놀러 옴 집·휴지통·자물쇠는 정한 크기에 빠진 색이 없고, 집·휴지통·자물쇠는 좌우가 대칭이다', () => {
   for (const [name, g, w, h] of [
     ['말풍선', guestbookIcon(), 10, 9],
-    ['친구', friendIcon(), 12, 10],
     ['집', visitIcon(), 10, 9],
     ['휴지통', trashIcon(), 9, 10],
     ['자물쇠', lockIcon(), 9, 10],
@@ -526,30 +511,6 @@ test('방명록 말풍선·놀러 옴 집·휴지통·친구 두 사람·자물�
   const bubble = guestbookIcon();
   assert.notEqual(bubble[7][3], null);
   assert.equal(bubble[7][7], null);
-});
-
-test('친구 두 사람은 뒤 보라·앞 크림이고, 앞사람 윤곽선이 두 사람을 갈라 두 색이 맞닿지 않는다', () => {
-  const g = friendIcon();
-  const BACK = '#9c8fe0';
-  const FRONT = '#fff4dc';
-  assert.ok(g.flat().includes(BACK));
-  assert.ok(g.flat().includes(FRONT));
-  g.forEach((row, y) =>
-    row.forEach((c, x) => {
-      if (c !== FRONT) return;
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ])
-        assert.notEqual(g[y + dy]?.[x + dx], BACK, `${x},${y}`);
-    }),
-  );
-  // 앞사람이 오른쪽 아래에 있고, 두 사람이 겹치는 칸은 앞사람이 덮는다
-  assert.equal(g[6][6], FRONT);
-  assert.equal(g[9][4], null);
-  assert.equal(g[0][11], null);
 });
 
 test('리본 끝 조각은 6×20칸 한 색이고, 바깥쪽 가운데만 4칸 깊이로 파이며, 오른쪽은 왼쪽을 뒤집은 것이다', () => {

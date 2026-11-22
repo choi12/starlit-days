@@ -1,4 +1,4 @@
-// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 배경(벽·바닥·문·창문·별 선반·러그), 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 펫 말풍선 꼬리, 설정 톱니바퀴, 꾸미기 칸 테두리
+// 앱 내 방 그림: 화면 크기에 맞춘 세로 방의 배치와 방 꾸미기대로 그린 배경(벽·바닥·문·창문·별 선반·러그), 벽지 아이템 그림, 별 선반의 작은 병, 창밖 반짝임, 머리 위 하트, 펫 말풍선 꼬리, 설정 톱니바퀴, 꾸미기 칸 테두리
 import {
   INK,
   JAR_H,
@@ -11,6 +11,16 @@ import {
   type Grid,
 } from './pixel-art.ts';
 import { itemStage, roomItem } from './room-items.ts';
+import {
+  DEFAULT_ROOM_STYLE,
+  ROOM_CURTAINS,
+  ROOM_FLOORS,
+  ROOM_PATTERNS,
+  ROOM_RUGS,
+  ROOM_WALLS,
+  type RoomPatternName,
+  type RoomStyle,
+} from './room-style.ts';
 
 // 화면 폭에 꼭 들어가야 하는 가운데 폭(칸). 화면이 넓으면 양옆 벽·바닥이 늘어난다
 export const ROOM_CORE_W = 120;
@@ -21,9 +31,9 @@ const WALL_MIN = -SHELF_Y + JAR_H + 2;
 const FLOOR_MIN = 60;
 // 위 상태 표시 아래로 꼭 필요한 높이(칸)
 export const ROOM_MIN_H = WALL_MIN + FLOOR_MIN;
-// 연라일락 벽과 밝은 오크 바닥. 캐릭터는 바닥 앞에 서고, 바닥과 윤곽선 대비가 8.77(검은 머리 9.79)이다
-export const ROOM_WALL = '#c4b7e7';
-export const ROOM_FLOOR = '#e0bf96';
+// 꾸미지 않은 방의 연라일락 벽과 밝은 오크 바닥. 캐릭터는 바닥 앞에 서고, 바닥과 윤곽선 대비가 8.77(검은 머리 9.79)이다
+export const ROOM_WALL = ROOM_WALLS.lilac.base;
+export const ROOM_FLOOR = ROOM_FLOORS.oak.base;
 
 // 키울 물건 종류: 화분(창가), 액자(벽), 책장(가구), 운동화(현관 매트), 편지함(문 옆)
 export type RoomItemKind = 'pot' | 'frame' | 'shelf' | 'shoes' | 'mailbox';
@@ -263,26 +273,7 @@ export function bubbleTail(side: keyof typeof TAILS): Grid {
   );
 }
 
-// 내 방 위 설정 버튼의 톱니바퀴 13×13. 로고 글자와 같은 크림색이다
-const GEAR_ROWS = [
-  '.....ggg.....',
-  '.gg..ggg..gg.',
-  '.ggggggggggg.',
-  '..ggggggggg..',
-  '..ggg...ggg..',
-  'gggg.....gggg',
-  'gggg.....gggg',
-  'gggg.....gggg',
-  '..ggg...ggg..',
-  '..ggggggggg..',
-  '.ggggggggggg.',
-  '.gg..ggg..gg.',
-  '.....ggg.....',
-];
-export const gear = (): Grid =>
-  sprite(13, 13, [layer(0, GEAR_ROWS)], { g: '#fff4dc' }, null);
-
-// 내 방 위 소식 버튼의 편지 13×10. 톱니바퀴와 같은 크림색으로 채우고 덮개 선은 비워 버튼 바탕이 보이게 한다
+// 내 방 위 소식 버튼의 편지 13×10. 크림색으로 채우고 덮개 선은 비워 버튼 바탕이 보이게 한다
 const LETTER_ROWS = [
   'ccccccccccccc',
   'c.ccccccccc.c',
@@ -326,25 +317,6 @@ export const guestbookIcon = (): Grid =>
     ],
     { w: '#fff4dc', l: '#9c8fe0' },
   );
-
-// 「이웃」 탭 「친구」 버튼의 겹친 두 사람 12×10. 뒤는 보라, 앞은 크림이고 사람마다 윤곽선을 둘러 앞사람이 뒷사람과 갈린다
-const BUST_ROWS = [
-  '...xx..',
-  '..xxxx.',
-  '..xxxx.',
-  '...xx..',
-  '..xxxx.',
-  '.xxxxxx',
-  '.xxxxxx',
-];
-const bust = (color: string) =>
-  sprite(8, 9, [layer(1, BUST_ROWS)], { x: color });
-export function friendIcon(): Grid {
-  const g = blank(12, 10);
-  place(g, bust('#9c8fe0'), 0, 0);
-  place(g, bust('#fff4dc'), 4, 1);
-  return g;
-}
 
 // 소식의 「이웃 n명이 놀러 왔어요」 줄에 쓰는 집 10×9(윤곽선 포함). 하트와 같은 분홍 지붕에 크림 벽, 노란 문
 export const visitIcon = (): Grid =>
@@ -434,51 +406,116 @@ export function slotOutline(w: number, h: number): Grid {
   return g;
 }
 
+type Fill = (x: number, y: number, fw: number, fh: number, c: string) => void;
+// 그림 g에 사각형을 칠하는 도구. 그림 밖으로 나간 칸은 버린다
+const filler =
+  (g: Grid): Fill =>
+  (x, y, fw, fh, c) => {
+    for (let j = y; j < y + fh; j++)
+      for (let i = x; i < x + fw; i++) if (g[j]?.[i] !== undefined) g[j][i] = c;
+  };
+
+// 벽지 무늬를 벽의 top줄부터 bottom줄 앞까지 c색으로 그린다. 가로 자리는 8칸마다이고 가운데 폭의 왼쪽 끝(ox)에 맞춘다
+function wallPattern(
+  fill: Fill,
+  kind: RoomPatternName,
+  c: string,
+  ox: number,
+  w: number,
+  top: number,
+  bottom: number,
+) {
+  // k번째 줄의 첫 가로 자리. 줄마다 4칸씩 엇갈린다
+  const start = (k: number) => ((ox + (k % 2 ? 7 : 3)) % 8) - 8;
+  switch (kind) {
+    // 엇갈린 짧은 가로 선(3×1)
+    case 'dash':
+      for (let y = top + 3, k = 0; y < bottom - 2; y += 6, k++)
+        for (let x = start(k); x < w; x += 8) fill(x, y, 3, 1, c);
+      return;
+    // 엇갈린 둥근 점(모서리를 깎은 4×4)
+    case 'dot':
+      for (let y = top + 3, k = 0; y + 6 < bottom; y += 7, k++)
+        for (let x = start(k); x < w; x += 8) {
+          fill(x + 1, y, 2, 4, c);
+          fill(x, y + 1, 4, 2, c);
+        }
+      return;
+    // 세로 줄(2칸 폭)
+    case 'stripe':
+      for (let x = start(0); x < w; x += 8) fill(x, top, 2, bottom - top, c);
+      return;
+  }
+}
+
+// 표에 있는 이름. 앱보다 새 서버가 준 모르는 이름이면 fallback(기본 꾸미기의 이름)이다
+const known = <T extends object>(table: T, key: string, fallback: keyof T) =>
+  Object.hasOwn(table, key) ? (key as keyof T) : fallback;
+
+// 꾸미기 화면의 벽 아이템 그림 w×h칸: 벽 바탕에 벽지 무늬
+export function wallSwatch(
+  style: Pick<RoomStyle, 'wall' | 'pattern'>,
+  w: number,
+  h: number,
+): Grid {
+  const d = DEFAULT_ROOM_STYLE;
+  const wall = ROOM_WALLS[known(ROOM_WALLS, style.wall, d.wall)];
+  const pattern = known(ROOM_PATTERNS, style.pattern, d.pattern);
+  const g = blank(w, h);
+  const fill = filler(g);
+  fill(0, 0, w, h, wall.base);
+  wallPattern(fill, pattern, wall.pattern, 0, w, 0, h);
+  return g;
+}
+
 // 방 배경: 벽·바닥·문·현관 매트·창문·커튼·창턱·별 선반·러그와 선반의 가득 찬 병, 칸에 놓인 물건.
+// 벽·벽지 무늬·바닥·러그·커튼은 방 꾸미기(style)대로 칠하고, 문·창틀·창턱·별 선반은 벽 색을 따른다.
 // 지금 병·사람·펫은 배치의 자리에 따로 얹는다(움직이거나 자주 바뀐다).
-// 이 배치에 없는 종류나 칸의 물건(앱보다 새 서버가 준 것)은 그리지 않는다
+// 앱보다 새 서버가 준 것 가운데 이 배치에 없는 종류나 칸의 물건은 그리지 않고, 모르는 꾸미기 이름의 부분은 기본 꾸미기로 그린다
 export function roomBackground(
   l: RoomLayout,
   fullJars: number,
   items: readonly PlacedItem[] = [],
+  style: RoomStyle = DEFAULT_ROOM_STYLE,
 ): Grid {
   const { w, h, floorY } = l;
   const ox = Math.floor((w - ROOM_CORE_W) / 2);
   const up = (n: number) => floorY - n;
   const g = blank(w, h);
-  const fill = (x: number, y: number, fw: number, fh: number, c: string) => {
-    for (let j = y; j < y + fh; j++)
-      for (let i = x; i < x + fw; i++) if (g[j]?.[i] !== undefined) g[j][i] = c;
-  };
+  const fill = filler(g);
+  const d = DEFAULT_ROOM_STYLE;
+  const wall = ROOM_WALLS[known(ROOM_WALLS, style.wall, d.wall)];
+  const floor = ROOM_FLOORS[known(ROOM_FLOORS, style.floor, d.floor)];
+  const rug = ROOM_RUGS[known(ROOM_RUGS, style.rug, d.rug)];
+  const curtain = ROOM_CURTAINS[known(ROOM_CURTAINS, style.curtain, d.curtain)];
+  const pattern = known(ROOM_PATTERNS, style.pattern, d.pattern);
 
-  // 벽과 천장 쪽 그늘, 엇갈린 벽지 무늬, 걸레받이
-  fill(0, 0, w, floorY, ROOM_WALL);
-  fill(0, 0, w, 3, '#a497d0');
-  fill(0, 3, w, 1, '#b4a7dd');
-  for (let y = 7, k = 0; y < floorY - 4; y += 6, k++)
-    for (let x = ((ox + (k % 2 ? 7 : 3)) % 8) - 8; x < w; x += 8)
-      fill(x, y, 3, 1, '#baaee1');
-  fill(0, floorY - 2, w, 2, '#a497d0');
+  // 벽과 천장 쪽 그늘, 벽지 무늬, 걸레받이
+  fill(0, 0, w, floorY, wall.base);
+  fill(0, 0, w, 3, wall.shade);
+  fill(0, 3, w, 1, wall.shadeLight);
+  wallPattern(fill, pattern, wall.pattern, ox, w, 4, floorY - 2);
+  fill(0, floorY - 2, w, 2, wall.shade);
 
   // 나무 바닥. 널 줄 간격이 아래(앞)로 갈수록 넓어진다
-  fill(0, floorY, w, h - floorY, ROOM_FLOOR);
-  fill(0, floorY, w, 2, '#ecd1ad');
+  fill(0, floorY, w, h - floorY, floor.base);
+  fill(0, floorY, w, 2, floor.light);
   for (let y = floorY, k = 0, rowH = 5; y < h; k++) {
     for (let x = ((k * 37) % 41) - 41; x < w; x += 41)
-      fill(x + 20, y + 1, 1, rowH, '#c7a17a');
-    fill(0, y + rowH, w, 1, '#c7a17a');
+      fill(x + 20, y + 1, 1, rowH, floor.line);
+    fill(0, y + rowH, w, 1, floor.line);
     y += rowH + 1;
     if (k % 2) rowH++;
   }
 
   // 문과 손잡이
   const dx = ox + 3;
-  fill(dx, up(46), 20, 46, '#7c6fb6');
-  fill(dx + 2, up(44), 16, 44, '#d9cff2');
-  fill(dx + 4, up(41), 12, 15, '#cbc0eb');
-  fill(dx + 4, up(23), 12, 19, '#cbc0eb');
-  fill(dx + 5, up(40), 10, 1, '#e6dff8');
-  fill(dx + 5, up(22), 10, 1, '#e6dff8');
+  fill(dx, up(46), 20, 46, wall.doorFrame);
+  fill(dx + 2, up(44), 16, 44, wall.door);
+  fill(dx + 4, up(41), 12, 15, wall.doorInset);
+  fill(dx + 4, up(23), 12, 19, wall.doorInset);
+  fill(dx + 5, up(40), 10, 1, wall.doorLight);
+  fill(dx + 5, up(22), 10, 1, wall.doorLight);
   fill(dx + 13, up(26), 3, 3, '#ffd27a');
   fill(dx + 14, up(25), 1, 1, '#fff1d6');
   // 현관 매트
@@ -491,46 +528,46 @@ export function roomBackground(
   const wx = ox + WIN.x,
     wTop = floorY + WIN.top,
     wh = WIN.bottom - WIN.top;
-  fill(wx, wTop, WIN.w, wh, '#6f62b0');
+  fill(wx, wTop, WIN.w, wh, wall.frame);
   fill(wx + 2, wTop + 2, WIN.w - 4, wh - 4, '#100c30');
-  fill(wx + 18, wTop + 2, 2, wh - 4, '#6f62b0');
-  fill(wx + 2, wTop + 26, WIN.w - 4, 2, '#6f62b0');
+  fill(wx + 18, wTop + 2, 2, wh - 4, wall.frame);
+  fill(wx + 2, wTop + 26, WIN.w - 4, 2, wall.frame);
   for (const [x, y] of SKY_STARS) fill(wx + x, wTop + y, 1, 1, '#ffffff');
   place(g, moon(), wx + 22, wTop + 4);
   // 커튼 봉과 묶은 커튼
-  fill(wx - 5, wTop - 3, WIN.w + 10, 2, '#6a5ca8');
+  fill(wx - 5, wTop - 3, WIN.w + 10, 2, wall.trimDark);
   fill(wx - 6, wTop - 4, 2, 4, '#ffd27a');
   fill(wx + WIN.w + 4, wTop - 4, 2, 4, '#ffd27a');
   for (const cx of [wx - 4, wx + WIN.w - 2]) {
-    fill(cx, wTop - 1, 6, 30, '#f2a7c2');
-    fill(cx + 2, wTop - 1, 1, 30, '#e08fae');
-    fill(cx + 4, wTop - 1, 1, 30, '#f8c2d6');
+    fill(cx, wTop - 1, 6, 30, curtain.base);
+    fill(cx + 2, wTop - 1, 1, 30, curtain.dark);
+    fill(cx + 4, wTop - 1, 1, 30, curtain.light);
     fill(cx + 1, wTop + 29, 4, 2, '#ffd27a');
-    fill(cx + 1, wTop + 31, 4, 6, '#f2a7c2');
-    fill(cx, wTop + 37, 6, 8, '#f2a7c2');
-    fill(cx + 2, wTop + 31, 1, 14, '#e08fae');
+    fill(cx + 1, wTop + 31, 4, 6, curtain.base);
+    fill(cx, wTop + 37, 6, 8, curtain.base);
+    fill(cx + 2, wTop + 31, 1, 14, curtain.dark);
   }
   // 창턱. 화분 칸 둘이 이 위에 놓인다
-  fill(ox + 40, floorY + WIN.bottom, 48, 3, '#998cd0');
-  fill(ox + 40, floorY + WIN.bottom + 3, 48, 1, '#6a5ca8');
+  fill(ox + 40, floorY + WIN.bottom, 48, 3, wall.trim);
+  fill(ox + 40, floorY + WIN.bottom + 3, 48, 1, wall.trimDark);
 
   // 별 선반과 받침. 가운데에 지금 병, 양옆에 가득 찬 병이 놓인다
   const shelfY = floorY + SHELF_Y;
-  fill(ox + 11, shelfY, 106, 2, '#998cd0');
-  fill(ox + 11, shelfY + 2, 106, 1, '#6a5ca8');
-  fill(ox + 14, shelfY + 3, 2, 3, '#6a5ca8');
-  fill(ox + 112, shelfY + 3, 2, 3, '#6a5ca8');
+  fill(ox + 11, shelfY, 106, 2, wall.trim);
+  fill(ox + 11, shelfY + 2, 106, 1, wall.trimDark);
+  fill(ox + 14, shelfY + 3, 2, 3, wall.trimDark);
+  fill(ox + 112, shelfY + 3, 2, 3, wall.trimDark);
   for (const p of l.fullJars.slice(0, fullJars)) place(g, miniJar(), p.x, p.y);
 
-  // 민트 러그: 바깥 테두리와 안쪽
+  // 러그: 바깥 테두리와 안쪽
   const rugY = rugCenter(floorY, h);
   for (let y = -6; y <= 6; y++) {
     const rw = Math.round(32 * Math.sqrt(1 - (y * y) / 42));
-    fill(ox + 64 - rw, rugY + y, rw * 2, 1, '#86cbbf');
+    fill(ox + 64 - rw, rugY + y, rw * 2, 1, rug.base);
   }
   for (let y = -4; y <= 4; y++) {
     const rw = Math.round(26 * Math.sqrt(1 - (y * y) / 25));
-    fill(ox + 64 - rw, rugY + y, rw * 2, 1, '#a3dbd1');
+    fill(ox + 64 - rw, rugY + y, rw * 2, 1, rug.light);
   }
 
   for (const { kind, slot, days } of items) {
