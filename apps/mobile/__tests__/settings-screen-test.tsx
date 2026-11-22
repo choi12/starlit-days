@@ -1,11 +1,12 @@
 // 설정 화면이 네 묶음(내 정보·앱 설정·이용 안내·계정)으로 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, type AlertButton, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
-import SettingsScreen from '../src/app/settings';
+import SettingsScreen from '../src/app/(tabs)/settings';
 import { ApiError, type Me } from '../src/auth/api';
 import { momentLabel } from '../src/auth/suspension';
+import { DialogHost } from '../src/ui/dialog';
 import { SafeArea } from '../test-support/safe-area';
 
 const mockSignOut = jest.fn();
@@ -20,10 +21,12 @@ jest.mock('../src/auth/auth-context', () => ({
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: {
+    push: jest.fn(),
+  },
 }));
 const { router: mockRouter } = jest.requireMock<{
-  router: { push: jest.Mock; back: jest.Mock };
+  router: { push: jest.Mock };
 }>('expo-router');
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -32,21 +35,18 @@ async function renderScreen() {
   await render(
     <SafeArea>
       <SettingsScreen />
+      <DialogHost />
     </SafeArea>,
   );
 }
 
-// 확인 창에서 「지우기」를 누른다
+// 앱이 그리는 확인 창에서 「지우기」를 누른다
 async function confirmDelete() {
-  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as
-    AlertButton[] | undefined;
-  const destructive = buttons?.find(({ style }) => style === 'destructive');
-  await act(async () => destructive?.onPress?.());
+  await fireEvent.press(button('지우기'));
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockDeleteAccount.mockResolvedValue(undefined);
   mockMe = {
     id: 7,
@@ -95,8 +95,8 @@ test('네 묶음으로 캐릭터 꾸미기, 지금 닉네임·핸들과 하루 �
   await fireEvent.press(dayStart);
   expect(mockRouter.push).toHaveBeenLastCalledWith('/day-start');
 
-  await fireEvent.press(button('돌아가기'));
-  expect(mockRouter.back).toHaveBeenCalled();
+  // 하단 탭 화면이라 뒤로가기가 없다
+  expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
 });
 
 test('체험 계정이면 맨 위 「체험판」 묶음에 시연 이웃이라는 것과 마을이 지워지는 때를 보인다', async () => {
@@ -159,12 +159,10 @@ test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다',
   await renderScreen();
 
   await fireEvent.press(button('계정 삭제'));
-  expect(Alert.alert).toHaveBeenCalledWith(
-    '계정을 지울까요?',
-    '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
-    expect.any(Array),
-    expect.anything(),
-  );
+  expect(screen.getByText('계정을 지울까요?')).toBeVisible();
+  expect(
+    screen.getByText('계정과 기록이 바로 지워지고 되돌릴 수 없어요.'),
+  ).toBeVisible();
   expect(mockDeleteAccount).not.toHaveBeenCalled();
 
   await confirmDelete();

@@ -1,9 +1,11 @@
 // 체험 마을 계획(planVillage)이 그림·닉네임·방명록 규칙에 맞고, 건물을 채우며, 물건 단계와 창문 불빛이 고루 나오는지 DB 없이 확인하는 단위 테스트
 import {
   BUILDING_NEIGHBORS,
+  DEFAULT_ROOM_STYLE,
   itemStage,
   normalizeName,
   parseAvatar,
+  parseRoomStyle,
   ROOM_ITEM_SLOTS,
 } from '@starlit-days/pixel-art';
 import { normalizeGuestbookText } from '@starlit-days/shared';
@@ -84,6 +86,21 @@ describe('planVillage', () => {
     for (const plan of plans)
       for (const bot of plan.bots)
         expect(parseAvatar(bot.avatar)).toEqual(bot.avatar);
+  });
+
+  it('시연 이웃의 방 꾸미기는 그림 패키지 규칙에 맞고 서로 다르며, 벽이 방문자의 꾸미지 않은 방과 다르다', () => {
+    for (const plan of plans) {
+      for (const bot of plan.bots) {
+        expect(parseRoomStyle(bot.style)).toEqual(bot.style);
+        expect(bot.style.wall).not.toBe(DEFAULT_ROOM_STYLE.wall);
+      }
+      const styles = plan.bots.map((bot) => JSON.stringify(bot.style));
+      expect(new Set(styles).size).toBe(plan.bots.length);
+      // 벽 색이 여러 가지라 구경하는 방마다 달라 보인다
+      expect(
+        new Set(plan.bots.map((bot) => bot.style.wall)).size,
+      ).toBeGreaterThan(2);
+    }
   });
 
   it('친구를 빼도 건물을 다 채우고 이웃 바꾸기로 바뀔 이웃이 남는다', () => {

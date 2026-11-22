@@ -92,7 +92,11 @@ function NameForm({
         aria-disabled={busy}
         disabled={busy}
         onPress={submit}
-        style={[styles.button, busy && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>이 이름으로 부를게</Text>
       </Pressable>
@@ -101,7 +105,7 @@ function NameForm({
         aria-disabled={busy}
         disabled={busy}
         onPress={() => onAnswer(null)}
-        style={styles.quietButton}
+        style={({ pressed }) => [styles.quietButton, pressed && styles.pressed]}
       >
         <Text style={styles.quietButtonText}>{KEEP[mode]}</Text>
       </Pressable>

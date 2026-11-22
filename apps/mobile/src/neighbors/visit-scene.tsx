@@ -1,6 +1,8 @@
 // 이웃 방 세로 장면. 주인이 꾸민 방(병·놓인 물건)은 배경 한 장으로 그리고, 문 쪽에 손님(내 사람·펫), 그 오른쪽에 주인 사람·펫을 얹는다.
-// 두 사람은 서로 마주 보고 펫은 걷지 않고 제자리에서 숨쉰다. 펫을 누르면 말없이 동작만 하고, 응원하면 손님 펫 머리 위에 하트가 뜨고 손님이 웃는다
+// 두 사람은 서로 마주 보고 펫은 걷지 않고 제자리에서 숨쉰다. 들어오면 둘이 웃으며 말풍선으로 인사하고(주인 「어서 와!」, 이어서 손님 「안녕!」),
+// 펫을 누르면 말없이 동작만 한다. 응원하면 두 사람과 두 펫 머리 위에 하트가 뜨고 모두 웃는다
 import {
+  DEFAULT_ROOM_STYLE,
   JAR_CAPACITY,
   petTopLeft,
   roomBackground,
@@ -9,6 +11,7 @@ import {
   type PlacedItem,
   type Point,
   type RoomLayout,
+  type RoomStyle,
 } from '@starlit-days/pixel-art';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -21,11 +24,14 @@ import {
   Person,
   REACTIONS,
   STILL,
+  PetBubble,
+  ShelfMore,
   TIMELINES,
   TWINKLE_GAP,
   Twinkle,
   petPoses,
   reactionFrame,
+  shelfJars,
   useCheer,
   type ReactionKind,
   type SceneFit,
@@ -40,6 +46,7 @@ export type VisitOwner = {
   avatar: Avatar;
   stars: number;
   items: readonly PlacedItem[];
+  style: RoomStyle;
 };
 
 type Props = SceneFit & {
@@ -49,8 +56,10 @@ type Props = SceneFit & {
   owner: VisitOwner | null;
   // 손님(나)의 모습
   guest: Avatar | null;
-  // 응원한 차례 번호. 늘면 손님 펫이 하트를 띄우고 손님이 웃는다
+  // 응원한 차례 번호. 늘면 두 사람과 두 펫이 하트를 띄우고 웃는다
   cheer: number;
+  // 인사 말풍선의 이름표(방 주인·손님 닉네임)
+  names: { owner: string; guest: string };
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
   animate: boolean;
 };
@@ -65,14 +74,21 @@ export function VisitScene({
   owner,
   guest,
   cheer,
+  names,
   animate,
 }: Props) {
+  // 방과 내 모습을 받으면 한 번 인사한다(화면에 돌아와도 다시 하지 않는다)
+  const ready = owner !== null && guest !== null;
+  const greeting = useGreeting(ready);
   const stars = owner?.stars ?? null;
   const items = owner?.items ?? NO_ITEMS;
-  const full = stars === null ? 0 : Math.floor(stars / JAR_CAPACITY);
+  const style = owner?.style ?? DEFAULT_ROOM_STYLE;
+  const shelf = shelfJars(
+    stars === null ? 0 : Math.floor(stars / JAR_CAPACITY),
+  );
   const background = useMemo(
-    () => roomBackground(layout, full, items),
-    [layout, full, items],
+    () => roomBackground(layout, shelf.shown, items, style),
+    [layout, shelf.shown, items, style],
   );
   const jar = useMemo(
     () => (stars === null ? null : starJar(stars % JAR_CAPACITY)),
@@ -95,6 +111,7 @@ export function VisitScene({
       >
         <PixelArt grid={background} cell={cell} />
       </View>
+      <ShelfMore more={shelf.more} layout={layout} at={at} cell={cell} />
       {jar && (
         <View testID="visit-jar" style={at(layout.jar)}>
           <PixelArt grid={jar} cell={cell} />
@@ -121,12 +138,44 @@ export function VisitScene({
           layout={layout}
           at={at}
           cell={cell}
+          left={left}
           animate={animate}
           cheer={cheer}
+          greeting={greeting}
+          names={names}
         />
       )}
     </View>
   );
+}
+
+// 들어와서 하는 인사의 차례. 주인이 먼저 말하고 손님이 답한다(ms는 시작 시각과 말풍선이 떠 있는 시간)
+const GREETING = [
+  { who: 'owner', text: '어서 와!', at: 400, ms: 1700 },
+  { who: 'guest', text: '안녕!', at: 2100, ms: 1700 },
+] as const;
+type Greeting = (typeof GREETING)[number] | null;
+
+// 지금 말하는 인사. 인사하는 동안(첫 말부터 마지막 말이 끝날 때까지) 두 사람이 웃는다
+function useGreeting(ready: boolean): { line: Greeting; on: boolean } {
+  const [step, setStep] = useState(-1);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!ready || started.current) return;
+    started.current = true;
+    const timers = GREETING.flatMap((g, n) => [
+      setTimeout(() => setStep(n), g.at),
+      setTimeout(
+        () => setStep((now) => (now === n ? GREETING.length : now)),
+        g.at + g.ms,
+      ),
+    ]);
+    return () => timers.forEach(clearTimeout);
+  }, [ready]);
+  return {
+    line: step >= 0 && step < GREETING.length ? GREETING[step] : null,
+    on: step >= 0 && step < GREETING.length,
+  };
 }
 
 // 누른 펫이 말없이 하는 동작(폴짝·하트·같이 콩콩·졸다 깨기). 바로 앞 동작은 고르지 않고, 하는 동안 다시 누른 것은 무시한다.
@@ -180,16 +229,22 @@ function Visitors({
   layout,
   at,
   cell,
+  left,
   animate,
   cheer,
+  greeting,
+  names,
 }: {
   owner: Avatar;
   guest: Avatar;
   layout: RoomLayout;
   at: Place;
   cell: number;
+  left: number;
   animate: boolean;
   cheer: number;
+  greeting: { line: Greeting; on: boolean };
+  names: { owner: string; guest: string };
 }) {
   const { visit } = layout;
   const guestFrames = useMemo(() => petPoses(guest.pet), [guest.pet]);
@@ -198,7 +253,7 @@ function Visitors({
   const [ownerHop, startOwnerHop] = useCheer();
   const guestTap = usePetTap(animate, startGuestHop);
   const ownerTap = usePetTap(animate, startOwnerHop);
-  // 응원하면 말 하나가 떠 있는 동안 손님 펫이 하트를 띄운다. 처음 그릴 때의 번호는 이미 지난 응원이다
+  // 응원하면 말 하나가 떠 있는 동안 두 사람과 두 펫이 하트를 띄운다. 처음 그릴 때의 번호는 이미 지난 응원이다
   const [cheerSeen, setCheerSeen] = useState(cheer);
   const [cheering, setCheering] = useState(false);
   if (cheer !== cheerSeen) {
@@ -225,8 +280,8 @@ function Visitors({
       who: 'owner',
       frames: ownerFrames,
       spot: petTopLeft(visit.ownerPet, ownerFrames[0]),
-      pose: ownerTap.pose,
-      heart: ownerTap.heart,
+      pose: cheering ? POSE.happy : ownerTap.pose,
+      heart: cheering || ownerTap.heart,
       press: ownerTap.press,
       label: '이웃 펫 쓰다듬기',
     },
@@ -236,6 +291,8 @@ function Visitors({
     { who: 'guest', avatar: guest, at: visit.guest, hop: guestHop, side: 1 },
     { who: 'owner', avatar: owner, at: visit.owner, hop: ownerHop, side: -1 },
   ] as const;
+  const speaker =
+    greeting.line && people.find((p) => p.who === greeting.line?.who);
   return (
     <>
       {people.map(({ who, avatar, at: p, hop, side }) => (
@@ -246,13 +303,13 @@ function Visitors({
             style={at({ x: p.x, y: p.y - (hop === 1 || hop === 3 ? 1 : 0) })}
             cell={cell}
             animate={animate}
-            happy={hop > 0 || (who === 'guest' && cheering)}
+            happy={hop > 0 || cheering || greeting.on}
             petSide={side}
             watching
             testID={`visit-${who}`}
           />
-          {hop > 0 && (
-            // 콩콩 뛰는 동안 머리 위 가운데에 하트(7칸)가 뜬다
+          {(hop > 0 || cheering) && (
+            // 콩콩 뛰거나 응원받는 동안 머리 위 가운데에 하트(7칸)가 뜬다
             <View
               testID={`visit-${who}-heart`}
               style={at({ x: p.x + PERSON_W / 2 - 3, y: p.y - 9 })}
@@ -298,7 +355,32 @@ function Visitors({
           </Fragment>
         );
       })}
+      {greeting.line && speaker && (
+        <GreetingBubble
+          key={greeting.line.who}
+          testID="greeting-bubble"
+          name={greeting.line.who === 'owner' ? names.owner : names.guest}
+          text={greeting.line.text}
+          cell={cell}
+          left={left}
+          sceneW={layout.w * cell + 2 * left}
+          // 손님은 문 쪽(왼쪽)으로, 주인은 오른쪽으로 펼쳐 서로를 가리지 않는다
+          side={speaker.side === 1 ? -1 : 1}
+          anchorY={(speaker.at.y + 1) * cell}
+          pointX={left + (speaker.at.x + PERSON_W / 2) * cell}
+        />
+      )}
     </>
+  );
+}
+
+// 인사 말풍선. 크기를 잰 뒤 꼬리 끝이 말하는 사람 머리 위에 오게 놓는다
+function GreetingBubble(
+  props: Omit<Parameters<typeof PetBubble>[0], 'size' | 'onSize'>,
+) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  return (
+    <PetBubble {...props} size={size} onSize={(w, h) => setSize({ w, h })} />
   );
 }
 

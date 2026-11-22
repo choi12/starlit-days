@@ -20,7 +20,12 @@ const mockConfirm = jest.fn();
 jest.mock('../src/ui/confirm', () => ({
   confirm: (...args: unknown[]) => mockConfirm(...args),
 }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+  },
+}));
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock };
 }>('expo-router');

@@ -1,16 +1,19 @@
 // 설정 화면. 웹 체험판의 체험 계정이면 맨 위 「체험판」 안내(마을이 지워지는 때), 「내 정보」(캐릭터 꾸미기·닉네임·핸들), 「앱 설정」(하루가 바뀌는 시각·차단한 이웃), 「이용 안내」(이용 규칙·문의하기),
 // 「계정」(로그아웃·계정 삭제) 묶음마다 제목 아래 둥근 카드 하나에 줄(왼쪽 이름, 오른쪽 값)로 모은다
+import { buttonIcon, type ButtonIconName } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAccountActions } from '../auth/account-actions';
-import { useAuth } from '../auth/auth-context';
-import { momentLabel } from '../auth/suspension';
-import { CONTACT_EMAIL } from '../config';
-import { dayStartLabel } from '../day-settings';
-import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { useAccountActions } from '../../auth/account-actions';
+import { useAuth } from '../../auth/auth-context';
+import { momentLabel } from '../../auth/suspension';
+import { CONTACT_EMAIL } from '../../config';
+import { dayStartLabel } from '../../day-settings';
+import { PixelArt } from '../../ui/pixel-art';
+import { useTabBarSpace } from '../../ui/tab-bar';
+import { colors, fonts, styles } from '../../ui/styles';
+import { Text } from '../../ui/text';
 
 export default function SettingsScreen() {
   // 서버에 닿지 못해 내 정보가 없으면 「이용 안내」와 「계정」만 보인다
@@ -19,23 +22,17 @@ export default function SettingsScreen() {
     '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
   );
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
 
   return (
     <ScrollView
       style={local.scroll}
       contentContainerStyle={[
         local.content,
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        // 떠 있는 탭 판이 마지막 줄을 가리지 않게 아래를 비운다
+        { paddingTop: insets.top + 16, paddingBottom: tabSpace },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={() => router.back()}
-        style={[styles.smallButton, local.back]}
-      >
-        <Text style={styles.smallButtonText}>돌아가기</Text>
-      </Pressable>
       <Text style={styles.title} accessibilityRole="header">
         설정
       </Text>
@@ -53,6 +50,7 @@ export default function SettingsScreen() {
         <Section title="내 정보">
           {me.avatar && (
             <Row
+              icon="person"
               label="캐릭터 꾸미기"
               disabled={busy}
               onPress={() => router.push('/avatar')}
@@ -60,6 +58,7 @@ export default function SettingsScreen() {
           )}
           {me.nickname && (
             <Row
+              icon="tag"
               label="닉네임"
               value={me.nickname}
               disabled={busy}
@@ -67,6 +66,7 @@ export default function SettingsScreen() {
             />
           )}
           <Row
+            icon="at"
             label="핸들"
             value={`@${me.handle}`}
             disabled={busy}
@@ -78,6 +78,7 @@ export default function SettingsScreen() {
         <Section title="앱 설정">
           {me.dayStartHour !== null && (
             <Row
+              icon="moon"
               label="하루가 바뀌는 시각"
               value={dayStartLabel(me.dayStartHour)}
               disabled={busy}
@@ -85,6 +86,7 @@ export default function SettingsScreen() {
             />
           )}
           <Row
+            icon="block"
             label="차단한 이웃"
             disabled={busy}
             onPress={() => router.push('/blocks')}
@@ -93,11 +95,13 @@ export default function SettingsScreen() {
       )}
       <Section title="이용 안내">
         <Row
+          icon="book"
           label="이용 규칙"
           disabled={busy}
           onPress={() => router.push('/rules')}
         />
         <Row
+          icon="mail"
           label="문의하기"
           value={CONTACT_EMAIL}
           disabled={busy}
@@ -105,8 +109,15 @@ export default function SettingsScreen() {
         />
       </Section>
       <Section title="계정">
-        <Row label="로그아웃" disabled={busy} onPress={signOut} end />
         <Row
+          icon="door"
+          label="로그아웃"
+          disabled={busy}
+          onPress={signOut}
+          end
+        />
+        <Row
+          icon="trash"
           label="계정 삭제"
           danger
           disabled={busy}
@@ -145,6 +156,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 type RowProps = {
+  // 이름 왼쪽의 도트 아이콘
+  icon: ButtonIconName;
   label: string;
   // 오른쪽에 보이는 지금 값(닉네임, 핸들 등)
   value?: string;
@@ -157,7 +170,7 @@ type RowProps = {
 };
 
 // 카드 안의 한 줄. 다른 화면으로 가는 줄은 오른쪽에 꺾쇠를 둔다
-function Row({ label, value, onPress, disabled, danger, end }: RowProps) {
+function Row({ icon, label, value, onPress, disabled, danger, end }: RowProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -169,6 +182,12 @@ function Row({ label, value, onPress, disabled, danger, end }: RowProps) {
         disabled && styles.disabled,
       ]}
     >
+      <View style={local.icon} aria-hidden>
+        <PixelArt
+          grid={buttonIcon(icon, danger ? colors.danger : colors.muted)}
+          cell={2}
+        />
+      </View>
       <Text style={[local.label, danger && local.danger]}>{label}</Text>
       {value !== undefined && <Text style={local.value}>{value}</Text>}
       {!end && <View style={local.chevron} />}
@@ -188,9 +207,6 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
   section: {
     gap: 8,
@@ -234,6 +250,11 @@ const local = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: colors.text,
+  },
+  // 아이콘(10칸 × 2) 자리를 같은 폭으로 둬서 이름이 한 줄로 맞는다
+  icon: {
+    width: 22,
+    alignItems: 'center',
   },
   label: {
     flex: 1,

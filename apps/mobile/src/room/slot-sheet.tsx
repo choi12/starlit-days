@@ -77,7 +77,11 @@ export function SlotSheet({
           aria-disabled={busy}
           disabled={busy}
           onPress={() => onPlace(occupant, null)}
-          style={[styles.quietButton, busy && styles.disabled]}
+          style={({ pressed }) => [
+            styles.quietButton,
+            busy && styles.disabled,
+            pressed && styles.pressed,
+          ]}
         >
           <Text style={styles.quietButtonText}>비워 두기</Text>
         </Pressable>

@@ -57,7 +57,7 @@ export default function SuspendedScreen() {
         accessibilityRole="button"
         disabled={busy}
         onPress={() => void contact()}
-        style={styles.quietButton}
+        style={({ pressed }) => [styles.quietButton, pressed && styles.pressed]}
       >
         <Text style={styles.quietButtonText}>문의하기</Text>
         <Text style={styles.note}>{CONTACT_EMAIL}</Text>
@@ -66,7 +66,7 @@ export default function SuspendedScreen() {
         accessibilityRole="button"
         disabled={busy}
         onPress={signOut}
-        style={styles.quietButton}
+        style={({ pressed }) => [styles.quietButton, pressed && styles.pressed]}
       >
         <Text style={styles.quietButtonText}>로그아웃</Text>
       </Pressable>
@@ -74,7 +74,11 @@ export default function SuspendedScreen() {
         accessibilityRole="button"
         disabled={busy}
         onPress={() => void remove()}
-        style={[styles.quietButton, busy && styles.disabled]}
+        style={({ pressed }) => [
+          styles.quietButton,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={[styles.quietButtonText, { color: colors.danger }]}>
           계정 삭제

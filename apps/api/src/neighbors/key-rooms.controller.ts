@@ -3,6 +3,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -68,6 +69,16 @@ export class KeyRoomsController {
     @Param('key') key: string,
   ): Promise<{ status: 'sent' | 'friends' }> {
     return this.rooms.requestFriend(userId, keyOf(key));
+  }
+
+  // 방 화면의 「신청 취소」. 보낸 신청이 없으면 404다
+  @Delete('friend-request')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelFriendRequest(
+    @CurrentUserId() userId: number,
+    @Param('key') key: string,
+  ): Promise<void> {
+    return this.rooms.cancelFriendRequest(userId, keyOf(key));
   }
 
   @Get('guestbook')

@@ -1,4 +1,4 @@
-// 웹 체험판의 「체험해 보기」로 방문자만의 체험 마을(시연 이웃과 미리 채운 기록)과 방문자 세션을 만들고, 지난 마을을 지운다
+// 웹 체험판의 「체험해 보기」로 방문자만의 체험 마을(저마다 꾸민 방의 시연 이웃과 미리 채운 기록)과 방문자 세션을 만들고, 지난 마을을 지운다
 import {
   HttpException,
   HttpStatus,
@@ -13,6 +13,7 @@ import { Friendship } from '../friends/friendship.entity.js';
 import { FriendRequest } from '../friends/friend-request.entity.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../neighbors/room-visit.entity.js';
+import { UserRoomStyle } from '../rooms/user-room-style.entity.js';
 import { addDays, todayFor } from '../todos/days.js';
 import { TodoCompletion } from '../todos/todo-completion.entity.js';
 import { Todo } from '../todos/todo.entity.js';
@@ -119,6 +120,15 @@ export class DemoService {
       plan.bots.map((bot, i) => ({
         userId: botIds[i],
         ...bot.avatar,
+        createdAt: at(bot.joined),
+        updatedAt: at(bot.joined),
+      })),
+    );
+    await manager.insert(
+      UserRoomStyle,
+      plan.bots.map((bot, i) => ({
+        userId: botIds[i],
+        ...bot.style,
         createdAt: at(bot.joined),
         updatedAt: at(bot.joined),
       })),

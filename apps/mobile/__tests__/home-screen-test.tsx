@@ -10,7 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import HomeScreen from '../src/app/(tabs)/index';
+import HomeScreen from '../src/app/(tabs)/todos';
 import type { PetNames } from '../src/auth/api';
 import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
@@ -34,7 +34,10 @@ jest.mock('../src/auth/auth-context', () => ({
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    push: jest.fn(),
+  },
   useIsFocused: () => true,
 }));
 const { router: mockRouter } = jest.requireMock<{
@@ -172,13 +175,17 @@ test('날짜 줄로 다른 날과 앞뒤 주를 보고, 앞으로 올 날은 체
   ).toBeOnTheScreen();
   // 지난 할 일은 오늘을 볼 때만 보인다
   expect(screen.queryByText('지난 할 일 1개')).toBeNull();
+  // 진행 카드는 다른 날에도 그 자리에 그날 진행을 보인다(날짜 줄이 들썩이지 않게)
+  expect(screen.getByLabelText('이날 1개 중 0개 끝냈어요')).toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: '지난주' }));
   expect(await screen.findByText('11월 13일 금요일')).toBeOnTheScreen();
   expect(screen.getByText('이날 할 일이 없어요.')).toBeOnTheScreen();
+  expect(screen.getByLabelText('이날 할 일 0개')).toBeOnTheScreen();
 
-  await fireEvent.press(screen.getByRole('button', { name: '오늘' }));
+  await fireEvent.press(screen.getByRole('button', { name: '오늘 보기' }));
   expect(await screen.findByText('11월 18일 수요일 · 오늘')).toBeOnTheScreen();
+  expect(screen.getByLabelText('오늘 2개 중 1개 끝냈어요')).toBeOnTheScreen();
   expect(requests(calls)).toEqual([
     'GET /todos',
     'GET /todos?date=2026-11-20',

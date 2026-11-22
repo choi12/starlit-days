@@ -1,10 +1,10 @@
 // 이용 규칙 화면. 설정의 「이용 규칙」에서 열어 동의한 규칙을 다시 읽는다
 import { RULES_VERSION } from '@starlit-days/shared';
-import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CONTACT_EMAIL } from '../config';
 import { RulesText } from '../rules/rules-text';
+import { BackButton } from '../ui/back-button';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -18,13 +18,7 @@ export default function RulesScreen() {
         { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        style={[styles.smallButton, local.back]}
-      >
-        <Text style={styles.smallButtonText}>돌아가기</Text>
-      </Pressable>
+      <BackButton />
       <Text style={styles.title} accessibilityRole="header">
         이용 규칙
       </Text>
@@ -49,8 +43,5 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
 });

@@ -51,7 +51,7 @@ export default function SignUpScreen() {
     <View
       style={[
         styles.screen,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
       <View style={local.sky}>
@@ -77,7 +77,11 @@ export default function SignUpScreen() {
         aria-disabled={!olderThan14 || busy}
         disabled={!olderThan14 || busy}
         onPress={onSignUp}
-        style={[styles.button, (!olderThan14 || busy) && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          (!olderThan14 || busy) && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>가입하기</Text>
       </Pressable>
@@ -85,7 +89,7 @@ export default function SignUpScreen() {
         accessibilityRole="button"
         disabled={busy}
         onPress={cancelSignup}
-        style={styles.quietButton}
+        style={({ pressed }) => [styles.quietButton, pressed && styles.pressed]}
       >
         <Text style={styles.quietButtonText}>취소</Text>
       </Pressable>

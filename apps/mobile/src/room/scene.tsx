@@ -4,9 +4,11 @@
 import {
   JAR_CAPACITY,
   PET_KINDS,
+  SHELF_FULL_JARS,
   ROOM_CORE_W,
   ROOM_MIN_H,
   avatarPerson,
+  miniJar,
   pet,
   petTopLeft,
   roomBackground,
@@ -20,6 +22,7 @@ import {
   type JarFall,
   type PetKind,
   type PlacedItem,
+  type RoomStyle,
   type Point,
   type RoomLayout,
 } from '@starlit-days/pixel-art';
@@ -33,7 +36,10 @@ import {
 } from 'react-native';
 import { BUBBLE_MS, DOZE_LINES, TAP_LINES, pickOne } from '../pet/lines';
 import { SpeechBubble, TAIL_INSET, TAIL_OUT } from '../pet/speech-bubble';
+import { tapHaptic } from '../ui/haptics';
 import { PixelArt, fitCell } from '../ui/pixel-art';
+import { colors, fonts } from '../ui/styles';
+import { Text } from '../ui/text';
 import type { PetCue, PetCueKind } from './star-drop';
 
 // 넓은 웹 화면에서도 방이 휴대폰 화면처럼 보이게 둔 폭(dp)
@@ -67,8 +73,8 @@ const PET_BLINK = [
   [4300, false],
   [150, true],
 ] as const;
-// 펫은 한 자리에 14초 머물다 다른 자리로 2칸씩 콩콩 뛰어간다
-const PET_REST = 14000;
+// 펫은 한 자리에 7초 머물다 다른 자리로 2칸씩 콩콩 뛰어간다
+const PET_REST = 7000;
 const PET_STEP = 2;
 const PET_STEP_MS = 130;
 // 펫 장 번호(petFrames의 순서)
@@ -166,6 +172,8 @@ type Props = SceneFit & {
   onAsk: () => void;
   // 방의 칸에 놓인 키울 물건. 배경과 함께 그린다
   items: readonly PlacedItem[];
+  // 꾸민 방. 꾸미기 창에서 고르는 동안은 고른 것을 바로 보인다
+  style: RoomStyle;
   // 사람·펫 움직임과 창밖 반짝임. 동작 줄이기를 켰거나 화면이 가려졌으면 끈다
   animate: boolean;
   // 펫을 누를 수 있는지. 꾸미기 상태에서는 칸 누르기와 섞이지 않게 끈다
@@ -173,6 +181,46 @@ type Props = SceneFit & {
 };
 
 type Place = (p: Point) => ViewStyle;
+
+// 선반에 그릴 가득 찬 병 수와 「+N」 표에 담을 수. 선반 자리보다 많으면 가장 바깥 자리를 「+N」 표가 쓴다
+export function shelfJars(full: number): { shown: number; more: number } {
+  return full > SHELF_FULL_JARS
+    ? { shown: SHELF_FULL_JARS - 1, more: full - (SHELF_FULL_JARS - 1) }
+    : { shown: full, more: 0 };
+}
+
+const MINI = miniJar();
+
+// 선반의 가장 바깥 병 자리에 다 못 놓은 가득 찬 병 수를 「+N」으로 보인다(수는 방 설명이 화면 읽기 프로그램에 읽힌다)
+export function ShelfMore({
+  more,
+  layout,
+  at,
+  cell,
+}: {
+  more: number;
+  layout: RoomLayout;
+  at: Place;
+  cell: number;
+}) {
+  if (!more) return null;
+  return (
+    <View
+      testID="shelf-more"
+      aria-hidden
+      pointerEvents="none"
+      style={[
+        at(layout.fullJars[SHELF_FULL_JARS - 1]),
+        local.more,
+        { width: MINI[0].length * cell, height: MINI.length * cell },
+      ]}
+    >
+      <View style={local.moreTag}>
+        <Text style={local.moreText}>{`+${more}`}</Text>
+      </View>
+    </View>
+  );
+}
 
 export function RoomScene({
   cell,
@@ -190,14 +238,16 @@ export function RoomScene({
   ask,
   onAsk,
   items,
+  style,
   animate,
   petActive,
 }: Props) {
   const full =
     stars === null ? 0 : Math.floor(stars / JAR_CAPACITY) - (fullJar ? 1 : 0);
+  const shelf = shelfJars(full);
   const background = useMemo(
-    () => roomBackground(layout, full, items),
-    [layout, full, items],
+    () => roomBackground(layout, shelf.shown, items, style),
+    [layout, shelf.shown, items, style],
   );
   const jar = useMemo(
     () =>
@@ -225,6 +275,7 @@ export function RoomScene({
       >
         <PixelArt grid={background} cell={cell} />
       </View>
+      <ShelfMore more={shelf.more} layout={layout} at={at} cell={cell} />
       {jar && (
         <View testID="room-jar" style={at(layout.jar)}>
           <PixelArt grid={jar} cell={cell} />
@@ -568,7 +619,10 @@ function Residents({
           testID="room-pet-button"
           accessibilityRole="button"
           accessibilityLabel={asking ? `${name} 이름 짓기` : `${name} 쓰다듬기`}
-          onPress={react}
+          onPress={() => {
+            tapHaptic();
+            react();
+          }}
           hitSlop={8}
           style={[
             at({ x: petX, y: from.y }),
@@ -636,7 +690,7 @@ function Residents({
 
 // 펫 위의 말풍선. 사람을 가리지 않게 펫에서 사람 반대쪽(side)으로 펼치고, 꼬리는 펫 쪽 끝에서 펫을 가리킨다.
 // 처음에는 숨긴 채 크기를 재고, 잰 뒤 꼬리 끝이 (pointX, anchorY)에 오게 놓는다. 폭이 모자라면 말이 두 줄이 된다
-function PetBubble({
+export function PetBubble({
   name,
   text,
   cell,
@@ -648,6 +702,7 @@ function PetBubble({
   size,
   onSize,
   onPress,
+  testID,
 }: {
   name: string;
   text: string;
@@ -662,6 +717,7 @@ function PetBubble({
   onSize: (w: number, h: number) => void;
   // 이름을 묻는 말풍선이면 누를 수 있다
   onPress?: () => void;
+  testID?: string;
 }) {
   const inset = TAIL_INSET * cell;
   // 펫 쪽 끝에서 펼치는 쪽 화면 가장자리까지가 쓸 수 있는 폭이다
@@ -701,6 +757,8 @@ function PetBubble({
       }
       onPress={onPress}
       accessibilityHint={onPress && '이름 짓기 창을 열어요'}
+      actionLabel={onPress && '변경하기'}
+      testID={testID}
     />
   );
 }
@@ -853,6 +911,23 @@ export function Twinkle({
 }
 
 const local = StyleSheet.create({
+  // 「+N」 표는 병 자리 아래(선반 위)에 붙인다
+  more: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  moreTag: {
+    paddingHorizontal: 3,
+    borderRadius: 4,
+    backgroundColor: colors.cream,
+  },
+  moreText: {
+    fontFamily: fonts.pixelSmall,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.ink,
+  },
   scene: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   stacked: { position: 'absolute', left: 0, top: 0 },
   hidden: { opacity: 0 },

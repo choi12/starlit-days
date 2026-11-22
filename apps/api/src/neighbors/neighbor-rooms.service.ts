@@ -23,7 +23,7 @@ import { toAvatar } from '../users/users.service.js';
 import { RoomVisit } from './room-visit.entity.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
 
-// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지, 나와 주인의 친구 사이다.
+// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건·방 꾸미기와, 오늘(방 주인의 하루) 내가 응원했는지, 나와 주인의 친구 사이다.
 // 닉네임은 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 null이다. 주인의 회원 번호와 펫 이름은 주지 않는다
 export type NeighborRoom = Room & {
   avatar: Avatar;
@@ -122,6 +122,12 @@ export class NeighborRoomsService {
     const ownerId = await this.ownerOf(userId, ref);
     if (ownerId === null) throw new NotFoundException({ error: 'not-found' });
     return this.friends.request(userId, ownerId);
+  }
+  // 그 이웃에게 보낸 친구 신청을 취소한다. 보낸 신청이 없으면 404다
+  async cancelFriendRequest(userId: number, ref: RoomRef): Promise<void> {
+    const ownerId = await this.ownerOf(userId, ref);
+    if (ownerId === null) throw new NotFoundException({ error: 'not-found' });
+    await this.friends.cancelTo(userId, ownerId);
   }
 
   // 방 주인과 그 주인의 오늘. 빈 칸, 맞는 회원이 없는 열쇠, 내 열쇠이거나 어느 쪽이든 차단한 이웃이면

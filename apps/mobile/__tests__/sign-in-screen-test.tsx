@@ -83,9 +83,7 @@ test('웹 체험판 빌드면 구글 버튼 대신 「체험해 보기」와 체
   ).toBeNull();
   expect(screen.queryByText(/웹에서는 아직 로그인할 수 없어요/)).toBeNull();
   expect(
-    screen.getByText(
-      '구글 로그인 없이 둘러보는 체험판이에요. 이웃은 시연용으로 만든 회원이고, 만든 마을은 7일 뒤 지워져요.',
-    ),
+    screen.getByText('구글 로그인 없이 둘러보는 체험판이에요.'),
   ).toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: '체험해 보기' }));

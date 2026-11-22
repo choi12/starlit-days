@@ -15,6 +15,9 @@ import {
   colorPaths,
   normalizeName,
   parseAvatar,
+  AVATAR_PRESETS,
+  randomAvatar,
+  randomPreset,
   person,
   pet,
   withPet,
@@ -30,20 +33,75 @@ const MISSING = '#f0f';
 const SEXES: Sex[] = ['m', 'f'];
 const SHOES = Object.keys(SHOES_NAMES) as ShoesName[];
 
-test('몸마다 처음 골라 두는 모습은 예시 모습 look1·look2와 칸까지 같다', () => {
-  assert.deepEqual(avatarPerson(DEFAULT_AVATARS.m), person('look1'));
-  assert.deepEqual(avatarPerson(DEFAULT_AVATARS.f), person('look2'));
+// 사이트 예시 모습 look1(남자)·look2(여자)를 회원 모습으로 적은 것
+const LOOK1: Avatar = {
+  sex: 'm',
+  skin: 'tone2',
+  hair: 'short',
+  hairColor: 'plum',
+  top: 'hoodie',
+  topColor: 'cream',
+  bottom: 'pants',
+  bottomColor: 'indigo',
+  shoes: 'sneakers',
+  shoesColor: 'white',
+  pet: 'cat',
+};
+const LOOK2: Avatar = {
+  sex: 'f',
+  skin: 'tone3',
+  hair: 'long',
+  hairColor: 'brown',
+  top: 'knit',
+  topColor: 'yellow',
+  bottom: 'skirt',
+  bottomColor: 'purple',
+  shoes: 'sneakers',
+  shoesColor: 'mauve',
+  pet: 'dog',
+};
+
+test('회원 모습은 같은 모습의 사이트 예시 look1·look2와 칸까지 같다', () => {
+  assert.deepEqual(avatarPerson(LOOK1), person('look1'));
+  assert.deepEqual(avatarPerson(LOOK2), person('look2'));
 });
 
 test('내 모습 옆의 펫은 예시 모습의 withPet과 같은 자리에 선다', () => {
+  assert.deepEqual(avatarWithPet(LOOK1), withPet('look1', pet('cat')));
+  assert.deepEqual(avatarWithPet(LOOK2), withPet('look2', pet('dog')));
+});
+
+test('프리셋과 주사위 모습은 모두 검사를 통과하고 그 몸이며, 프리셋은 몸마다 8가지로 겹치지 않는다', () => {
+  for (const sex of SEXES) {
+    assert.equal(AVATAR_PRESETS[sex].length, 8);
+    assert.equal(
+      new Set(AVATAR_PRESETS[sex].map((a) => JSON.stringify(a))).size,
+      8,
+    );
+    for (const a of AVATAR_PRESETS[sex]) {
+      assert.deepEqual(parseAvatar(a), a);
+      assert.equal(a.sex, sex);
+    }
+    // 정해진 수로 부위마다 고른 모습도 검사를 통과한다
+    for (const n of [0, 0.31, 0.62, 0.99]) {
+      const a = randomAvatar(sex, () => n);
+      assert.deepEqual(parseAvatar(a), a, `${sex} ${n}`);
+      assert.equal(a.sex, sex);
+    }
+  }
+  // 첫 수는 몸, 다음 수는 프리셋을 고른다
+  const seq = [0.9, 0.2];
   assert.deepEqual(
-    avatarWithPet(DEFAULT_AVATARS.m),
-    withPet('look1', pet('cat')),
+    randomPreset(() => seq.shift()!),
+    AVATAR_PRESETS.f[1],
   );
-  assert.deepEqual(
-    avatarWithPet(DEFAULT_AVATARS.f),
-    withPet('look2', pet('dog')),
-  );
+});
+
+test('몸마다 처음 골라 두는 모습은 검사를 통과하고 그 몸이다', () => {
+  for (const sex of SEXES) {
+    assert.deepEqual(parseAvatar(DEFAULT_AVATARS[sex]), DEFAULT_AVATARS[sex]);
+    assert.equal(DEFAULT_AVATARS[sex].sex, sex);
+  }
 });
 
 // #rrggbb 색의 상대 휘도(WCAG 2.2의 relative luminance)
@@ -141,8 +199,8 @@ test('고개를 돌리면 얼굴 줄의 눈·볼·입만 옮겨지고 머리 모
 });
 
 test('고개를 돌리면 여자의 속눈썹도 눈과 같이 옮겨진다', () => {
-  // 앞머리가 속눈썹을 가리지 않는 처음 모습의 머리로 본다
-  const a = DEFAULT_AVATARS.f;
+  // 앞머리가 속눈썹을 가리지 않는 긴 머리(예시 look2)로 본다
+  const a = LOOK2;
   const inkAt = (g: (string | null)[][], y: number) =>
     g[y].flatMap((c, x) => (c === INK && x >= 6 && x <= 17 ? [x] : []));
   const g = avatarPerson(a);
@@ -159,10 +217,10 @@ test('고개를 돌리면 여자의 속눈썹도 눈과 같이 옮겨진다', ()
 
 test('여자 웃는 눈에는 바깥 속눈썹이 없고, 기본 눈에는 있다', () => {
   // 얼굴을 2줄 내린 여자 눈의 바깥 끝 칸
-  const happy = avatarPerson(DEFAULT_AVATARS.f, 'happy');
+  const happy = avatarPerson(LOOK2, 'happy');
   assert.notEqual(happy[13][6], INK);
   assert.notEqual(happy[13][17], INK);
-  const plain = avatarPerson(DEFAULT_AVATARS.f);
+  const plain = avatarPerson(LOOK2);
   assert.equal(plain[12][7], INK);
   assert.equal(plain[12][16], INK);
 });
@@ -191,15 +249,15 @@ test('하의 색에는 윤곽선과 거의 같은 색이 없다', () => {
 test('긴 치마는 신발 윗줄을 덮고 발끝만 보인다', () => {
   const shoes = COLORS.red;
   const longSkirt = avatarPerson({
-    ...DEFAULT_AVATARS.f,
+    ...LOOK2,
     bottom: 'longSkirt',
     shoesColor: 'red',
   });
-  const skirt = COLORS[DEFAULT_AVATARS.f.bottomColor];
+  const skirt = COLORS[LOOK2.bottomColor];
   assert.ok([skirt.base, skirt.dark].includes(longSkirt[28][9]!));
   assert.equal(longSkirt[29][9], shoes.dark);
   const pants = avatarPerson({
-    ...DEFAULT_AVATARS.f,
+    ...LOOK2,
     bottom: 'pantsF',
     shoesColor: 'red',
   });

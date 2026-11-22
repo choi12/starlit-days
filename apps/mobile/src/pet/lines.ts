@@ -53,16 +53,16 @@ export function starLines(count: number): readonly string[] {
       ];
 }
 
-// 별이 떨어지다 병 하나가 가득 찼을 때 하는 말
+// 별이 떨어지다 유리병 하나가 가득 찼을 때 하는 말
 export const FULL_LINES = [
-  '병 하나가 가득 찼어!',
+  '유리병 하나가 가득 찼어!',
   '와, 별이 병에 꽉 찼다!',
-  '반짝반짝 별 병 완성!',
+  '반짝반짝 별빛 유리병 완성!',
 ] as const;
 
 // 별이 하나도 없는 회원에게 「내 방」에서 하는 말(빈 병 안내)
 export const EMPTY_LINES = [
-  '할 일을 끝내면 저 병에 별이 들어와!',
+  '할 일을 끝내면 저 유리병에 별이 들어와!',
   '할 일 하나에 별 하나! 같이 모아 보자',
 ] as const;
 

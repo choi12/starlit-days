@@ -1,15 +1,20 @@
 // 「이웃」 탭 api(내 건물의 창문 불빛 받기, 이웃 바꾸기, 이웃 방 구경·응원·친구 신청)를 부른다
-import type { Avatar, PlacedItem } from '@starlit-days/pixel-art';
+import type { Avatar, PlacedItem, RoomStyle } from '@starlit-days/pixel-art';
 import { request } from '../auth/api';
 import type { FriendRelation } from '../friends/api';
 
 // 창문은 그 회원이 자기 오늘 날짜로 할 일을 하나라도 끝냈으면 켜진다
 export type BuildingWindow = { lit: boolean };
+// 이웃 창문에는 창문을 누르면 이름표에 보일 닉네임과 모습이 있다
+export type NeighborWindow = BuildingWindow & {
+  nickname: string | null;
+  avatar: Avatar | null;
+};
 // neighbors는 칸 번호 순서의 이웃 창문이고 null은 빈 방이다. 칸 수는 그림 패키지의 BUILDING_NEIGHBORS다.
 // friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다
 export type Building = {
   mine: BuildingWindow;
-  neighbors: (BuildingWindow | null)[];
+  neighbors: (NeighborWindow | null)[];
   friends: boolean;
 };
 
@@ -30,6 +35,8 @@ export type NeighborRoom = {
   nickname: string | null;
   stars: number;
   items: PlacedItem[];
+  // 주인이 꾸민 방
+  style: RoomStyle;
   cheered: boolean;
   friend: FriendRelation;
 };
@@ -65,4 +72,12 @@ export function requestFriend(
   room: RoomTarget,
 ): Promise<{ status: 'sent' | 'friends' }> {
   return request('PUT', `${roomPath(room)}/friend-request`, { token });
+}
+
+// 그 방 주인에게 보낸 친구 신청을 취소한다
+export function cancelFriendRequest(
+  token: string,
+  room: RoomTarget,
+): Promise<void> {
+  return request('DELETE', `${roomPath(room)}/friend-request`, { token });
 }

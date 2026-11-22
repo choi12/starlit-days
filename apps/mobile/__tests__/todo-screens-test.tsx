@@ -17,7 +17,10 @@ let mockId = '1';
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
   return {
-    router: { back: jest.fn() },
+    router: {
+      canGoBack: () => true,
+      back: jest.fn(),
+    },
     useLocalSearchParams: () => ({ id: mockId }),
     Redirect: ({ href }: { href: string }) => <Text>{`이동 ${href}`}</Text>,
   };
@@ -86,13 +89,13 @@ test('목록이나 지난 할 일에 있는 할 일을 고치고, 목록이 바�
   // 지우고 돌아가는 동안 홈이 그 할 일 없는 목록을 받는다
   await act(() => dayRef.current![1]({ ...DAY, overdue: [] }));
   expect(screen.getByLabelText('할 일')).toHaveDisplayValue('택배 보내기');
-  expect(screen.queryByText('이동 /')).toBeNull();
+  expect(screen.queryByText('이동 /todos')).toBeNull();
 });
 
 test('받은 목록에 없는 할 일이면 홈으로 보낸다', async () => {
   mockId = '99';
   await renderWith(<EditTodoScreen />);
-  expect(screen.getByText('이동 /')).toBeOnTheScreen();
+  expect(screen.getByText('이동 /todos')).toBeOnTheScreen();
 });
 
 test('새 할 일은 받은 목록의 오늘로 열고, 목록이 없으면 홈으로 보낸다', async () => {
@@ -106,7 +109,7 @@ test('새 할 일은 받은 목록의 오늘로 열고, 목록이 없으면 홈�
       </TodoDayProvider>
     </SafeArea>,
   );
-  expect(screen.getByText('이동 /')).toBeOnTheScreen();
+  expect(screen.getByText('이동 /todos')).toBeOnTheScreen();
 });
 
 test('로그아웃하면 받은 목록을 비운다', async () => {

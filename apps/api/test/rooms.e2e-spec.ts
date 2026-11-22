@@ -1,7 +1,9 @@
 // 실제 MySQL로 내 방의 별 수가 끝낸 기록을 따라 늘고 줄며, 지운 할 일의 기록은 세고 다른 회원의 기록은 세지 않는지,
-// 방에 놓인 물건과 끝낸 날 수를 주는지 확인한다
+// 방에 놓인 물건과 끝낸 날 수를 주는지, 방 꾸미기 아이템을 남은 별(모은 별 − 쓴 별)로 사고 산 아이템으로만 꾸민 방을 저장해
+// 내 방에 담는지(꾸미지 않았으면 기본 꾸미기), 동시에 사도 남은 별보다 많이 쓰지 않는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import { DEFAULT_ROOM_STYLE, type RoomStyle } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -16,7 +18,13 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { Room, RoomItem } from '../src/rooms/rooms.service.js';
+import type { MyRoom } from '../src/rooms/room.controller.js';
+import type { RoomItem } from '../src/rooms/rooms.service.js';
+import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
+import { UserRoomUnlock } from '../src/rooms/user-room-unlock.entity.js';
+import { addDays } from '../src/todos/days.js';
+import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
+import { Todo } from '../src/todos/todo.entity.js';
 import type { TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
@@ -30,6 +38,8 @@ describe('내 방', () => {
   let app: NestNodeApplication;
   let db: DataSource;
   let users: Repository<User>;
+  let styles: Repository<UserRoomStyle>;
+  let unlocks: Repository<UserRoomUnlock>;
   // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
   let nextClient = 1;
   let client = '';
@@ -94,11 +104,45 @@ describe('내 방', () => {
     expect(res.statusCode).toBe(204);
   }
 
-  async function room(as = token): Promise<Room> {
+  async function room(as = token): Promise<MyRoom> {
     const res = await call('GET', '/me/room', { as });
     expect(res.statusCode).toBe(200);
-    return res.json<Room>();
+    return res.json<MyRoom>();
   }
+
+  // 그 회원이 지난날마다 하나씩 끝낸 기록 count개(별 count개)를 바로 넣는다. 끝낸 기록을 남기면 별이 되는 것은 위에서 따로 확인한다.
+  // 체크한 때는 at부터 하루씩 앞으로 늘어놓는다(하루 상한에 걸리지 않는다). sameDay면 모두 at에 체크한 것으로 넣는다
+  async function earn(
+    count: number,
+    as = token,
+    { at = new Date(), sameDay = false }: { at?: Date; sameDay?: boolean } = {},
+  ): Promise<void> {
+    const { userId } = await db
+      .getRepository(UserSession)
+      .findOneByOrFail({ tokenHash: hashToken(as) });
+    const now = new Date();
+    const { identifiers } = await db.getRepository(Todo).insert({
+      userId,
+      title: '별 모으기',
+      date: '2026-01-01',
+      weekdays: 127,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    await db.getRepository(TodoCompletion).insert(
+      Array.from({ length: count }, (_, i) => ({
+        todoId: identifiers[0].id as number,
+        date: addDays('2026-01-01', i),
+        completedAt: sameDay
+          ? at
+          : new Date(at.getTime() - i * 24 * 60 * 60_000),
+      })),
+    );
+  }
+
+  const buy = (part: string, name: string, as = token) =>
+    call('POST', '/me/room-style/unlocks', { body: { part, name }, as });
 
   async function stars(as = token): Promise<number> {
     return (await room(as)).stars;
@@ -119,6 +163,8 @@ describe('내 방', () => {
     await app.init();
     db = app.get(DataSource);
     users = db.getRepository(User);
+    styles = db.getRepository(UserRoomStyle);
+    unlocks = db.getRepository(UserRoomUnlock);
   });
 
   beforeEach(async () => {
@@ -140,19 +186,31 @@ describe('내 방', () => {
     await app?.close();
   });
 
-  it('로그인하지 않으면 401이다', async () => {
-    const res = await call('GET', '/me/room', { as: 'not-a-session' });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ error: 'unauthenticated' });
+  it('로그인하지 않으면 내 방, 꾸미기 저장, 아이템 사기 모두 401이고 아무것도 저장하지 않는다', async () => {
+    await earn(10);
+    for (const [method, url, body] of [
+      ['GET', '/me/room', undefined],
+      ['PUT', '/me/room-style', DEFAULT_ROOM_STYLE],
+      ['POST', '/me/room-style/unlocks', { part: 'wall', name: 'mint' }],
+    ] as const) {
+      const res = await call(method, url, { as: 'not-a-session', body });
+      expect(res.statusCode, url).toBe(401);
+      expect(res.json()).toEqual({ error: 'unauthenticated' });
+    }
+    expect(await styles.count()).toBe(0);
+    expect(await unlocks.count()).toBe(0);
   });
 
-  it('끝낸 기록이 없으면 별이 0개이고 물건은 0일로 놓이며, 응답을 저장하지 않게 한다', async () => {
+  it('끝낸 기록이 없으면 별이 0개이고 물건은 0일로 놓이며, 꾸미지 않은 방은 기본 꾸미기이고 산 아이템·남은 별이 없으며, 응답을 저장하지 않게 한다', async () => {
     await create({ title: '물 마시기', weekdays: EVERY_DAY, item: 'pot' });
     const res = await call('GET', '/me/room');
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       stars: 0,
       items: [{ kind: 'pot', slot: 0, days: 0 }],
+      style: DEFAULT_ROOM_STYLE,
+      balance: 0,
+      unlocks: [],
       news: false,
       guestbook: false,
       friends: false,
@@ -233,5 +291,264 @@ describe('내 방', () => {
     await create({ title: '책 읽기', weekdays: [3], item: 'shelf' }, other);
     expect(await items()).toEqual([{ kind: 'frame', slot: 0, days: 0 }]);
     expect(await items(other)).toEqual([{ kind: 'shelf', slot: 0, days: 0 }]);
+  });
+
+  it('아이템을 사면 남은 별에서 값만큼 빼고 산 차례대로 산 아이템에 담으며, 유리병의 별은 그대로다', async () => {
+    await earn(10);
+    let res = await buy('wall', 'mint');
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    vi.setSystemTime(new Date(WED_NOON.getTime() + 60_000));
+    expect((await buy('pattern', 'dot')).statusCode).toBe(204);
+    expect(await room()).toMatchObject({
+      stars: 10,
+      balance: 2,
+      unlocks: [
+        { part: 'wall', name: 'mint' },
+        { part: 'pattern', name: 'dot' },
+      ],
+    });
+    // 산 때 치른 별을 남긴다
+    expect(
+      (await unlocks.find({ order: { createdAt: 'ASC' } })).map(
+        ({ part, name, price }) => [part, name, price],
+      ),
+    ).toEqual([
+      ['wall', 'mint', 3],
+      ['pattern', 'dot', 5],
+    ]);
+    // 다른 회원의 남은 별·산 아이템은 따로다
+    const other = await member();
+    await earn(4, other);
+    expect(await room(other)).toMatchObject({ balance: 4, unlocks: [] });
+    res = await buy('rug', 'pink', other);
+    expect(res.statusCode).toBe(204);
+    expect((await room()).balance).toBe(2);
+  });
+
+  it('보유 별은 실제로 체크한 때를 회원의 하루로 나눠 하루 10개까지만 쌓이고, 유리병의 별은 모두 센다', async () => {
+    // 수요일 정오(서울)에 12개, 지운 할 일까지 더해 같은 날 3개를 더 체크해도 그날은 10개다
+    await earn(12, token, { at: WED_NOON, sameDay: true });
+    await earn(3, token, { at: WED_NOON, sameDay: true });
+    await db
+      .createQueryBuilder()
+      .update(Todo)
+      .set({ deletedAt: WED_NOON })
+      .execute();
+    expect(await room()).toMatchObject({ stars: 15, balance: 10 });
+
+    // 다음 날 2개를 더 체크하면 2개가 더 쌓인다
+    const thursday = new Date(WED_NOON.getTime() + 24 * 60 * 60_000);
+    await earn(2, token, { at: thursday, sameDay: true });
+    expect(await room()).toMatchObject({ stars: 17, balance: 12 });
+
+    // 하루가 바뀌는 시각(새벽 4시) 전에 체크한 것은 전날로 센다. 목요일 새벽 2시(서울)의 3개는 수요일이라 더 쌓이지 않는다
+    await db
+      .createQueryBuilder()
+      .update(User)
+      .set({ dayStartHour: 4 })
+      .execute();
+    await earn(3, token, {
+      at: new Date('2026-11-18T17:00:00Z'),
+      sameDay: true,
+    });
+    expect(await room()).toMatchObject({ stars: 20, balance: 12 });
+
+    // 상한 넘게 모은 별로는 살 수 없다
+    expect((await buy('wall', 'mint')).statusCode).toBe(204);
+    expect((await room()).balance).toBe(9);
+  });
+
+  it('이미 산 아이템은 다시 사도 204이고 별을 더 쓰지 않는다', async () => {
+    await earn(3);
+    expect((await buy('floor', 'walnut')).statusCode).toBe(204);
+    expect((await buy('floor', 'walnut')).statusCode).toBe(204);
+    expect(await room()).toMatchObject({
+      balance: 0,
+      unlocks: [{ part: 'floor', name: 'walnut' }],
+    });
+    expect(await unlocks.count()).toBe(1);
+  });
+
+  it('남은 별이 값보다 적으면 409 not-enough-stars이고 사지 않는다', async () => {
+    await earn(4);
+    let res = await buy('pattern', 'stripe');
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'not-enough-stars' });
+    expect((await buy('curtain', 'white')).statusCode).toBe(204);
+    // 남은 별 1
+    res = await buy('rug', 'cream');
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'not-enough-stars' });
+    expect(await room()).toMatchObject({
+      balance: 1,
+      unlocks: [{ part: 'curtain', name: 'white' }],
+    });
+  });
+
+  it('처음부터 가진(값이 0인) 아이템, 모르는 부분·아이템, 틀린 본문은 400 invalid-body이고 사지 않는다', async () => {
+    await earn(10);
+    for (const body of [
+      { part: 'wall', name: 'lilac' },
+      { part: 'pattern', name: 'dash' },
+      { part: 'curtain', name: 'pink' },
+      { part: 'wall', name: 'neon' },
+      { part: 'wall', name: 'toString' },
+      { part: 'door', name: 'mint' },
+      { part: 'toString', name: 'mint' },
+      { part: 3, name: 'mint' },
+      { part: 'wall' },
+      { part: 'wall', name: 'mint', extra: true },
+      {},
+      undefined,
+    ]) {
+      const res = await call('POST', '/me/room-style/unlocks', { body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(await unlocks.count()).toBe(0);
+    expect((await room()).balance).toBe(10);
+  });
+
+  it('체크를 취소해 모은 별이 쓴 별보다 적어지면 남은 별은 0이고, 산 아이템은 그대로 꾸미는 데 쓴다', async () => {
+    await earn(3);
+    expect((await buy('wall', 'peach')).statusCode).toBe(204);
+    // 끝낸 기록 하나가 지워졌다(체크 취소)
+    await db.getRepository(TodoCompletion).delete({ date: '2026-01-01' });
+    expect(await room()).toMatchObject({
+      stars: 2,
+      balance: 0,
+      unlocks: [{ part: 'wall', name: 'peach' }],
+    });
+    const res = await call('PUT', '/me/room-style', {
+      body: { ...DEFAULT_ROOM_STYLE, wall: 'peach' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect((await buy('rug', 'sky')).statusCode).toBe(409);
+  });
+
+  it('동시에 사도 남은 별보다 많이 쓰지 않고, 같은 아이템을 동시에 사도 한 번만 산다', async () => {
+    await earn(6);
+    const results = await Promise.all([
+      buy('wall', 'mint'),
+      buy('floor', 'walnut'),
+      buy('rug', 'pink'),
+    ]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([204, 204, 409]);
+    expect(await unlocks.count()).toBe(2);
+    expect((await room()).balance).toBe(0);
+
+    const other = await member();
+    await earn(3, other);
+    const same = await Promise.all(
+      [1, 2, 3].map(() => buy('curtain', 'sky', other)),
+    );
+    expect(same.map((r) => r.statusCode)).toEqual([204, 204, 204]);
+    expect(await room(other)).toMatchObject({
+      balance: 0,
+      unlocks: [{ part: 'curtain', name: 'sky' }],
+    });
+  });
+
+  it('사지 않은 아이템이 하나라도 있으면 꾸미기 저장은 409 locked이고 저장하지 않는다. 다른 회원이 산 아이템도 내 것이 아니다', async () => {
+    const other = await member();
+    await earn(3, other);
+    expect((await buy('rug', 'pink', other)).statusCode).toBe(204);
+    await earn(3);
+    for (const body of [
+      { ...DEFAULT_ROOM_STYLE, wall: 'mint' },
+      { ...DEFAULT_ROOM_STYLE, rug: 'pink' },
+    ]) {
+      const res = await call('PUT', '/me/room-style', { body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(409);
+      expect(res.json()).toEqual({ error: 'locked' });
+    }
+    expect(await styles.count()).toBe(0);
+
+    expect((await buy('wall', 'mint')).statusCode).toBe(204);
+    const res = await call('PUT', '/me/room-style', {
+      body: { ...DEFAULT_ROOM_STYLE, wall: 'mint', rug: 'pink' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(
+      (
+        await call('PUT', '/me/room-style', {
+          body: { ...DEFAULT_ROOM_STYLE, wall: 'mint' },
+        })
+      ).statusCode,
+    ).toBe(204);
+    expect((await room()).style).toEqual({
+      ...DEFAULT_ROOM_STYLE,
+      wall: 'mint',
+    });
+  });
+
+  it('산 아이템으로 꾸민 방을 저장하면 아는 칸만 내 방에 담고, 다시 꾸미면 행 하나를 바꾸며 처음 꾸민 때는 둔다. 다른 회원의 방은 그대로다', async () => {
+    await earn(30);
+    for (const [part, name] of [
+      ['wall', 'butter'],
+      ['pattern', 'dot'],
+      ['floor', 'walnut'],
+      ['rug', 'sky'],
+      ['curtain', 'white'],
+      ['wall', 'mint'],
+      ['rug', 'pink'],
+    ])
+      expect((await buy(part, name)).statusCode).toBe(204);
+    const cozy: RoomStyle = {
+      wall: 'butter',
+      pattern: 'dot',
+      floor: 'walnut',
+      rug: 'sky',
+      curtain: 'white',
+    };
+    let res = await call('PUT', '/me/room-style', {
+      body: { ...cozy, extra: 'ignored' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect((await room()).style).toEqual(cozy);
+
+    const later = new Date(WED_NOON.getTime() + DAY_MS);
+    vi.setSystemTime(later);
+    const changed: RoomStyle = { ...cozy, wall: 'mint', rug: 'pink' };
+    res = await call('PUT', '/me/room-style', { body: changed });
+    expect(res.statusCode).toBe(204);
+    expect((await room()).style).toEqual(changed);
+    const rows = await styles.find();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ createdAt: WED_NOON, updatedAt: later });
+
+    expect((await room(await member())).style).toEqual(DEFAULT_ROOM_STYLE);
+  });
+
+  it('틀린 꾸미기는 400 invalid-body이고 저장하지 않는다', async () => {
+    for (const body of [
+      undefined,
+      {},
+      { ...DEFAULT_ROOM_STYLE, wall: 'neon' },
+      { ...DEFAULT_ROOM_STYLE, pattern: 'toString' },
+      { ...DEFAULT_ROOM_STYLE, floor: '#e0bf96' },
+      { ...DEFAULT_ROOM_STYLE, rug: 3 },
+      { ...DEFAULT_ROOM_STYLE, curtain: undefined },
+    ]) {
+      const res = await call('PUT', '/me/room-style', { body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid-body' });
+    }
+    expect(await styles.count()).toBe(0);
+  });
+
+  it('계정을 지우면 꾸민 방과 산 아이템도 지워진다', async () => {
+    await earn(3);
+    expect((await buy('wall', 'sky')).statusCode).toBe(204);
+    await call('PUT', '/me/room-style', {
+      body: { ...DEFAULT_ROOM_STYLE, wall: 'sky' },
+    });
+    expect(await styles.count()).toBe(1);
+    expect(await unlocks.count()).toBe(1);
+    expect((await call('DELETE', '/me')).statusCode).toBe(204);
+    expect(await styles.count()).toBe(0);
+    expect(await unlocks.count()).toBe(0);
   });
 });

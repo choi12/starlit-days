@@ -4,7 +4,9 @@ import {
   BOTTOM_COLORS,
   BOTTOM_NAMES,
   COLORS,
-  DEFAULT_AVATARS,
+  buttonIcon,
+  randomAvatar,
+  randomPreset,
   HAIR_NAMES,
   PET_KINDS,
   SEX_NAMES,
@@ -42,6 +44,8 @@ import { PetNameSheet } from '../pet/name-sheet';
 import { useFrameDimensions } from '../ui/frame';
 import { PixelArt } from '../ui/pixel-art';
 import { SegmentedTabs } from '../ui/segmented-tabs';
+import { showToast } from '../ui/dialog';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -71,13 +75,15 @@ const PET_THUMBS = Object.fromEntries(
   }),
 ) as Record<PetKind, Grid>;
 
+const RANDOM = buttonIcon('refresh', colors.text);
+
 export default function AvatarScreen() {
   const { status, me, saveAvatar, savePetName } = useAuth();
   // 가입 직후인지는 처음 열 때 정한다(저장하면 status가 signed-in으로 바뀐다)
   const [firstTime] = useState(() => status === 'needs-avatar');
-  // 처음 고를 때는 두 몸의 기본 모습 중 하나를 골라 둔다
+  // 처음 고를 때는 두 몸의 프리셋 가운데 하나를 무작위로 골라 둔다
   const [avatar, setAvatar] = useState<Avatar>(
-    () => me?.avatar ?? DEFAULT_AVATARS[Math.random() < 0.5 ? 'm' : 'f'],
+    () => me?.avatar ?? randomPreset(),
   );
   // 「이름 바꾸기」로 연 이름 창과 그 저장
   const [naming, setNaming] = useState(false);
@@ -126,7 +132,10 @@ export default function AvatarScreen() {
       await saveAvatar(avatar);
       // 처음 고르면 다음 단계인 닉네임 화면으로 바꿔 연다
       if (firstTime) router.replace('/nickname');
-      else router.back();
+      else {
+        router.back();
+        showToast('저장했어요.');
+      }
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
@@ -141,16 +150,33 @@ export default function AvatarScreen() {
         { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
       ]}
     >
+      {!firstTime && <BackButton />}
       <Text style={styles.title} accessibilityRole="header">
         {firstTime ? '캐릭터 만들기' : '캐릭터 꾸미기'}
       </Text>
-      <View
-        style={styles.artBox}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel="내 캐릭터 미리보기"
-      >
-        <PixelArt grid={avatarWithPet(avatar)} cell={previewCell} />
+      <View style={styles.artBox}>
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel="내 캐릭터 미리보기"
+        >
+          <PixelArt grid={avatarWithPet(avatar)} cell={previewCell} />
+        </View>
+        {/* 「랜덤」: 몸은 두고 나머지를 부위마다 무작위로 고른다 */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="무작위로 꾸미기"
+          onPress={() => setAvatar((now) => randomAvatar(now.sex))}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.smallButton,
+            local.dice,
+            pressed && styles.smallPressed,
+          ]}
+        >
+          <PixelArt grid={RANDOM} cell={2} />
+          <Text style={styles.smallButtonText}>랜덤</Text>
+        </Pressable>
       </View>
       <SegmentedTabs tabs={TABS} selected={tab} onSelect={selectTab} />
       <ScrollView ref={panel} style={local.panel}>
@@ -304,7 +330,10 @@ export default function AvatarScreen() {
                         setNameError(null);
                         setNaming(true);
                       }}
-                      style={styles.smallButton}
+                      style={({ pressed }) => [
+                        styles.smallButton,
+                        pressed && styles.smallPressed,
+                      ]}
                     >
                       <Text style={styles.smallButtonText}>이름 바꾸기</Text>
                     </Pressable>
@@ -325,22 +354,16 @@ export default function AvatarScreen() {
         aria-disabled={busy}
         disabled={busy}
         onPress={onSave}
-        style={[styles.button, busy && styles.disabled]}
+        style={({ pressed }) => [
+          styles.button,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={styles.buttonText}>
           {firstTime ? '이대로 시작하기' : '저장하기'}
         </Text>
       </Pressable>
-      {!firstTime && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => router.back()}
-          style={styles.quietButton}
-        >
-          <Text style={styles.quietButtonText}>취소</Text>
-        </Pressable>
-      )}
       <PetNameSheet
         kind={naming ? avatar.pet : null}
         mode="rename"
@@ -548,5 +571,16 @@ const local = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2,
     borderColor: colors.outline,
+  },
+  // 미리보기 상자 오른쪽 위의 주사위
+  dice: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 10,
   },
 });

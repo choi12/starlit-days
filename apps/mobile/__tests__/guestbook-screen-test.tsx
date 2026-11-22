@@ -34,7 +34,12 @@ let mockParams: Record<string, string> = {};
 // 화면이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+    push: jest.fn(),
+    dismissTo: jest.fn(),
+  },
   useLocalSearchParams: () => mockParams,
   useIsFocused: () => mockFocused,
 }));
@@ -475,7 +480,7 @@ describe('손님', () => {
     expect(mockRouter.push).toHaveBeenCalledTimes(2);
 
     await fireEvent.press(screen.getByRole('button', { name: '내 방 가기' }));
-    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/room');
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/');
     expect(mockRouter.push).toHaveBeenCalledTimes(2);
   });
 

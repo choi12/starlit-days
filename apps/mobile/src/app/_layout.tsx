@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { AuthProvider, useAuth } from '../auth/auth-context';
 import { FriendNewsProvider } from '../friends/friend-news-context';
 import { TodoDayProvider } from '../todos/todo-day-context';
+import { DialogHost } from '../ui/dialog';
 import { useAppFonts } from '../ui/fonts';
 import { Frame } from '../ui/frame';
 import { colors, styles } from '../ui/styles';
@@ -22,6 +23,8 @@ export default function RootLayout() {
       {/* 웹은 넓은 브라우저에서도 앱 전체를 가운데 휴대폰 폭으로 둔다 */}
       <Frame>
         <RootNavigator />
+        {/* 앱이 그리는 확인 창과 토스트. 화면들 위에 뜬다 */}
+        <DialogHost />
       </Frame>
       {/* 앱은 항상 밤 바탕이라 상태 표시줄 글자를 밝게 둔다 */}
       <StatusBar style="light" />
@@ -57,7 +60,6 @@ function RootNavigator() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="todos/new" />
             <Stack.Screen name="todos/[id]" />
-            <Stack.Screen name="settings" />
             <Stack.Screen name="rules" />
             <Stack.Screen name="items" />
             <Stack.Screen name="news" />
@@ -67,7 +69,6 @@ function RootNavigator() {
             <Stack.Screen name="rooms/[key]/index" />
             <Stack.Screen name="rooms/[key]/guestbook" />
             <Stack.Screen name="blocks" />
-            <Stack.Screen name="friends" />
             <Stack.Screen name="handle" />
           </Stack.Protected>
           {/* 처음 고를 때(needs-avatar)와 설정에서 모습을 바꿀 때(signed-in) 같은 화면이다 */}

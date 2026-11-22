@@ -1,450 +1,631 @@
-// 「오늘」 탭(로그인한 회원의 첫 화면). 날짜 줄로 고른 날의 할 일을 보이고, 체크·지난 할 일 정리·할 일 더하기를 한다.
-// 체크하면 화면 아래에 펫이 잠깐 나와 한마디 한다
-import { router, useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+// 「내 방」 탭(로그인한 회원의 첫 화면). 화면 전체에 내 캐릭터와 펫이 사는 방을 그리고, 위에 별 수·가득 찬 병 수와 꾸미기·소식 버튼, 그 아래 오른쪽에 「방명록」 버튼을 둔다.
+// 소식 화면에서 보지 않은 방문·응원이 있으면 소식 버튼에, 내 방명록에서 보지 않은 글이 있으면 「방명록」 버튼에 빨간 점이 뜬다.
+// 친구 화면에서 보지 않은 친구 소식은 받은 방 응답으로 하단 「친구」 탭 아이콘의 점을 고친다.
+// 열 때마다 그동안 모은 별을 병에 떨어뜨리고, 펫이 아직 이름을 묻지 않았으면 그 뒤에 묻는다(누르면 이름 창).
+// 꾸미기 상태에서는 물건 칸을 눌러 그 칸에 놓을 물건을 고르고, 「모은 물건」 화면으로 간다
 import {
-  AppState,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+  DEFAULT_ROOM_STYLE,
+  JAR_CAPACITY,
+  buttonIcon,
+  roomStylePrice,
+  type RoomStylePart,
+  ROOM_ITEM_KINDS,
+  ROOM_ITEM_NAMES,
+  letter,
+  miniJar,
+  newsDot,
+  spark,
+  type PlacedItem,
+  type RoomStyle,
+} from '@starlit-days/pixel-art';
+import { DAILY_STAR_CAP } from '@starlit-days/shared';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isUnauthenticated } from '../../auth/api';
+import { ApiError, isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
-import { CheckCheer, type CheerCue } from '../../pet/check-cheer';
-import { ALL_DONE_LINES, CHECK_LINES, petName, pickOne } from '../../pet/lines';
-import * as api from '../../todos/api';
-import { dateLabel, repeatLabel, shortDateLabel } from '../../todos/dates';
-import { useTodoDay } from '../../todos/todo-day-context';
-import { WeekStrip } from '../../todos/week-strip';
-import { confirm } from '../../ui/confirm';
+import { useFriendNews } from '../../friends/friend-news-context';
+import {
+  GuestbookButton,
+  belowGuestbookButton,
+} from '../../guestbook/guestbook-button';
+import { askNameLine, petName } from '../../pet/lines';
+import { PetNameSheet } from '../../pet/name-sheet';
+import * as api from '../../room/api';
+import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
+import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
+import { RoomStyleSheet } from '../../room/style-sheet';
+import { SlotTargets } from '../../room/slot-targets';
+import { useStarDrop } from '../../room/star-drop';
+import { showToast } from '../../ui/dialog';
+import { successHaptic } from '../../ui/haptics';
+import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
+import { HelpDot } from '../../ui/help-dot';
+import { TAIL_H, TipBold, TipBubble, TipText } from '../../ui/tip-bubble';
+import { useTutorialTarget } from '../../tutorial/tutorial-targets';
 import { useReduceMotion } from '../../ui/motion';
-import { colors, fonts, styles } from '../../ui/styles';
+import { PixelArt } from '../../ui/pixel-art';
+import { colors, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
-export default function HomeScreen() {
-  const { me, reloadMe, withSession, refreshTimeZone } = useAuth();
-  const [day, setDay] = useTodoDay();
-  // 날짜 줄에서 고른 날. null이면 오늘을 따라간다(하루가 바뀌면 새 오늘을 보인다)
-  const [picked, setPicked] = useState<string | null>(null);
+const STAR_ICON = spark(5);
+const JAR_ICON = miniJar();
+const ICON_BRUSH = buttonIcon('brush', colors.cream);
+const ICON_BOX = buttonIcon('box', colors.cream);
+const ICON_ROLLER = buttonIcon('roller', colors.cream);
+const ICON_DONE = buttonIcon('done', colors.cream);
+const LETTER_ICON = letter();
+const NEWS_DOT = newsDot();
+// 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
+const NO_ITEMS: PlacedItem[] = [];
+
+export default function RoomScreen() {
+  const { me, reloadMe, withSession, savePetName } = useAuth();
+  const [, setFriendNews] = useFriendNews();
+  const [room, setRoom] = useState<api.Room | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
+  const [editing, setEditing] = useState(false);
+  // 튜토리얼이 가리키는 별 상자와 꾸미기 버튼
+  const statsTarget = useTutorialTarget('stats');
+  const decorateTarget = useTutorialTarget('decorate');
+  // 상태 표시를 누르면 띄우는 별·병 설명
+  const [statsHelp, setStatsHelp] = useState(false);
+  // 벽지·바닥 꾸미기 창과 그 창에서 고르는 중인 방(저장 전에는 이것을 그린다)
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [styleDraft, setStyleDraft] = useState<RoomStyle | null>(null);
+  const [buying, setBuying] = useState(false);
+  const [styleError, setStyleError] = useState<string | null>(null);
+  const [items, setItems] = useState<api.CollectedItem[] | null>(null);
+  const [target, setTarget] = useState<SlotTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  // 이름 창과 그 저장
+  const [naming, setNaming] = useState(false);
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  // 탭 바를 뺀 화면 크기. 재기 전에는 방을 그리지 않는다
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
   const focused = useIsFocused();
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
-  // 체크할 때 펫이 하는 말. 바로 앞에 한 말은 다시 고르지 않는다
-  const [cheer, setCheer] = useState<CheerCue | null>(null);
-  const lastLine = useRef<string | null>(null);
-  // 날을 빨리 바꾸면 늦게 온 앞 응답을 버린다
+  // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
-  // 받는 중인 목록 요청의 번호. 없으면 0이다
-  const loading = useRef(0);
+  const latestItems = useRef(0);
+  const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
+  const height = size?.height ?? 0;
+  const inset = hudInset(insets.top);
+  const fit = useMemo(
+    () => (width > 0 ? fitScene(width, height, inset) : null),
+    [width, height, inset],
+  );
 
-  async function fetchDay(): Promise<api.TodoDay> {
-    // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다. 아직 고르지 않은 단계가 있으면 그 화면으로 간다
+  async function fetchRoom(): Promise<api.Room> {
+    // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다
     if (!me) await reloadMe();
-    return withSession((token) => api.fetchTodoDay(token, picked ?? undefined));
+    return withSession(api.fetchRoom);
   }
 
-  // 받은 뒤에만 상태를 바꾼다(effect에서 불러도 렌더링이 바로 이어지지 않는다)
   function load(): Promise<void> {
     const request = ++latest.current;
-    loading.current = request;
-    return fetchDay()
-      .then(
-        (next) => {
-          if (request !== latest.current) return;
-          setDay(next);
-          setError(null);
-        },
-        (caught: unknown) => {
-          // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-          if (request === latest.current && !isUnauthenticated(caught)) {
-            setError(errorMessage(caught));
-          }
-        },
-      )
-      .finally(() => {
-        if (loading.current === request) loading.current = 0;
-      });
+    return fetchRoom().then(
+      (next) => {
+        if (request !== latest.current) return;
+        setRoom(next);
+        setFriendNews(next.friends);
+        setError(null);
+      },
+      (caught: unknown) => {
+        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
+        if (request === latest.current && !isUnauthenticated(caught)) {
+          setError(errorMessage(caught));
+        }
+      },
+    );
   }
 
-  // 처음 열 때, 날을 바꿀 때, 만들기·고치기 화면에서 돌아올 때 받는다
-  const loadDay = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    if (focused) loadDay();
-  }, [focused, picked]);
-
-  // 앱이 다시 앞으로 오면 기기 시간대를 알린 뒤 다시 받는다(그 사이 하루가 바뀌었을 수 있다)
-  const onForeground = useEffectEvent(async () => {
-    if (!focused) return;
-    await refreshTimeZone().catch(() => undefined);
-    await load();
-  });
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void onForeground();
-    });
-    return () => subscription.remove();
-  }, []);
-
-  // 체크는 바로 바꿔 보이고, 실패하면 다시 받아 맞춘다
-  async function toggle(todo: api.Todo) {
-    if (!day) return;
-    const { date } = day;
-    const done = !todo.done;
-    if (done) {
-      // 오늘 할 일을 이 체크로 모두 끝냈으면 다 끝낸 말을 한다
-      const allDone =
-        date === day.today &&
-        day.todos.every((item) => item.id === todo.id || item.done);
-      const line = pickOne(
-        allDone ? ALL_DONE_LINES : CHECK_LINES,
-        lastLine.current,
-      );
-      lastLine.current = line;
-      setCheer((now) => ({ id: (now?.id ?? 0) + 1, line }));
-    }
-    // 받는 중인 목록은 이 체크 전의 서버 상태라 늦게 오면 체크를 되돌린다. 버리고 저장한 뒤 다시 받는다
-    const stale = loading.current !== 0;
-    if (stale) latest.current++;
-    setDay((current) =>
-      current?.date === date
-        ? {
-            ...current,
-            todos: current.todos.map((item) =>
-              item.id === todo.id ? { ...item, done } : item,
-            ),
-          }
-        : current,
+  function loadItems(): Promise<void> {
+    const request = ++latestItems.current;
+    return withSession(api.fetchItems).then(
+      (next) => {
+        if (request !== latestItems.current) return;
+        setItems(next);
+        setSheetError(null);
+      },
+      (caught: unknown) => {
+        if (request === latestItems.current && !isUnauthenticated(caught)) {
+          setSheetError(errorMessage(caught));
+        }
+      },
     );
+  }
+
+  function startEditing() {
+    setEditing(true);
+    void loadItems();
+  }
+
+  function finishEditing() {
+    setEditing(false);
+    setTarget(null);
+  }
+
+  function openStyle() {
+    setStyleDraft(room?.style ?? DEFAULT_ROOM_STYLE);
+    setStyleError(null);
+    setStyleOpen(true);
+  }
+
+  // 기본 아이템(값 0)은 늘 가진 것으로 본다
+  function owns(part: RoomStylePart, name: string) {
+    return (
+      (roomStylePrice(part, name) ?? 0) === 0 ||
+      !!room?.unlocks.some((u) => u.part === part && u.name === name)
+    );
+  }
+
+  // 아이템을 별로 산다. 사면 산 아이템과 남은 별을 바로 고친다
+  async function buy(part: RoomStylePart, name: string) {
+    const price = roomStylePrice(part, name) ?? 0;
+    setBuying(true);
+    setStyleError(null);
     try {
-      await withSession((token) => api.setTodoDone(token, todo.id, date, done));
-      if (stale) await load();
+      await withSession((token) => api.unlockRoomStyle(token, { part, name }));
+      setRoom(
+        (now) =>
+          now && {
+            ...now,
+            unlocks: [...now.unlocks, { part, name }],
+            balance: Math.max(0, now.balance - price),
+          },
+      );
+      successHaptic();
     } catch (caught) {
       if (isUnauthenticated(caught)) return;
-      await load();
-      setError(errorMessage(caught));
+      setStyleError(
+        caught instanceof ApiError &&
+          caught.status === 409 &&
+          caught.code === 'not-enough-stars'
+          ? '별이 모자라요.'
+          : errorMessage(caught),
+      );
+    } finally {
+      setBuying(false);
     }
   }
 
-  // 지난 할 일 칸의 버튼들. 끝나면 목록을 다시 받는다
-  async function act(call: (token: string) => Promise<void>) {
-    setBusy(true);
-    setError(null);
+  // 꾸미기 창을 닫으면 산 아이템만 저장하고, 사지 않은 아이템은 꾸미기 전으로 되돌린다.
+  // 저장하지 못하면 꾸미기 전 방으로 돌아가고 알린다
+  async function closeStyle() {
+    setStyleOpen(false);
+    const draft = styleDraft;
+    if (!draft || !room) {
+      setStyleDraft(null);
+      return;
+    }
+    const kept = Object.fromEntries(
+      (Object.keys(draft) as RoomStylePart[]).map((part) => [
+        part,
+        owns(part, draft[part]) ? draft[part] : room.style[part],
+      ]),
+    ) as unknown as RoomStyle;
+    const dropped = !sameStyle(kept, draft);
+    if (sameStyle(kept, room.style)) {
+      setStyleDraft(null);
+      if (dropped) showToast('사지 않은 아이템은 저장하지 않았어요.');
+      return;
+    }
     try {
-      await withSession(call);
-      await load();
+      await withSession((token) => api.saveRoomStyle(token, kept));
+      setRoom((now) => now && { ...now, style: kept });
+      showToast(
+        dropped ? '사지 않은 아이템은 빼고 저장했어요.' : '방을 새로 꾸몄어요.',
+      );
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+    } finally {
+      setStyleDraft(null);
+    }
+  }
+
+  function openSlot(next: SlotTarget) {
+    setSheetError(null);
+    setTarget(next);
+  }
+
+  // 놓거나 빼면 창을 닫고 방과 모은 물건을 다시 받는다
+  async function place(item: api.CollectedItem, slot: number | null) {
+    setBusy(true);
+    setSheetError(null);
+    try {
+      await withSession((token) => api.placeItem(token, item.id, slot));
+      setTarget(null);
+      await Promise.all([load(), loadItems()]);
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setSheetError(errorMessage(caught));
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(todo: api.Todo) {
-    const ok = await confirm(
-      '할 일을 지울까요?',
-      `${todo.title}\n지운 할 일은 목록에서 사라져요.`,
-      '지우기',
-    );
-    if (ok) await act((token) => api.deleteTodo(token, todo.id));
+  // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다).
+  // 꾸미기 상태는 「완료」를 누를 때까지 두고, 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
+  const loadRoom = useEffectEvent(() => {
+    void load();
+    if (editing) void loadItems();
+  });
+  useEffect(() => {
+    if (focused) loadRoom();
+  }, [focused]);
+
+  const kind = me?.avatar?.pet ?? null;
+  // 지금 펫이 아직 이름을 묻지 않았는지(답하면 「그대로 둘래」도 저장된다)
+  const asking = kind !== null && me?.petNames[kind] === undefined;
+  // 그동안 모은 별을 떨어뜨리는 동안은 쌓인 별까지만 센다. 이름을 묻는 동안 빈 병 안내는 답할 때까지 미룬다
+  const drop = useStarDrop({
+    userId: me?.id ?? null,
+    room,
+    focused,
+    reduce,
+    holdEmpty: asking,
+  });
+
+  function openNaming() {
+    setNameError(null);
+    setNaming(true);
   }
 
-  function edit(todo: api.Todo) {
-    router.push({ pathname: '/todos/[id]', params: { id: String(todo.id) } });
+  // name이 null이면 「그대로 둘래」다. 저장하면 창을 닫고 펫이 고맙다고 한다
+  async function answerName(name: string | null) {
+    if (!kind) return;
+    setNameBusy(true);
+    setNameError(null);
+    try {
+      await savePetName(kind, name);
+      setNaming(false);
+      drop.answered(name === null ? 'kept' : 'named');
+    } catch (caught) {
+      if (!isUnauthenticated(caught)) setNameError(errorMessage(caught));
+    } finally {
+      setNameBusy(false);
+    }
   }
+  // 지금 병에 든 별과 가득 찬 병 수. 별이 병 하나만큼 차면(가득 찬 병을 잠깐 보인 뒤) 새 병을 채운다
+  const full =
+    drop.stars === null
+      ? 0
+      : Math.floor(drop.stars / JAR_CAPACITY) - (drop.fullJar ? 1 : 0);
+  const inJar = drop.fullJar
+    ? JAR_CAPACITY
+    : drop.stars === null
+      ? 0
+      : drop.stars % JAR_CAPACITY;
+  // 화면 읽기 프로그램이 읽을 놓인 물건 종류
+  const placed = ROOM_ITEM_KINDS.filter((kind) =>
+    room?.items.some((item) => item.kind === kind),
+  ).map((kind) => ROOM_ITEM_NAMES[kind]);
 
-  const isToday = day?.date === day?.today;
-  // 앞으로 올 날은 그날이 되어야 체크한다
-  const canCheck = !!day && day.date <= day.today;
-
-  const kind = me?.avatar?.pet;
+  const shownStyle = styleDraft ?? room?.style ?? DEFAULT_ROOM_STYLE;
+  // 보유 별(꾸미기를 사는 데 쓴다)
+  const balance = room?.balance ?? 0;
   return (
-    <View style={local.screen}>
-      <ScrollView
-        style={local.scroll}
-        contentContainerStyle={[
-          local.content,
-          // 아래 안전 영역은 탭 바가 맡는다
-          { paddingTop: insets.top + 16 },
-        ]}
-      >
-        <Text style={styles.title} accessibilityRole="header">
-          할 일
-        </Text>
+    <View
+      testID="room-screen"
+      style={hud.screen}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize((now) =>
+          now?.width === layout.width && now.height === layout.height
+            ? now
+            : { width: layout.width, height: layout.height },
+        )
+      }
+    >
+      {/* 밝은 벽 위라 상태 표시줄 글자를 어둡게 한다. 다른 화면으로 가면 빠지면서 루트의 밝은 글자로 돌아간다 */}
+      {focused && <StatusBar style="dark" />}
+      {fit && (
+        <View style={[hud.column, { width, height }]}>
+          <RoomScene
+            {...fit}
+            label={
+              placed.length > 0
+                ? `내 캐릭터와 펫이 있는 방. 놓인 물건은 ${placed.join(', ')}`
+                : '내 캐릭터와 펫이 있는 방'
+            }
+            avatar={me?.avatar ?? null}
+            stars={drop.stars}
+            fall={drop.fall}
+            fullJar={drop.fullJar}
+            dropping={drop.dropping}
+            name={kind ? petName(kind, me?.petNames) : ''}
+            cue={drop.cue}
+            onCueShown={drop.cueShown}
+            ask={kind && asking && drop.ready ? askNameLine(kind) : null}
+            onAsk={openNaming}
+            items={room?.items ?? NO_ITEMS}
+            style={shownStyle}
+            // 다른 탭에 있을 때는 멈춘다
+            animate={focused && !reduce}
+            petActive={!editing}
+          />
 
-        {day && (
-          <>
-            <WeekStrip
-              date={picked ?? day.today}
-              today={day.today}
-              onSelect={(date) => setPicked(date === day.today ? null : date)}
+          {editing && (
+            <SlotTargets
+              {...fit}
+              placed={room?.items ?? NO_ITEMS}
+              items={items}
+              onPress={openSlot}
             />
-            <Text style={local.dateTitle}>
-              {dateLabel(day.date)}
-              {isToday && ' · 오늘'}
-            </Text>
+          )}
 
-            {isToday && day.overdue.length > 0 && (
-              <View style={local.card}>
-                <View style={local.cardHeader}>
-                  <Text style={local.cardTitle} accessibilityRole="header">
-                    지난 할 일 {day.overdue.length}개
-                  </Text>
+          <View style={[hud.bar, { top: insets.top + HUD_TOP }]}>
+            {editing ? (
+              <>
+                <View style={local.buttons}>
                   <Pressable
                     accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => act(api.moveOverdueToToday)}
-                    style={[styles.smallButton, busy && styles.disabled]}
+                    onPress={() => router.push('/items')}
+                    style={hud.pill}
                   >
-                    <Text style={styles.smallButtonText}>모두 오늘로</Text>
+                    <PixelArt grid={ICON_BOX} cell={2} />
+                    <Text style={hud.count}>모은 물건</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={openStyle}
+                    style={hud.pill}
+                  >
+                    <PixelArt grid={ICON_ROLLER} cell={2} />
+                    <Text style={hud.count}>벽지·바닥</Text>
                   </Pressable>
                 </View>
-                {day.overdue.map((todo) => (
-                  <View key={todo.id} style={local.overdueItem}>
-                    <Text style={local.todoTitle}>{todo.title}</Text>
-                    <Text style={styles.note}>{shortDateLabel(todo.date)}</Text>
-                    <View style={local.actions}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${todo.title} 오늘로`}
-                        disabled={busy}
-                        onPress={() =>
-                          act((token) =>
-                            api.updateTodo(token, todo.id, { date: day.today }),
-                          )
-                        }
-                        style={[styles.smallButton, busy && styles.disabled]}
-                      >
-                        <Text style={styles.smallButtonText}>오늘로</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${todo.title} 다른 날로`}
-                        disabled={busy}
-                        onPress={() => edit(todo)}
-                        style={[styles.smallButton, busy && styles.disabled]}
-                      >
-                        <Text style={styles.smallButtonText}>다른 날로</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${todo.title} 지우기`}
-                        disabled={busy}
-                        onPress={() => remove(todo)}
-                        style={[styles.smallButton, busy && styles.disabled]}
-                      >
-                        <Text
-                          style={[
-                            styles.smallButtonText,
-                            { color: colors.danger },
-                          ]}
-                        >
-                          지우기
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {!canCheck && day.todos.length > 0 && (
-              <Text style={styles.note}>
-                앞으로 올 날은 그날 체크할 수 있어요.
-              </Text>
-            )}
-            {day.todos.length === 0 && (
-              <Text style={styles.note}>
-                {isToday ? '오늘 할 일이 없어요.' : '이날 할 일이 없어요.'}
-              </Text>
-            )}
-            <View style={local.list}>
-              {day.todos.map((todo) => (
-                <View key={todo.id} style={local.row}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={finishEditing}
+                  style={hud.pill}
+                >
+                  <PixelArt grid={ICON_DONE} cell={2} />
+                  <Text style={hud.count}>완료</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {drop.stars !== null ? (
                   <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={todo.title}
-                    aria-checked={todo.done}
-                    aria-disabled={!canCheck}
-                    disabled={!canCheck}
-                    onPress={() => toggle(todo)}
-                    style={local.checkTarget}
+                    ref={statsTarget}
+                    accessibilityRole="button"
+                    accessibilityLabel={`보유 별 ${balance}개, 별빛 유리병 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 유리병 ${full}개`}
+                    accessibilityHint="누르면 보유 별과 별빛 유리병 설명을 보여요"
+                    onPress={() => setStatsHelp((open) => !open)}
+                    style={[hud.pill, local.stats]}
                   >
-                    <View
-                      style={[
-                        local.box,
-                        todo.done && local.boxDone,
-                        !canCheck && styles.disabled,
-                      ]}
-                    >
-                      {todo.done && <View style={local.checkMark} />}
+                    {/* 별은 보유 별(꾸미기를 사면 준다), 병은 지금 병에 쌓인 별(진행)이다 */}
+                    <View style={local.statRow}>
+                      <PixelArt grid={STAR_ICON} cell={3} />
+                      <Text style={hud.count}>{balance}</Text>
                     </View>
+                    <View style={local.statDivider} />
+                    <View style={local.statRow}>
+                      <PixelArt grid={JAR_ICON} cell={2} />
+                      <Text
+                        style={hud.count}
+                      >{`${inJar}/${JAR_CAPACITY}`}</Text>
+                    </View>
+                    <HelpDot />
+                  </Pressable>
+                ) : (
+                  <View />
+                )}
+                <View style={local.buttons}>
+                  <Pressable
+                    ref={decorateTarget}
+                    accessibilityRole="button"
+                    accessibilityLabel="방 꾸미기"
+                    onPress={startEditing}
+                    style={hud.pill}
+                  >
+                    <PixelArt grid={ICON_BRUSH} cell={2} />
+                    <Text style={hud.count}>꾸미기</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${todo.title} 고치기`}
-                    onPress={() => edit(todo)}
-                    style={local.rowText}
+                    accessibilityLabel={
+                      room?.news ? '소식, 새 소식 있음' : '소식'
+                    }
+                    onPress={() => router.push('/news')}
+                    style={[hud.pill, local.square]}
                   >
-                    <Text style={[local.todoTitle, todo.done && local.done]}>
-                      {todo.title}
-                    </Text>
-                    {todo.weekdays && (
-                      <Text style={styles.note}>
-                        {repeatLabel(todo.weekdays)}
-                      </Text>
+                    <PixelArt grid={LETTER_ICON} cell={2} />
+                    {room?.news && (
+                      <View testID="news-dot" style={local.dot}>
+                        <PixelArt grid={NEWS_DOT} cell={2} />
+                      </View>
                     )}
                   </Pressable>
                 </View>
-              ))}
-            </View>
-          </>
-        )}
+              </>
+            )}
+          </View>
 
-        {!day && !error && <Text style={styles.note}>불러오는 중이에요.</Text>}
-        {error && (
-          <Text style={styles.error} accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
-        {!day && error && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={load}
-            style={styles.quietButton}
-          >
-            <Text style={styles.quietButtonText}>다시 불러오기</Text>
-          </Pressable>
-        )}
-        {day && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/todos/new')}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>할 일 더하기</Text>
-          </Pressable>
-        )}
-      </ScrollView>
-      {kind && (
-        <CheckCheer
-          kind={kind}
-          name={petName(kind, me?.petNames)}
-          cue={cheer}
-          animate={focused && !reduce}
-        />
+          {/* 꾸미기 상태에서는 물건 칸을 가리지 않게 뺀다 */}
+          {!editing && (
+            <GuestbookButton
+              top={inset}
+              onPress={() => router.push('/guestbook')}
+              unseen={room?.guestbook}
+            />
+          )}
+
+          {/* 설명은 방명록 버튼보다 뒤에 그려 그 위에 뜨게 한다 */}
+          {statsHelp && !editing && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="보유 별과 별빛 유리병 설명 닫기"
+              onPress={() => setStatsHelp(false)}
+              style={[local.help, { top: inset + TAIL_H }]}
+            >
+              <TipBubble tail="up" tailX={40}>
+                {/* 알약과 같은 별·유리병 그림 옆에 그 뜻을 적는다 */}
+                <View style={local.tipRow}>
+                  <View style={local.tipIcon}>
+                    <PixelArt grid={STAR_ICON} cell={3} />
+                  </View>
+                  <View style={local.tipBody}>
+                    <TipText>
+                      <TipBold>보유 별</TipBold>
+                    </TipText>
+                    <TipText>
+                      할 일을 하나 끝낼 때마다 <TipBold>1개씩</TipBold>(하루
+                      최대 {DAILY_STAR_CAP}개) 받고, 아이템을 사면{' '}
+                      <TipBold>줄어요</TipBold>.
+                    </TipText>
+                  </View>
+                </View>
+                <View style={local.tipRow}>
+                  <View style={local.tipIcon}>
+                    <PixelArt grid={JAR_ICON} cell={2} />
+                  </View>
+                  <View style={local.tipBody}>
+                    <TipText>
+                      <TipBold>별빛 유리병</TipBold>
+                    </TipText>
+                    <TipText>
+                      받은 별이 모두 쌓여서 아이템을 사도{' '}
+                      <TipBold>줄지 않아요</TipBold>. {`${JAR_CAPACITY}개`}가
+                      모이면 <TipBold>가득 찬 유리병</TipBold>이 되어 선반에
+                      놓여요.
+                    </TipText>
+                  </View>
+                </View>
+              </TipBubble>
+            </Pressable>
+          )}
+
+          {error && (
+            <View
+              style={[
+                hud.notice,
+                { top: editing ? inset : belowGuestbookButton(inset) },
+              ]}
+            >
+              <Text style={styles.error} accessibilityRole="alert">
+                {error}
+              </Text>
+              {!room && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={load}
+                  style={({ pressed }) => [
+                    styles.quietButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.quietButtonText}>다시 불러오기</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {/* 열 때만 그린다(작은 방 미리보기를 닫혀 있는 동안 그리지 않는다) */}
+          {styleOpen && (
+            <RoomStyleSheet
+              visible={styleOpen}
+              style={shownStyle}
+              balance={room?.balance ?? 0}
+              owns={owns}
+              buying={buying}
+              error={styleError}
+              onChange={(next) => {
+                setStyleError(null);
+                setStyleDraft(next);
+              }}
+              onBuy={(part, name) => void buy(part, name)}
+              onClose={() => void closeStyle()}
+            />
+          )}
+          <SlotSheet
+            target={target}
+            items={items}
+            busy={busy}
+            error={sheetError}
+            onPlace={place}
+            onClose={() => setTarget(null)}
+          />
+          <PetNameSheet
+            kind={naming ? kind : null}
+            mode="ask"
+            busy={nameBusy}
+            error={nameError}
+            onAnswer={answerName}
+            onClose={() => setNaming(false)}
+          />
+        </View>
       )}
     </View>
   );
 }
 
 const local = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  // 넓은 웹 화면에서도 목록이 한 줄로 길게 늘어나지 않게 폭을 둔다
-  content: {
-    gap: 16,
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-    width: '100%',
-    maxWidth: 640,
-    alignSelf: 'center',
-  },
-  dateTitle: {
-    fontFamily: fonts.body,
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  card: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-  },
-  cardHeader: {
+  buttons: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
   },
-  cardTitle: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.accent,
-  },
-  overdueItem: {
-    gap: 4,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  list: {
-    gap: 4,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 52,
-  },
-  checkTarget: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
+  square: {
+    width: HUD_HEIGHT,
+    paddingHorizontal: 0,
     justifyContent: 'center',
   },
-  box: {
-    width: 26,
-    height: 26,
+  // 별 수와 가득 찬 병 수를 한 줄에 두고 사이에 얇은 선을 둔다
+  stats: {
+    gap: 10,
+  },
+  statRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.outline,
+    gap: 6,
   },
-  boxDone: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accent,
+  statDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: colors.tabOff,
   },
-  // 왼쪽·아래 테두리만 그린 상자를 돌려 체크 표시를 만든다
-  checkMark: {
-    width: 12,
-    height: 7,
-    marginTop: -3,
-    borderLeftWidth: 2.5,
-    borderBottomWidth: 2.5,
-    borderColor: colors.onAccent,
-    transform: [{ rotate: '-45deg' }],
+  // 상태 표시 아래 왼쪽에 뜨는 설명 말풍선. 오른쪽 「방명록」 버튼과 겹치지 않게 폭을 줄인다
+  // 줄마다 그림 옆 글 칸이 남는 폭을 받으므로 폭을 정해 둔다(정하지 않으면 Android는 글 칸을 0으로 줄인다)
+  help: {
+    position: 'absolute',
+    left: 16,
+    width: '72%',
+    maxWidth: 320,
   },
-  rowText: {
+  tipRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  // 별(15dp)과 병(18dp) 그림을 같은 폭 칸 가운데에 둔다
+  tipIcon: {
+    width: 20,
+    alignItems: 'center',
+    paddingTop: 2,
+  },
+  tipBody: {
     flex: 1,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingVertical: 6,
+    gap: 2,
   },
-  todoTitle: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    lineHeight: 24,
-    color: colors.text,
-  },
-  done: {
-    color: colors.muted,
-    textDecorationLine: 'line-through',
+  // 편지(26×20dp, 버튼 가운데) 오른쪽 위 모서리에 겹친다
+  dot: {
+    position: 'absolute',
+    top: 6,
+    right: 4,
   },
 });
+
+const sameStyle = (a: RoomStyle, b: RoomStyle) =>
+  a.wall === b.wall &&
+  a.pattern === b.pattern &&
+  a.floor === b.floor &&
+  a.rug === b.rug &&
+  a.curtain === b.curtain;

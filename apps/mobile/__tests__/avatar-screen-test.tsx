@@ -2,7 +2,9 @@
 // 바꿀 때는 「펫」 탭의 「이름 바꾸기」 창에서 펫마다 이름을 바꿔 저장하는지 확인하는 테스트
 import {
   DEFAULT_AVATARS,
+  randomAvatar,
   withSex,
+  type Avatar,
   type PetKind,
 } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -11,6 +13,21 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AvatarScreen from '../src/app/avatar';
 import { ApiError, type Me } from '../src/auth/api';
 import type { AuthStatus } from '../src/auth/auth-context';
+
+// 저장해 둔 여자 모습(처음 기본값과 다른 모습)
+const SAVED_F: Avatar = {
+  sex: 'f',
+  skin: 'tone3',
+  hair: 'long',
+  hairColor: 'brown',
+  top: 'knit',
+  topColor: 'yellow',
+  bottom: 'skirt',
+  bottomColor: 'purple',
+  shoes: 'sneakers',
+  shoesColor: 'mauve',
+  pet: 'dog',
+};
 
 const mockSaveAvatar = jest.fn();
 const mockSavePetName = jest.fn();
@@ -26,7 +43,11 @@ jest.mock('../src/auth/auth-context', () => ({
 }));
 jest.mock('../src/auth/google', () => ({ googleErrorMessage: () => null }));
 jest.mock('expo-router', () => ({
-  router: { replace: jest.fn(), back: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    replace: jest.fn(),
+    back: jest.fn(),
+  },
 }));
 const { router: mockRouter } = jest.requireMock<{
   router: { replace: jest.Mock; back: jest.Mock };
@@ -76,6 +97,21 @@ beforeEach(() => {
   jest.spyOn(Math, 'random').mockReturnValue(0);
 });
 
+test('처음에는 프리셋 가운데 하나로 열고, 「랜덤」은 몸은 두고 나머지를 부위마다 무작위로 고른다', async () => {
+  await renderScreen();
+  // 무작위 수 0은 남자 첫 프리셋(남자 기본 모습)이다
+  expect(radio('남자')).toBeChecked();
+  jest.spyOn(Math, 'random').mockReturnValue(0.99);
+  await fireEvent.press(
+    screen.getByRole('button', { name: '무작위로 꾸미기' }),
+  );
+  expect(radio('남자')).toBeChecked();
+  await fireEvent.press(
+    screen.getByRole('button', { name: '이대로 시작하기' }),
+  );
+  expect(mockSaveAvatar).toHaveBeenCalledWith(randomAvatar('m', () => 0.99));
+});
+
 test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 닉네임 화면으로 간다', async () => {
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 만들기');
@@ -111,9 +147,9 @@ test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고�
   expect(mockRouter.replace).toHaveBeenCalledWith('/nickname');
 });
 
-test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하거나 취소하면 뒤로 간다', async () => {
+test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하거나 뒤로가기를 누르면 뒤로 간다', async () => {
   mockStatus = 'signed-in';
-  mockMe = { ...mockMe!, avatar: DEFAULT_AVATARS.f };
+  mockMe = { ...mockMe!, avatar: SAVED_F };
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 꾸미기');
   expect(radio('여자')).toBeChecked();
@@ -121,14 +157,14 @@ test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하�
   expect(radio('니트')).toBeChecked();
   expect(radio('노랑')).toBeChecked();
 
-  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
   expect(mockSaveAvatar).not.toHaveBeenCalled();
 
   await fireEvent.press(radio('하늘색'));
   await fireEvent.press(screen.getByRole('button', { name: '저장하기' }));
   expect(mockSaveAvatar).toHaveBeenCalledWith({
-    ...DEFAULT_AVATARS.f,
+    ...SAVED_F,
     topColor: 'sky',
   });
   expect(mockRouter.back).toHaveBeenCalledTimes(2);
@@ -139,7 +175,7 @@ test('바꿀 때는 고르기 칸에 펫마다 이름을 보이고, 「이름 �
   mockStatus = 'signed-in';
   mockMe = {
     ...mockMe!,
-    avatar: DEFAULT_AVATARS.f,
+    avatar: SAVED_F,
     petNames: { cat: '나비', dog: null },
   };
   await renderScreen();
@@ -179,7 +215,7 @@ test('바꿀 때는 고르기 칸에 펫마다 이름을 보이고, 「이름 �
   // 이름은 창에서 저장했고, 꾸미기 저장은 모습만 보낸다
   await fireEvent.press(screen.getByRole('button', { name: '저장하기' }));
   expect(mockSaveAvatar).toHaveBeenCalledWith({
-    ...DEFAULT_AVATARS.f,
+    ...SAVED_F,
     pet: 'cat',
   });
   expect(mockSavePetName).toHaveBeenCalledTimes(2);
@@ -188,7 +224,7 @@ test('바꿀 때는 고르기 칸에 펫마다 이름을 보이고, 「이름 �
 
 test('이름을 저장하지 못하면 창에 알리고, 규칙에 맞지 않는 이름은 보내지 않는다', async () => {
   mockStatus = 'signed-in';
-  mockMe = { ...mockMe!, avatar: DEFAULT_AVATARS.f };
+  mockMe = { ...mockMe!, avatar: SAVED_F };
   mockSavePetName.mockRejectedValueOnce(new ApiError(500, undefined));
   await renderScreen();
   await fireEvent.press(tab('펫'));

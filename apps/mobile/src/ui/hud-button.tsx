@@ -1,4 +1,4 @@
-// 장면 위 둘째 줄 오른쪽의 아이콘·글자 버튼(「내 방」·이웃 방의 「방명록」, 「이웃」 탭의 「친구」). 새 소식이 있으면 소식 버튼과 같은 빨간 점을 아이콘에 겹친다
+// 장면 위 둘째 줄 오른쪽의 아이콘·글자 버튼(「내 방」·이웃 방의 「방명록」). 새 소식이 있으면 소식 버튼과 같은 빨간 점을 아이콘에 겹친다
 import { type Grid, newsDot } from '@starlit-days/pixel-art';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { HUD_HEIGHT, hud } from './hud';

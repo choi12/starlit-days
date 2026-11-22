@@ -1,6 +1,5 @@
 // 「차단한 이웃」 화면. 설정에서 연다. 내가 차단한 이웃의 모습·닉네임을 늦게 차단한 순으로 보이고, 확인 창을 거쳐 차단을 푼다
 import { avatarWithPet } from '@starlit-days/pixel-art';
-import { router } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +9,7 @@ import { errorMessage } from '../auth/messages';
 import * as api from '../blocks/api';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
+import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -76,13 +76,7 @@ export default function BlocksScreen() {
         { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        style={[styles.smallButton, local.back]}
-      >
-        <Text style={styles.smallButtonText}>돌아가기</Text>
-      </Pressable>
+      <BackButton />
       <Text style={styles.title} accessibilityRole="header">
         차단한 이웃
       </Text>
@@ -109,9 +103,10 @@ export default function BlocksScreen() {
               aria-disabled={busy === member.id}
               disabled={busy === member.id}
               onPress={() => void unblock(member)}
-              style={[
+              style={({ pressed }) => [
                 styles.smallButton,
                 busy === member.id && styles.disabled,
+                pressed && styles.smallPressed,
               ]}
             >
               <Text style={styles.smallButtonText}>풀기</Text>
@@ -129,7 +124,10 @@ export default function BlocksScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => void load()}
-              style={styles.quietButton}
+              style={({ pressed }) => [
+                styles.quietButton,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.quietButtonText}>다시 불러오기</Text>
             </Pressable>
@@ -152,9 +150,6 @@ const local = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-  },
-  back: {
-    alignSelf: 'flex-start',
   },
   group: {
     gap: 8,

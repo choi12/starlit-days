@@ -1,12 +1,15 @@
 // 이웃 탭이 화면 크기에 맞춰 건물을 그리고, 받은 창문 불빛(켜짐·꺼짐·빈 방)으로 배경을 그리며 불 켜진 이웃 수를 보이고,
 // 탭으로 돌아오면 다시 받고, 확인 창을 거쳐 이웃 바꾸기로 다시 고른 건물을 보이고, 받지 못하면 알리고 다시 불러오며, 하늘 별이 반짝이고,
-// 이웃 창문을 누르면 그 이웃 방을, 내 창문을 누르면 「내 방」 탭을 열고, 「친구」 버튼으로 친구 화면을 열며 본 적 없는 친구 소식이 있으면 점을 띄우는지 확인하는 테스트
+// 이웃 창문을 누르면 그 이웃 방을, 내 창문을 누르면 「내 방」 탭을 열고, 받은 건물의 친구 소식으로 하단 「친구」 탭의 점을 고치는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
-import { StyleSheet, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, type ViewStyle } from 'react-native';
 
 import NeighborsScreen from '../src/app/(tabs)/neighbors';
-import { FriendNewsProvider } from '../src/friends/friend-news-context';
+import {
+  FriendNewsProvider,
+  useFriendNews,
+} from '../src/friends/friend-news-context';
 import type { Building } from '../src/neighbors/api';
 import { fitBuilding } from '../src/neighbors/scene';
 import { fitScene } from '../src/room/scene';
@@ -39,7 +42,11 @@ jest.mock('../src/ui/confirm', () => ({
 // 탭이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), navigate: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    push: jest.fn(),
+    navigate: jest.fn(),
+  },
   useIsFocused: () => mockFocused,
 }));
 const { router: mockRouter } = jest.requireMock<{
@@ -79,7 +86,9 @@ function building(mine: boolean, ...neighbors: boolean[]): Building {
   return {
     mine: { lit: mine },
     neighbors: Array.from({ length: BUILDING_NEIGHBORS }, (_, i) =>
-      i < neighbors.length ? { lit: neighbors[i] } : null,
+      i < neighbors.length
+        ? { lit: neighbors[i], nickname: `이웃${i + 1}`, avatar: null }
+        : null,
     ),
     friends: false,
   };
@@ -95,10 +104,17 @@ function deferred() {
   return { promise, resolve };
 }
 
+// 하단 「친구」 탭 점이 읽는 친구 소식 값
+function FriendNewsProbe() {
+  const [friendNews] = useFriendNews();
+  return <Text>{friendNews ? '친구 소식 있음' : '친구 소식 없음'}</Text>;
+}
+
 const neighbors = () => (
   <FriendNewsProvider>
     <SafeArea>
       <NeighborsScreen />
+      <FriendNewsProbe />
     </SafeArea>
   </FriendNewsProvider>
 );
@@ -165,7 +181,7 @@ test('받기 전에는 모든 창문을 꺼진 채로 그리고 수를 보이지
   expect(change()).toBeOnTheScreen();
 });
 
-test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 그 칸 번호로 이웃 방을 열고, 빈 방은 누를 수 없다', async () => {
+test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 이름표를 띄우고 「놀러 가기」로 그 칸 번호의 이웃 방을 열며, 빈 방은 누를 수 없다', async () => {
   serve(building(false, true, false));
   await renderNeighbors();
   await screen.findByLabelText(count(1, 2));
@@ -178,13 +194,23 @@ test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 그 칸 �
   await fireEvent.press(
     screen.getByRole('button', { name: '2번째 이웃 방 구경하기, 불 꺼짐' }),
   );
+  // 바로 가지 않고 이름표를 띄운다. 같은 창문을 다시 누르면 닫는다
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  expect(screen.getByTestId('building-name-tag')).toHaveTextContent(
+    /이웃2의 방/,
+  );
+  expect(screen.getByText('아직 오늘 할 일을 하고 있어요.')).toBeOnTheScreen();
+  await fireEvent.press(
+    screen.getByRole('button', { name: '이웃2의 방에 놀러 가기' }),
+  );
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: '/visit/[slot]',
     params: { slot: '1' },
   });
+  expect(screen.queryByTestId('building-name-tag')).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: '내 방으로 가기' }));
-  expect(mockRouter.navigate).toHaveBeenCalledWith('/room');
+  expect(mockRouter.navigate).toHaveBeenCalledWith('/');
 });
 
 test('받기 전에는 어느 창문도 누를 수 없다', async () => {
@@ -322,34 +348,22 @@ test('이웃을 바꾸지 못하면 알리고 지금 건물을 그대로 둔다'
   expect(change()).not.toBeDisabled();
 });
 
-test('위 줄 아래 오른쪽 「친구」 버튼으로 친구 화면을 연다(건물을 받기 전에도 열 수 있다)', async () => {
-  // 답하지 않는 서버
-  globalThis.fetch = jest.fn(() => new Promise(() => {})) as typeof fetch;
-  await renderNeighbors();
-
-  await fireEvent.press(screen.getByRole('button', { name: '친구' }));
-  expect(mockRouter.push).toHaveBeenCalledWith('/friends');
-  expect(screen.queryByTestId('friends-dot')).toBeNull();
-});
-
-test('받은 건물에 본 적 없는 친구 소식이 있으면 「친구」 버튼에 빨간 점이 뜨고, 친구 화면을 보고 돌아오면 다시 받아 점이 사라진다', async () => {
+test('받은 건물에 본 적 없는 친구 소식이 있으면 하단 「친구」 탭 점을 켜고, 다시 받아 소식이 없으면 끈다', async () => {
   const { calls } = serve(
     { ...building(true, true), friends: true },
     building(true, true),
   );
   await renderNeighbors();
 
-  expect(
-    await screen.findByRole('button', { name: '친구, 새 소식 있음' }),
-  ).toBeOnTheScreen();
-  expect(screen.getByTestId('friends-dot')).toBeOnTheScreen();
+  // 친구는 하단 탭으로 옮겨 이 화면에는 「친구」 버튼이 없다
+  expect(screen.queryByRole('button', { name: /^친구/ })).toBeNull();
+  expect(await screen.findByText('친구 소식 있음')).toBeOnTheScreen();
 
   mockFocused = false;
   await screen.rerender(neighbors());
   mockFocused = true;
   await screen.rerender(neighbors());
-  expect(await screen.findByRole('button', { name: '친구' })).toBeOnTheScreen();
-  expect(screen.queryByTestId('friends-dot')).toBeNull();
+  expect(await screen.findByText('친구 소식 없음')).toBeOnTheScreen();
   expect(calls).toEqual(['GET /me/neighbors', 'GET /me/neighbors']);
 });
 

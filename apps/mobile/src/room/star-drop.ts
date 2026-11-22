@@ -12,6 +12,7 @@ import {
   pickOne,
   starLines,
 } from '../pet/lines';
+import { tapHaptic } from '../ui/haptics';
 import { loadSeenStars, saveSeenStars } from './seen-stars';
 
 // 방을 연 뒤 첫 별이 떨어지기까지, 떨어지는 별 한 장, 별이 쌓인 뒤 다음 별까지, 가득 찬 병을 보이는 시간(ms)
@@ -40,18 +41,32 @@ export type DropFrame = {
   fullJar: boolean;
 };
 
+// 별이 떨어지고 쌓이는 데 쓰는 시간의 한도(ms). 넘으면 떨어지는 장·쌓이는 시간을 같은 비율로 줄인다(한 장은 FASTEST_FRAME_MS보다 짧지 않다).
+// 며칠 만에 열어 새 별이 많아도 2~3초 안에 끝난다
+export const DROP_BUDGET_MS = 2200;
+export const FASTEST_FRAME_MS = 16;
+
+// 별 하나가 떨어져 쌓이기까지 걸리는 보통 시간(ms)
+const starMs = (n: number) =>
+  starFall(n % JAR_CAPACITY).length * FALL_FRAME_MS + LAND_MS;
+
 // 떨어지는 장면의 장들. [앞 장에서 이 장으로 넘어가기까지 기다리는 시간(ms), 장]. 마지막 장 뒤 LAND_MS가 지나면 끝난다
 export function dropFrames({ from, to }: DropPlan): [number, DropFrame][] {
   const frames: [number, DropFrame][] = [];
+  let total = 0;
+  for (let n = from; n < to; n++) total += starMs(n);
+  const scale = Math.min(1, DROP_BUDGET_MS / total);
+  const fallMs = Math.max(FASTEST_FRAME_MS, Math.round(FALL_FRAME_MS * scale));
+  const landMs = Math.max(FASTEST_FRAME_MS, Math.round(LAND_MS * scale));
   let wait = DROP_START_MS;
   for (let n = from; n < to; n++) {
     for (const fall of starFall(n % JAR_CAPACITY)) {
       frames.push([wait, { stars: n, fall, fullJar: false }]);
-      wait = FALL_FRAME_MS;
+      wait = fallMs;
     }
     const full = (n + 1) % JAR_CAPACITY === 0;
     frames.push([wait, { stars: n + 1, fall: null, fullJar: full }]);
-    wait = LAND_MS;
+    wait = landMs;
     // 가득 찬 병을 잠깐 보인 뒤 선반의 작은 병으로 옮기고 빈 병을 채운다
     if (full)
       frames.push([FULL_JAR_MS, { stars: n + 1, fall: null, fullJar: false }]);
@@ -183,13 +198,20 @@ export function useStarDrop({
       }
       const frames = dropFrames(plan);
       let i = 0;
+      let shown = plan.from;
       const next = () => {
         if (i === frames.length) {
           setFrame(null);
           say(kind, count);
           return;
         }
-        setFrame(frames[i++][1]);
+        const frame = frames[i++][1];
+        setFrame(frame);
+        // 별이 쌓일 때 톡. 빠르게 많이 떨어지면 마지막 별만
+        if (frame.stars > shown) {
+          shown = frame.stars;
+          if (count <= 3 || shown === plan.to) tapHaptic();
+        }
         timer = setTimeout(next, i < frames.length ? frames[i][0] : LAND_MS);
       };
       setFrame({ stars: plan.from, fall: null, fullJar: false });

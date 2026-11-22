@@ -12,7 +12,7 @@ import {
 import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
 
-import HomeScreen from '../src/app/(tabs)/index';
+import HomeScreen from '../src/app/(tabs)/todos';
 import { request } from '../src/auth/api';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
@@ -42,7 +42,10 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    push: jest.fn(),
+  },
   useIsFocused: () => true,
 }));
 

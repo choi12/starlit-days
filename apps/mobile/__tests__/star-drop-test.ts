@@ -1,4 +1,4 @@
-// 「내 방」을 열 때 떨어뜨릴 별을 마지막으로 본 별 수로 정하고, 그 수를 기기에 회원마다 두는지 확인하는 테스트
+// 「내 방」을 열 때 떨어뜨릴 별을 마지막으로 본 별 수로 정하고, 그 수를 기기에 회원마다 두며, 별이 많아도 짧게 떨어지는지 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
@@ -6,7 +6,15 @@ import {
   loadSeenStars,
   saveSeenStars,
 } from '../src/room/seen-stars';
-import { planDrop } from '../src/room/star-drop';
+import {
+  DROP_BUDGET_MS,
+  DROP_START_MS,
+  FALL_FRAME_MS,
+  FASTEST_FRAME_MS,
+  LAND_MS,
+  dropFrames,
+  planDrop,
+} from '../src/room/star-drop';
 
 beforeEach(() => AsyncStorage.clear());
 
@@ -60,5 +68,28 @@ describe('마지막으로 본 별 수', () => {
     expect(await loadSeenStars(7)).toBeNull();
     await expect(saveSeenStars(7, 3)).resolves.toBeUndefined();
     await expect(clearSeenStars(7)).resolves.toBeUndefined();
+  });
+});
+
+describe('떨어지는 시간', () => {
+  // 마지막 장 뒤 쌓이는 시간까지 더한 전체 시간(ms)
+  const total = (plan: { from: number; to: number }) =>
+    dropFrames(plan).reduce((sum, [wait]) => sum + wait, 0) + LAND_MS;
+
+  test('별이 적으면 보통 빠르기로 떨어진다', () => {
+    const frames = dropFrames({ from: 0, to: 2 });
+    expect(frames[1][0]).toBe(FALL_FRAME_MS);
+  });
+
+  test('새 별이 많아도 한도 안(시작 0.7초 + 2.2초 안팎)에 끝나고, 한 장은 16ms보다 짧지 않다', () => {
+    const frames = dropFrames({ from: 0, to: 15 });
+    expect(total({ from: 0, to: 15 })).toBeLessThanOrEqual(
+      DROP_START_MS + DROP_BUDGET_MS + LAND_MS + 200,
+    );
+    expect(
+      Math.min(...frames.slice(1).map(([wait]) => wait)),
+    ).toBeGreaterThanOrEqual(FASTEST_FRAME_MS);
+    // 보통 빠르기라면 7초가 넘는다
+    expect(total({ from: 0, to: 15 })).toBeLessThan(4000);
   });
 });

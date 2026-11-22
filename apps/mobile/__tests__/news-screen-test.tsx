@@ -24,7 +24,11 @@ jest.mock('../src/ui/confirm', () => ({
 // 화면이 보이는지는 테스트가 바꾼다
 let mockFocused = true;
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), push: jest.fn() },
+  router: {
+    canGoBack: () => true,
+    back: jest.fn(),
+    push: jest.fn(),
+  },
   useIsFocused: () => mockFocused,
 }));
 const { router: mockRouter } = jest.requireMock<{
