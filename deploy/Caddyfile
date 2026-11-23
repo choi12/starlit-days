@@ -8,7 +8,7 @@
 	}
 }
 
-# 브라우저가 2년 동안 이 주소를 HTTPS로만 열게 한다. 두 주소 밑에 하위 도메인이 없어 includeSubDomains는 두지 않는다
+# 브라우저가 2년 동안 이 주소를 HTTPS로만 열게 한다. 세 주소 밑에 하위 도메인이 없어 includeSubDomains는 두지 않는다
 (hsts) {
 	header Strict-Transport-Security max-age=63072000
 }
