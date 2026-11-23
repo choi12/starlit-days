@@ -1,5 +1,6 @@
 // 하단 탭이 「내 방」·「이웃」·「할 일」·「친구」·「설정」 순서로 보이고 내 방에서 시작하며, 누르면 그 화면으로 바뀌고,
 // 가운데 할 일 탭에 오늘 남은 할 일 수를, 본 적 없는 친구 소식이 있으면 「친구」 탭 아이콘에 점을 띄우는지 확인하는 테스트
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Platform } from 'react-native';
 import type { TodoDay } from '@starlit-days/shared';
@@ -38,7 +39,9 @@ const todo = (id: number, done: boolean) => ({
   star: done,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  // 튜토리얼은 본 회원이다(안내하는 동안은 탭 화면을 화면 읽기 프로그램에서 감춘다)
+  await AsyncStorage.setItem('tutorial-done:7', '1');
   mockFriendNews = false;
   mockToday = {
     today: '2026-11-21',

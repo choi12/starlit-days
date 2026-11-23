@@ -1,6 +1,8 @@
-// 처음 가입한 회원에게 튜토리얼을 띄워 단계마다 그 탭으로 옮기고, 끝내거나 건너뛰면 회원마다 기억해 다시 띄우지 않는지 확인하는 테스트
+// 처음 가입한 회원에게 튜토리얼을 띄워 단계마다 그 탭으로 옮기고, 안내하는 동안 탭 화면을 화면 읽기 프로그램에서 감추고 단계를 읽어 주며,
+// 끝내거나 건너뛰면 회원마다 기억해 다시 띄우지 않는지 확인하는 테스트
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 
 import { TUTORIAL, TutorialOverlay } from '../src/tutorial/tutorial';
 import { TutorialTargetsProvider } from '../src/tutorial/tutorial-targets';
@@ -16,7 +18,9 @@ jest.mock('../src/auth/auth-context', () => ({
 // 잴 틀은 테스트에서 그리지 않는다(자리는 기기·웹에서 본다)
 const tutorial = () => (
   <TutorialTargetsProvider>
-    <TutorialOverlay frame={{ current: null }} />
+    <TutorialOverlay frame={{ current: null }}>
+      <Text testID="tabs">탭 화면</Text>
+    </TutorialOverlay>
   </TutorialTargetsProvider>
 );
 const button = (name: string) => screen.getByRole('button', { name });
@@ -44,6 +48,28 @@ test('처음이면 첫 단계부터 띄우고, 「다음」마다 그 단계의 
   await act(() => fireEvent.press(button('시작하기')));
   expect(screen.queryByTestId('tutorial')).toBeNull();
   expect(await AsyncStorage.getItem('tutorial-done:7')).toBe('1');
+});
+
+test('안내하는 동안 탭 화면을 화면 읽기 프로그램에서 감추고, 단계마다 읽어 주며, 끝내면 다시 보인다', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  await render(tutorial());
+  await screen.findByText('1 / 6');
+  // 감춘 요소는 기본 찾기에서 빠진다
+  expect(screen.queryByTestId('tabs')).toBeNull();
+  expect(
+    screen.getByTestId('tabs', { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(screen.getByTestId('tutorial')).toHaveProp('aria-modal', true);
+  expect(announce).toHaveBeenLastCalledWith(
+    `${TUTORIAL[0].title}. 별은 보유 별, 유리병은 별빛 유리병에 모인 별이에요. 할 일을 그날 끝낼 때마다 둘 다 하나씩 늘고, 아이템을 사면 보유 별만 줄어요.`,
+  );
+  await act(() => fireEvent.press(button('다음')));
+  expect(announce).toHaveBeenLastCalledWith(
+    expect.stringMatching(new RegExp(`^${TUTORIAL[1].title}\\. `)),
+  );
+
+  await act(() => fireEvent.press(button('건너뛰기')));
+  expect(screen.getByTestId('tabs')).toBeOnTheScreen();
 });
 
 test('「건너뛰기」로 바로 끝내고, 본 회원에게는 다시 띄우지 않는다', async () => {

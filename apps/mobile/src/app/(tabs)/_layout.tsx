@@ -27,23 +27,24 @@ export default function TabsLayout() {
   return (
     <TutorialTargetsProvider>
       <View ref={frame} collapsable={false} style={local.root}>
-        <Tabs
-          tabBar={(props) => (
-            <TabBar {...props} todosLeft={left} friendNews={friendNews} />
-          )}
-          screenOptions={{
-            headerShown: false,
-            sceneStyle: { backgroundColor: colors.background },
-          }}
-        >
-          <Tabs.Screen name="index" options={{ title: '내 방' }} />
-          <Tabs.Screen name="neighbors" options={{ title: '이웃' }} />
-          <Tabs.Screen name="todos" options={{ title: '할 일' }} />
-          <Tabs.Screen name="friends" options={{ title: '친구' }} />
-          <Tabs.Screen name="settings" options={{ title: '설정' }} />
-        </Tabs>
-        {/* 처음 가입한 회원에게 탭을 옮겨 다니며 안내한다 */}
-        <TutorialOverlay frame={frame} />
+        {/* 처음 가입한 회원에게 탭 위에 덮개를 깔고 탭을 옮겨 다니며 안내한다 */}
+        <TutorialOverlay frame={frame}>
+          <Tabs
+            tabBar={(props) => (
+              <TabBar {...props} todosLeft={left} friendNews={friendNews} />
+            )}
+            screenOptions={{
+              headerShown: false,
+              sceneStyle: { backgroundColor: colors.background },
+            }}
+          >
+            <Tabs.Screen name="index" options={{ title: '내 방' }} />
+            <Tabs.Screen name="neighbors" options={{ title: '이웃' }} />
+            <Tabs.Screen name="todos" options={{ title: '할 일' }} />
+            <Tabs.Screen name="friends" options={{ title: '친구' }} />
+            <Tabs.Screen name="settings" options={{ title: '설정' }} />
+          </Tabs>
+        </TutorialOverlay>
       </View>
     </TutorialTargetsProvider>
   );

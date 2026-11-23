@@ -2,12 +2,26 @@
 // 탭 화면 위에 어둡게 깔고, 가리키는 요소(tutorial-targets)를 재서 그 바로 아래나 위에 말풍선을 두고 꼬리를 그 가운데로 보낸다.
 // 요소는 탭 레이아웃의 틀(frame, 요소와 이 덮개의 공통 조상)을 기준으로 잰다. iOS·Android(Fabric)의 measureLayout은 기준이 조상이어야 해서
 // 형제인 덮개를 기준으로 하면 실패한다. 덮개는 틀을 가득 채우므로 틀 기준 자리가 곧 덮개 안 자리다.
+// 안내하는 동안 탭 화면(children)은 화면 읽기 프로그램에서 감추고, 단계마다 그 단계를 읽어 준다.
 // 끝내거나 건너뛰면 기기에 회원마다 남겨 다시 띄우지 않는다
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { miniJar, spark, type Grid } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
-import { Fragment, type RefObject, useEffect, useState } from 'react';
-import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useState,
+} from 'react';
+import {
+  AccessibilityInfo,
+  PixelRatio,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useAuth } from '../auth/auth-context';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
@@ -120,9 +134,11 @@ type Rect = { x: number; y: number; w: number; h: number };
 type Props = {
   // 탭 화면과 이 덮개를 함께 담은 틀
   frame: RefObject<TargetNode | null>;
+  // 덮개 아래의 탭 화면
+  children: ReactNode;
 };
 
-export function TutorialOverlay({ frame }: Props) {
+export function TutorialOverlay({ frame, children }: Props) {
   const { me } = useAuth();
   const userId = me?.id ?? null;
   const { get } = useTutorialTargets();
@@ -172,12 +188,13 @@ export function TutorialOverlay({ frame }: Props) {
     return () => clearTimeout(timer);
   }, [step, get, frame]);
 
-  if (step === null || userId === null) return null;
-  const now = TUTORIAL[step];
-  const rect = measured?.step === step ? measured.rect : null;
-  const last = step === TUTORIAL.length - 1;
-  // 재는 동안에는 말풍선을 숨겨, 다른 자리에 잠깐 보였다가 옮겨 가지 않게 한다
-  const waiting = !rect && unmeasured !== step;
+  // iOS는 aria-live가 없어 단계마다 직접 읽어 준다(Android·웹은 말풍선의 aria-live가 읽는다)
+  useEffect(() => {
+    if (step !== null && Platform.OS === 'ios')
+      AccessibilityInfo.announceForAccessibility(
+        `${TUTORIAL[step].title}. ${spoken(TUTORIAL[step].text)}`,
+      );
+  }, [step]);
 
   function finish() {
     setStep(null);
@@ -185,14 +202,63 @@ export function TutorialOverlay({ frame }: Props) {
   }
 
   function next() {
-    if (last) {
+    if (step === TUTORIAL.length - 1) {
       finish();
       return;
     }
     const to = step! + 1;
     setStep(to);
-    if (TUTORIAL[to].route !== now.route) router.navigate(TUTORIAL[to].route);
+    if (TUTORIAL[to].route !== TUTORIAL[step!].route)
+      router.navigate(TUTORIAL[to].route);
   }
+
+  // 덮개를 띄우거나 거둘 때 탭 화면을 다시 마운트하지 않게 탭 화면을 늘 같은 자리에 둔다
+  const open = step !== null && userId !== null;
+  return (
+    <>
+      {/* 덮개는 손가락은 막지만 화면 읽기 프로그램의 초점은 막지 못해 안내하는 동안 탭 화면을 감춘다 */}
+      <View style={local.content} aria-hidden={open}>
+        {children}
+      </View>
+      {open && (
+        <Backdrop
+          step={step}
+          rect={measured?.step === step ? measured.rect : null}
+          unmeasured={unmeasured === step}
+          size={size}
+          onSize={setSize}
+          onNext={next}
+          onFinish={finish}
+        />
+      )}
+    </>
+  );
+}
+
+// 어두운 덮개와 그 단계의 말풍선
+function Backdrop({
+  step,
+  rect,
+  unmeasured,
+  size,
+  onSize,
+  onNext,
+  onFinish,
+}: {
+  step: number;
+  // 잰 요소 자리. 재기 전이면 null
+  rect: Rect | null;
+  // 끝내 재지 못해 말풍선을 화면 가운데쯤에 둔다
+  unmeasured: boolean;
+  size: { w: number; h: number } | null;
+  onSize: (size: { w: number; h: number }) => void;
+  onNext: () => void;
+  onFinish: () => void;
+}) {
+  const now = TUTORIAL[step];
+  const last = step === TUTORIAL.length - 1;
+  // 재는 동안에는 말풍선을 숨겨, 다른 자리에 잠깐 보였다가 옮겨 가지 않게 한다
+  const waiting = !rect && !unmeasured;
 
   // 요소가 화면 위쪽 절반이면 그 아래에(꼬리 위로), 아래쪽이면 그 위에(꼬리 아래로) 둔다
   let place: object = { top: '30%', alignSelf: 'center' };
@@ -214,11 +280,15 @@ export function TutorialOverlay({ frame }: Props) {
     <View
       style={local.backdrop}
       testID="tutorial"
+      aria-modal
       onLayout={({ nativeEvent: { layout } }) =>
-        setSize({ w: layout.width, h: layout.height })
+        onSize({ w: layout.width, h: layout.height })
       }
     >
-      <View style={[local.bubble, place, waiting && local.waiting]}>
+      <View
+        style={[local.bubble, place, waiting && local.waiting]}
+        aria-live="polite"
+      >
         <TipBubble tail={tail} tailX={tailX}>
           <Text style={local.count}>{`${step + 1} / ${TUTORIAL.length}`}</Text>
           <Text style={local.title} accessibilityRole="header">
@@ -239,7 +309,7 @@ export function TutorialOverlay({ frame }: Props) {
             {!last && (
               <Pressable
                 accessibilityRole="button"
-                onPress={finish}
+                onPress={onFinish}
                 style={local.skip}
               >
                 <Text style={local.skipText}>건너뛰기</Text>
@@ -247,7 +317,7 @@ export function TutorialOverlay({ frame }: Props) {
             )}
             <Pressable
               accessibilityRole="button"
-              onPress={next}
+              onPress={onNext}
               style={({ pressed }) => [
                 styles.smallButton,
                 local.next,
@@ -266,6 +336,9 @@ export function TutorialOverlay({ frame }: Props) {
 }
 
 const local = StyleSheet.create({
+  content: {
+    flex: 1,
+  },
   // 탭 화면과 탭 판 위를 어둡게 덮어 안내하는 동안 다른 곳을 누르지 않게 한다
   backdrop: {
     ...StyleSheet.absoluteFill,
