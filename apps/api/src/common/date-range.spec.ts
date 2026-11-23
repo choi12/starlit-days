@@ -1,4 +1,4 @@
-// 관리자 지표의 기간을 한국 시간 날짜 경계로 바꾸는지 DB 없이 확인하는 단위 테스트
+// 관리자 화면(채널 지표·접속기록)의 기간을 한국 시간 날짜 경계로 바꾸는지 DB 없이 확인하는 단위 테스트
 import { describe, expect, it } from 'vitest';
 import { describeRange, parseRange } from './date-range.js';
 

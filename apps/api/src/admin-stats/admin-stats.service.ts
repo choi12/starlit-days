@@ -9,7 +9,7 @@ import {
   type SourceCount,
   tallyChannels,
 } from './channel-stats.js';
-import type { TimeRange } from './date-range.js';
+import type { TimeRange } from '../common/date-range.js';
 
 @Injectable()
 export class AdminStatsService {

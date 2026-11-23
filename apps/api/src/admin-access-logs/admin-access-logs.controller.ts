@@ -18,7 +18,7 @@ import {
 } from '../admin-auth/admin-session.guard.js';
 import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
 import { SameOriginGuard } from '../admin-auth/same-origin.guard.js';
-import { describeRange, parseRange } from '../admin-stats/date-range.js';
+import { describeRange, parseRange } from '../common/date-range.js';
 import { parsePage } from '../common/page.js';
 
 @Controller('admin/access-logs')
