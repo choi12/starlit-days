@@ -1,7 +1,6 @@
 // 실제 MySQL로 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로만 회원을 차단하는지, 차단하면 어느 방향이든 서로의 건물·방에서 빠지고
 // 방 주인의 방명록과 소식에서 상대의 글·방문·응원이 빠지는지(다른 이웃 방명록의 글은 그대로), 풀면 돌아오는지, 차단 목록과 풀기를 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import {
@@ -14,16 +13,18 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { UserBlock } from '../src/blocks/user-block.entity.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -66,8 +67,6 @@ describe('차단', () => {
   let entries: Repository<GuestbookEntry>;
   let visits: Repository<RoomVisit>;
   let neighbors: Repository<UserNeighbor>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 나(나비)와 이웃 둘(곰돌이·멍멍)과 세션 토큰. 내 건물 0번 칸에 곰돌이, 1번 칸에 멍멍이 산다
   let me = 0;
@@ -78,53 +77,26 @@ describe('차단', () => {
   let dogToken = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: Method,
     url: string,
-    { as = token, body }: { as?: string; body?: unknown } = {},
+    { body, as = token }: { body?: unknown; as?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        authorization: `Bearer ${as}`,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return memberRequest(app, client, method, url, { token: as, body });
   }
 
   // 모습·닉네임이 있고 지금 가입했으며 서울 자정에 하루가 바뀌는 회원(이웃 후보)
   async function member(avatar: Avatar, nickname: string): Promise<number> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
-      lastLoginAt: now,
+    const id = await insertUser(db, {
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
       nickname,
     });
-    const id = identifiers[0].id as number;
-    await db.getRepository(UserAvatar).insert({
-      userId: id,
-      ...avatar,
-      createdAt: now,
-      updatedAt: now,
-    });
+    await insertAvatar(db, id, avatar);
     return id;
   }
 
-  async function session(userId: number): Promise<string> {
-    const value = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(value),
-      userId,
-      createdAt: new Date(),
-    });
-    return value;
+  function session(userId: number): Promise<string> {
+    return insertSession(db, userId);
   }
 
   // userId의 건물 slot 칸에 이웃을 넣는다
@@ -233,14 +205,7 @@ describe('차단', () => {
     vi.setSystemTime(new Date(Date.now() + minutes * MINUTE_MS));
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     blocks = db.getRepository(UserBlock);
@@ -253,7 +218,7 @@ describe('차단', () => {
     // 날짜만 바꿔 끼우고 타이머는 그대로 둔다(DB 연결이 타이머를 쓴다)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(WED_NOON);
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 모습·세션·이웃 목록·방문 기록·방명록·차단이 외래 키로 같이 지워진다
     await db.createQueryBuilder().delete().from(User).execute();
     me = await member(CAT_GIRL, '나비');

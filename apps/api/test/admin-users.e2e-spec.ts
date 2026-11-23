@@ -1,7 +1,6 @@
 // 실제 MySQL로 관리자 회원 목록(최근 가입순, 닉네임·동의한 이용 규칙 판·정지, 구글 계정 번호 빼기)·상세와
 // 정지·정지 풀기·계정 삭제(다시 가입 막기 1년, 신고·정지 기록 1년), 그 접속기록을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { RULES_VERSION } from '@starlit-days/shared';
 import { createHash } from 'node:crypto';
 import { DataSource, IsNull, type Repository } from 'typeorm';
@@ -9,15 +8,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { DemoVillage } from '../src/demo/demo-village.entity.js';
 import { Report } from '../src/reports/report.entity.js';
 import { SignupBlock } from '../src/users/signup-block.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
 import { UserRuleAgreement } from '../src/users/user-rule-agreement.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
+import {
+  adminRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertUser } from './support/members.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -31,25 +35,17 @@ describe('관리자 회원 목록', () => {
   let reports: Repository<Report>;
   let blocks: Repository<SignupBlock>;
   let session = '';
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function list(
     url: string,
     cookies: Record<string, string> = { [SESSION]: session },
   ) {
-    return app.inject({
-      method: 'GET',
-      url,
-      headers: { 'sec-fetch-site': 'same-origin' },
-      cookies,
-      remoteAddress: client,
-    });
+    return adminRequest(app, client, 'GET', url, { cookies });
   }
 
   function call(
-    method: 'GET' | 'POST',
+    method: Method,
     url: string,
     {
       body,
@@ -57,16 +53,10 @@ describe('관리자 회원 목록', () => {
       site = 'same-origin',
     }: { body?: unknown; cookies?: Record<string, string>; site?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        'sec-fetch-site': site,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
+    return adminRequest(app, client, method, url, {
+      body,
       cookies,
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
+      headers: { 'sec-fetch-site': site },
     });
   }
 
@@ -104,14 +94,11 @@ describe('관리자 회원 목록', () => {
     (await logs.find({ order: { id: 'ASC' } })).at(-1);
 
   async function addUser(createdAt: string, lastLoginAt: string, sub: string) {
-    const { identifiers } = await db.getRepository(User).insert({
+    const id = await insertUser(db, {
       createdAt: new Date(createdAt),
       ageConfirmedAt: new Date(createdAt),
-      roomKey: newRoomKey(),
-      handle: newHandle(),
       lastLoginAt: new Date(lastLoginAt),
     });
-    const id = identifiers[0].id as number;
     await db.getRepository(UserIdentity).insert({
       provider: 'google',
       subject: sub,
@@ -122,14 +109,7 @@ describe('관리자 회원 목록', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     logs = db.getRepository(AdminAccessLog);
     suspensions = db.getRepository(UserSuspension);
@@ -138,7 +118,7 @@ describe('관리자 회원 목록', () => {
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 신고·정지 기록·다시 가입 막기는 회원이 지워져도 남으므로 따로 비운다
     await reports.clear();
     await suspensions.clear();
@@ -246,12 +226,10 @@ describe('관리자 회원 목록', () => {
     const { identifiers } = await db
       .getRepository(DemoVillage)
       .insert({ createdAt: new Date() });
-    await db.getRepository(User).insert({
+    await insertUser(db, {
       createdAt: new Date('2026-11-02T00:00:00Z'),
       ageConfirmedAt: new Date('2026-11-02T00:00:00Z'),
       lastLoginAt: new Date('2026-11-02T00:00:00Z'),
-      roomKey: newRoomKey(),
-      handle: newHandle(),
       nickname: '시연',
       villageId: identifiers[0].id as number,
     });

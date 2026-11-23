@@ -1,9 +1,8 @@
 // 실제 MySQL로 모은 물건 목록이 지운 할 일·놓이지 않은 물건까지 주는지, 칸에 놓기·빼기·맞바꾸기가 한 칸에 하나만
 // 두는지, 칸 번호·다른 회원·한 번짜리 할 일을 막는지, 자란 날 없이 지운 할 일의 물건은 같이 없어지고 지운 습관의 물건은 버릴 수 있는지 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import type { CollectedItem, Room, TodoView } from '@starlit-days/shared';
-import { DataSource, type Repository } from 'typeorm';
+import { DataSource } from 'typeorm';
 import {
   afterAll,
   afterEach,
@@ -14,11 +13,14 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
-import { UserSession } from '../src/users/user-session.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertSession, insertUser } from './support/members.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -28,49 +30,24 @@ const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 describe('모은 물건', () => {
   let app: NestNodeApplication;
   let db: DataSource;
-  let users: Repository<User>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 회원의 세션 토큰
   let token = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: Method,
     url: string,
     { body, as = token }: { body?: unknown; as?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        authorization: `Bearer ${as}`,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return memberRequest(app, client, method, url, { token: as, body });
   }
 
   // 하루 시각과 시간대를 고른 회원과 세션을 바로 만든다
   async function member(): Promise<string> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
-      lastLoginAt: now,
-      dayStartHour: 0,
-      timeZone: 'Asia/Seoul',
-    });
-    const memberToken = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(memberToken),
-      userId: identifiers[0].id as number,
-      createdAt: now,
-    });
-    return memberToken;
+    return insertSession(
+      db,
+      await insertUser(db, { dayStartHour: 0, timeZone: 'Asia/Seoul' }),
+    );
   }
 
   async function create(body: unknown, as = token): Promise<TodoView> {
@@ -108,23 +85,15 @@ describe('모은 물건', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
-    users = db.getRepository(User);
   });
 
   beforeEach(async () => {
     // 날짜만 바꿔 끼우고 타이머는 그대로 둔다(DB 연결이 타이머를 쓴다)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(WED_NOON);
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 할 일·기록·세션이 외래 키로 같이 지워진다
     await db.createQueryBuilder().delete().from(User).execute();
     token = await member();

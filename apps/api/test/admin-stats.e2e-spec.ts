@@ -1,15 +1,13 @@
 // 실제 MySQL에 방문·신청을 넣고 관리자 채널 지표의 로그인 검사, 기간 경계, 채널 묶기를 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { Signup } from '../src/signups/signup.entity.js';
 import { Visit } from '../src/visits/visit.entity.js';
+import { adminRequest, newClient, startTestApp } from './support/app.js';
 
 // vitest.config.e2e.ts가 정한 값
 const SITE_ORIGIN = 'https://site.example';
@@ -22,18 +20,15 @@ describe('GET /admin/stats', () => {
   let signups: Repository<Signup>;
   let session = '';
   let nextSignup = 1;
-  // 요청 제한이 테스트끼리 섞이지 않게 요청마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
 
   function getStats(
     query = '',
     cookies: Record<string, string> = { [SESSION]: session },
   ) {
-    return app.inject({
-      method: 'GET',
-      url: `/admin/stats${query}`,
+    // 요청 제한에 걸리지 않게 요청마다 다른 클라이언트 주소를 쓴다
+    return adminRequest(app, newClient(), 'GET', `/admin/stats${query}`, {
       cookies,
-      remoteAddress: `203.0.113.${nextClient++}`,
+      headers: {},
     });
   }
 
@@ -61,14 +56,7 @@ describe('GET /admin/stats', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     visits = db.getRepository(Visit);
     signups = db.getRepository(Signup);

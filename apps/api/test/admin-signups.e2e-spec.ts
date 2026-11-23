@@ -1,14 +1,17 @@
 // 실제 MySQL로 관리자 명단(가린 목록, 주소로 찾기, 소식 수신 끊기, 삭제)과 접속기록 점검, 그 기록 내용을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { Signup } from '../src/signups/signup.entity.js';
+import {
+  adminRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
 
 const SESSION = '__Host-admin_session';
 
@@ -19,34 +22,22 @@ describe('관리자 명단과 접속기록', () => {
   let logs: Repository<AdminAccessLog>;
   let adminId = 0;
   let session = '';
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function call(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: Method,
     url: string,
     {
       body,
       cookies = { [SESSION]: session },
-      headers = { 'sec-fetch-site': 'same-origin' },
+      headers,
     }: {
       body?: unknown;
       cookies?: Record<string, string>;
       headers?: Record<string, string>;
     } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        ...headers,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      cookies,
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return adminRequest(app, client, method, url, { body, cookies, headers });
   }
 
   async function addSignup(
@@ -70,21 +61,14 @@ describe('관리자 명단과 접속기록', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     signups = db.getRepository(Signup);
     logs = db.getRepository(AdminAccessLog);
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     await signups.clear();
     await logs.clear();
     await db.createQueryBuilder().delete().from(Admin).execute();

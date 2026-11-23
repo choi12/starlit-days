@@ -1,8 +1,7 @@
 // 실제 MySQL로 「이웃」 탭 건물이 후보(모습이 있고 14일 안에 할 일을 끝냈거나 가입한 회원)에서 이웃을 고르고,
 // 다시 봐도 그대로이며, 탈퇴·쉬는 이웃 칸만 같은 자리에서 바꾸고, 창문마다 그 회원의 오늘로 불을 켜는지,
 // 새로고침이 지금 이웃을 빼고 다시 고르는지, 먼저 뽑은 활동 회원이 후보가 아니어도 채우는지, 동시 요청과 교착에도 실패하지 않는지 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import type { Building } from '@starlit-days/shared';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -17,16 +16,18 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
 import { NeighborsService } from '../src/neighbors/neighbors.service.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 // 2026-11-18(수) 서울 낮 12시. 로스앤젤레스는 2026-11-17 저녁 7시다
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -46,29 +47,13 @@ describe('이웃 건물', () => {
   let db: DataSource;
   let users: Repository<User>;
   let neighbors: Repository<UserNeighbor>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 보는 회원과 그 세션 토큰
   let me = 0;
   let token = '';
 
-  function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-    url: string,
-    as = token,
-    body?: unknown,
-  ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        authorization: `Bearer ${as}`,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+  function call(method: Method, url: string, as = token, body?: unknown) {
+    return memberRequest(app, client, method, url, { token: as, body });
   }
 
   // 회원을 바로 만든다. 기본은 모습·닉네임이 있고 지금 가입했으며 서울 자정에 하루가 바뀌는 회원이다
@@ -79,25 +64,15 @@ describe('이웃 건물', () => {
     timeZone = 'Asia/Seoul',
     dayStartHour = 0,
   }: MemberOptions = {}): Promise<number> {
-    const { identifiers } = await users.insert({
+    const id = await insertUser(db, {
       createdAt: joined,
       ageConfirmedAt: joined,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
       lastLoginAt: joined,
       timeZone,
       dayStartHour,
       nickname,
     });
-    const id = identifiers[0].id as number;
-    if (avatar) {
-      await db.getRepository(UserAvatar).insert({
-        userId: id,
-        ...DEFAULT_AVATARS.f,
-        createdAt: joined,
-        updatedAt: joined,
-      });
-    }
+    if (avatar) await insertAvatar(db, id, DEFAULT_AVATARS.f, joined);
     return id;
   }
 
@@ -105,14 +80,8 @@ describe('이웃 건물', () => {
   const longAgo = (options: MemberOptions = {}) =>
     member({ joined: daysAgo(30), ...options });
 
-  async function session(userId: number): Promise<string> {
-    const value = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(value),
-      userId,
-      createdAt: new Date(),
-    });
-    return value;
+  function session(userId: number): Promise<string> {
+    return insertSession(db, userId);
   }
 
   // date(회원의 하루) 날짜로 할 일 하나를 끝낸 기록을 completedAt 때 남긴다. 회원의 마지막으로 끝낸 시각은
@@ -178,14 +147,7 @@ describe('이웃 건물', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     neighbors = db.getRepository(UserNeighbor);
@@ -195,7 +157,7 @@ describe('이웃 건물', () => {
     // 날짜만 바꿔 끼우고 타이머는 그대로 둔다(DB 연결이 타이머를 쓴다)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(WED_NOON);
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 모습·할 일·기록·세션·이웃 목록이 외래 키로 같이 지워진다
     await db.createQueryBuilder().delete().from(User).execute();
     me = await member();

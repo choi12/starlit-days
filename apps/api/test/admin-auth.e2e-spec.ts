@@ -1,6 +1,5 @@
 // 실제 MySQL과 소프트웨어 인증기로 관리자 패스키 등록·로그인·세션 시간 제한·로그아웃·위조 요청 방어와 그 접속기록을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import {
   DataSource,
   type EntityTarget,
@@ -15,9 +14,13 @@ import { AdminLoginChallenge } from '../src/admin-auth/admin-login-challenge.ent
 import { AdminPasskey } from '../src/admin-auth/admin-passkey.entity.js';
 import { AdminSession } from '../src/admin-auth/admin-session.entity.js';
 import { createEnrollment } from '../src/admin-auth/enrollments.js';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { VirtualAuthenticator } from './support/virtual-authenticator.js';
+import {
+  adminRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
 
 // vitest.config.e2e.ts가 정한 값
 const ADMIN_ORIGIN = 'https://admin.example';
@@ -28,34 +31,18 @@ const LOGIN = '__Host-admin_login';
 describe('관리자 패스키 로그인', () => {
   let app: NestNodeApplication;
   let db: DataSource;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function call(
-    method: 'GET' | 'POST',
+    method: Method,
     url: string,
-    {
-      body,
-      cookies = {},
-      headers = { 'sec-fetch-site': 'same-origin' },
-    }: {
+    options: {
       body?: unknown;
       cookies?: Record<string, string>;
       headers?: Record<string, string>;
     } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        ...headers,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      cookies,
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return adminRequest(app, client, method, url, options);
   }
 
   function cookieFrom(res: Awaited<ReturnType<typeof call>>, name: string) {
@@ -106,19 +93,12 @@ describe('관리자 패스키 로그인', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 관리자를 지우면 패스키·세션·등록 링크가 외래 키로 같이 지워진다
     await db.getRepository(AdminLoginChallenge).clear();
     await db.createQueryBuilder().delete().from(Admin).execute();

@@ -1,18 +1,22 @@
 // 실제 MySQL로 관리자 신고 목록(처리할 것·처리한 것, 사본 빼기)·상세(사본과 지금 상태, 받은 신고 수)·처리(글·닉네임 지우기,
 // 같은 대상의 처리할 신고 같이 닫기, 바뀐 상태면 409)와 그 접속기록을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import type { ReportSource } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
 import { Admin } from '../src/admin-auth/admin.entity.js';
 import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.js';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { Report } from '../src/reports/report.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  adminRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertUser } from './support/members.js';
 
 const SESSION = '__Host-admin_session';
 const DAY = '2026-11-18';
@@ -25,8 +29,6 @@ describe('관리자 신고', () => {
   let reports: Repository<Report>;
   let entries: Repository<GuestbookEntry>;
   let session = '';
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 신고한 사람(나비)과 신고당한 사람(곰돌이), 다른 회원(멍멍)
   let reporter = 0;
@@ -34,37 +36,18 @@ describe('관리자 신고', () => {
   let dog = 0;
 
   function call(
-    method: 'GET' | 'POST',
+    method: Method,
     url: string,
     {
       body,
       cookies = { [SESSION]: session },
     }: { body?: unknown; cookies?: Record<string, string> } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        'sec-fetch-site': 'same-origin',
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      cookies,
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return adminRequest(app, client, method, url, { body, cookies });
   }
 
-  async function member(nickname: string | null): Promise<number> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
-      lastLoginAt: now,
-      nickname,
-    });
-    return identifiers[0].id as number;
+  function member(nickname: string | null): Promise<number> {
+    return insertUser(db, { nickname });
   }
 
   // 방명록 글을 바로 넣고 글 번호를 돌려준다
@@ -103,14 +86,7 @@ describe('관리자 신고', () => {
     (await logs.find({ order: { id: 'ASC' } })).at(-1);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     logs = db.getRepository(AdminAccessLog);
     users = db.getRepository(User);
@@ -119,7 +95,7 @@ describe('관리자 신고', () => {
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 신고는 회원이 지워져도 남으므로 따로 비운다
     await reports.clear();
     await db.createQueryBuilder().delete().from(User).execute();

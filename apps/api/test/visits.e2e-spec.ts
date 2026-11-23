@@ -1,11 +1,9 @@
 // 실제 MySQL에 붙여 방문 저장, 봇 거르기, CORS, 요청 제한을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { Visit } from '../src/visits/visit.entity.js';
+import { newClient, startTestApp } from './support/app.js';
 
 // vitest.config.e2e.ts가 정한 값
 const SITE_ORIGIN = 'https://site.example';
@@ -16,9 +14,6 @@ const BROWSER =
 describe('POST /visits', () => {
   let app: NestNodeApplication;
   let visits: Repository<Visit>;
-  // 요청 제한이 테스트끼리 섞이지 않게 요청마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
-  const newClient = () => `203.0.113.${nextClient++}`;
 
   // userAgent가 null이면 User-Agent 헤더 없이 보낸다
   function post(
@@ -38,14 +33,7 @@ describe('POST /visits', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     visits = app.get(DataSource).getRepository(Visit);
   });
 

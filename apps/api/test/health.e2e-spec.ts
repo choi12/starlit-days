@@ -1,20 +1,13 @@
 // 실제 MySQL에 붙여 상태 확인 엔드포인트가 DB 연결을 보고하는지 확인한다
-import { Test } from '@nestjs/testing';
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module.js';
+import { startTestApp } from './support/app.js';
 
 describe('GET /health', () => {
   let app: NestNodeApplication;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(),
-    );
-    await app.init();
+    app = await startTestApp();
   });
 
   afterAll(async () => {
