@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- 웹 체험판(expo export --platform web)의 HTML 틀. Expo가 스크립트를 붙인다. 바탕색은 src/ui/styles.ts의 colors와 같다 -->
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Starlit Days</title>
+    <meta name="theme-color" content="#150f3a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- 앱 글꼴 CSS(scripts/web-fonts.mjs가 만든다). 앱 JS가 붙이기를 기다리지 않고 처음부터 받는다(src/ui/fonts.web.ts) -->
+    <link rel="stylesheet" href="/web-fonts.css" />
+    <!-- react-native-web이 권하는 바탕 스타일. 앱이 그려지기 전에도 밤 바탕이고, 600px 이상 창은 휴대폰 틀 바깥색이다(src/ui/frame-width.ts) -->
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+        background-color: #150f3a;
+      }
+      @media (min-width: 600px) {
+        body {
+          background-color: #0a0722;
+        }
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>JavaScript를 켜야 체험판을 볼 수 있어요.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
