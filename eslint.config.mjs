@@ -65,7 +65,11 @@ export default defineConfig([
     languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {
-    files: ['apps/web/scripts/**/*.mjs', 'apps/mobile/scripts/**/*.mjs'],
+    files: [
+      'apps/web/scripts/**/*.mjs',
+      'apps/mobile/scripts/**/*.mjs',
+      'apps/api/scripts/**/*.mjs',
+    ],
     languageOptions: { globals: globals.node },
   },
 ]);

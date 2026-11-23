@@ -1,6 +1,6 @@
 // 실제 MySQL로 「이웃」 탭 건물이 후보(모습이 있고 14일 안에 할 일을 끝냈거나 가입한 회원)에서 이웃을 고르고,
 // 다시 봐도 그대로이며, 탈퇴·쉬는 이웃 칸만 같은 자리에서 바꾸고, 창문마다 그 회원의 오늘로 불을 켜는지,
-// 새로고침이 지금 이웃을 빼고 다시 고르는지, 동시 요청과 교착에도 실패하지 않는지 확인한다
+// 새로고침이 지금 이웃을 빼고 다시 고르는지, 먼저 뽑은 활동 회원이 후보가 아니어도 채우는지, 동시 요청과 교착에도 실패하지 않는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
@@ -20,6 +20,7 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
+import { NeighborsService } from '../src/neighbors/neighbors.service.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
@@ -432,6 +433,34 @@ describe('이웃 건물', () => {
     vi.setSystemTime(new Date(WED_NOON.getTime() + 12 * DAY_MS));
     await refresh();
     expect(await ids()).toEqual(new Set([fresh]));
+  });
+
+  it('먼저 뽑은 활동 회원 번호가 후보 확인에서 모두 빠져도, 모든 후보에서 다시 골라 채운다', async () => {
+    // 닉네임이 없는 회원은 활동 회원이라 번호 뽑기에는 들지만 후보가 아니다
+    const nameless = await Promise.all(
+      Array.from({ length: BUILDING_NEIGHBORS + 50 }, () =>
+        member({ nickname: null }),
+      ),
+    );
+    const named = new Set([await member(), await member(), await member()]);
+    // 무작위로 뽑는 번호를 늘 닉네임이 없는 회원으로 정해, 뽑은 번호만으로는 모자라게 한다
+    const sampler = app.get(NeighborsService) as unknown as {
+      sample: (
+        manager: unknown,
+        userId: number,
+        since: Date,
+        exclude: number[],
+        size: number,
+      ) => Promise<number[]>;
+    };
+    const sample = vi
+      .spyOn(sampler, 'sample')
+      .mockImplementation((_manager, _userId, _since, _exclude, size) =>
+        Promise.resolve(nameless.slice(0, size)),
+      );
+    await view();
+    expect(sample).toHaveBeenCalled();
+    expect(await ids()).toEqual(named);
   });
 
   it('처음 보는 요청이 동시에 와도 한 번만 고른다', async () => {
