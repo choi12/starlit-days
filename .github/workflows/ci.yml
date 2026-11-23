@@ -211,10 +211,26 @@ jobs:
       group: deploy
       cancel-in-progress: false
     steps:
-      - uses: aws-actions/configure-aws-credentials@v6
+      # concurrency는 배포를 하나씩 돌게만 하고 커밋 차례는 지키지 않는다. 이미지 빌드가 늦게 끝난 앞 커밋이나
+      # 다시 돌린 옛 실행이 새 판을 덮지 않게, 지금 main의 머리 커밋일 때만 배포한다. 머리 커밋은 자기 실행이 배포한다
+      - &main-head
+        if: *on-main
+        id: main-head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/heads/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo latest=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main 머리 커밋이 $head 라서 배포하지 않는다"
+          fi
+      - if: steps.main-head.outputs.latest == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
         with: *aws
       # 배포 역할은 배포 문서만 그 서버에 보낼 수 있다. 문서가 이미지를 받아 마이그레이션 뒤 api·관리자 화면·체험판을 바꾼다
-      - env:
+      - if: steps.main-head.outputs.latest == 'true'
+        env:
           INSTANCE_ID: ${{ vars.API_SERVER_INSTANCE_ID }}
         run: |
           command_id=$(aws ssm send-command \
@@ -268,7 +284,9 @@ jobs:
           node-version-file: .nvmrc
       - if: github.event_name == 'pull_request'
         run: npx --yes "$WRANGLER" deploy --dry-run
-      - if: *on-main
+      # 사이트만 다시 돌린 옛 실행도 새 판을 덮지 않게 한다(다시 돌린 작업은 deploy의 지난 결과를 그대로 받는다)
+      - *main-head
+      - if: steps.main-head.outputs.latest == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
