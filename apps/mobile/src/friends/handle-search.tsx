@@ -5,12 +5,12 @@ import {
   normalizeHandle,
 } from '@starlit-days/shared';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 import { handleInputProps } from './handle-input';
 import { Member, MemberActions, openRoom } from './member';
 import { isGone, useHandleQuery } from './queries';

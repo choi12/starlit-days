@@ -4,13 +4,7 @@
 import { NAME_MAX_LENGTH, normalizeName } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
@@ -21,7 +15,7 @@ import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
 import { ChangeLaterNote } from '../ui/change-later-note';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 
 const RULE = `한글·영문·숫자로 ${NAME_MAX_LENGTH}자까지 지을 수 있어요. 다른 회원과 같아도 괜찮아요.`;
 

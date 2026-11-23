@@ -8,11 +8,11 @@ import {
   normalizeGuestbookText,
 } from '@starlit-days/shared';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Checkbox } from '../ui/checkbox';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 
 const BUBBLE = guestbookIcon();
 const LOCK = lockIcon();

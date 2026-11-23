@@ -7,10 +7,10 @@ import {
   type PetKind,
 } from '@starlit-days/pixel-art';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Sheet } from '../ui/sheet';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 
 const RULE = `한글·영문·숫자로 ${NAME_MAX_LENGTH}자까지 지을 수 있어요.`;
 // 기본 이름을 고르는 버튼. 방에서 처음 물을 때는 지금 이름(기본 이름)을 두고, 꾸미기에서는 지은 이름을 기본 이름으로 돌린다

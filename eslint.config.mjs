@@ -41,7 +41,7 @@ export default defineConfig([
     },
   },
   {
-    // 앱 화면은 한글 줄바꿈을 정한 공용 Text를 쓴다(그 컴포넌트 자체는 빼고)
+    // 앱 화면은 한글 줄바꿈과 글자 크기를 정한 공용 Text·TextInput을 쓴다(그 컴포넌트 자체는 빼고)
     files: ['apps/mobile/src/**/*.{ts,tsx}'],
     ignores: ['apps/mobile/src/ui/text.tsx'],
     rules: {
@@ -51,8 +51,8 @@ export default defineConfig([
           paths: [
             {
               name: 'react-native',
-              importNames: ['Text'],
-              message: 'src/ui/text.tsx의 Text를 쓴다.',
+              importNames: ['Text', 'TextInput'],
+              message: 'src/ui/text.tsx의 Text·TextInput을 쓴다.',
             },
           ],
         },
