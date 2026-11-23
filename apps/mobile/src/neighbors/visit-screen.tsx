@@ -24,7 +24,8 @@ import {
   GuestbookButton,
   belowGuestbookButton,
 } from '../guestbook/guestbook-button';
-import { HEART, MAX_SCENE_WIDTH, fitScene } from '../room/scene';
+import { HEART } from '../room/person';
+import { MAX_SCENE_WIDTH, fitScene } from '../room/scene';
 import { BackButton } from '../ui/back-button';
 import { confirm } from '../ui/confirm';
 import { showToast } from '../ui/dialog';

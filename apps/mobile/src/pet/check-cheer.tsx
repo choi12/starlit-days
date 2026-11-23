@@ -2,7 +2,7 @@
 import { pet, type PetKind } from '@starlit-days/pixel-art';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Frames } from '../room/scene';
+import { Frames } from '../room/frames';
 import { colors } from '../ui/styles';
 import { SpeechBubble, TAIL_OUT } from './speech-bubble';
 

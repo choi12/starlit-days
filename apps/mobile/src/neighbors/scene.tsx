@@ -18,7 +18,8 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { MAX_CELL, TWINKLE_GAP, Twinkle } from '../room/scene';
+import { MAX_CELL } from '../room/scene';
+import { TWINKLE_GAP, Twinkle } from '../room/twinkle';
 import { PixelArt, fitCell } from '../ui/pixel-art';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
