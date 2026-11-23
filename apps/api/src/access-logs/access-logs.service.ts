@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { AccessAction, AccessLogRow } from '@starlit-days/shared';
 import type { EntityManager, Repository } from 'typeorm';
 import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
-import type { TimeRange } from '../admin-stats/date-range.js';
+import type { TimeRange } from '../common/date-range.js';
 import { AdminAccessLog } from './admin-access-log.entity.js';
 
 export const ACCESS_LOG_PAGE_SIZE = 50;

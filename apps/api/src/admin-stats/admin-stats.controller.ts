@@ -18,7 +18,7 @@ import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
 import { SameOriginGuard } from '../admin-auth/same-origin.guard.js';
 import type { Env } from '../config/env.js';
 import { AdminStatsService } from './admin-stats.service.js';
-import { describeRange, parseRange } from './date-range.js';
+import { describeRange, parseRange } from '../common/date-range.js';
 
 @Controller('admin/stats')
 @UseGuards(SameOriginGuard, AdminSessionGuard)
