@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { nodeAdapterOptions, setupApp } from './app-setup.js';
 import { AppModule } from './app.module.js';
+import { CleanupService } from './cleanup/cleanup.service.js';
 import type { Env } from './config/env.js';
 
 const app = await NestFactory.create<NestNodeApplication>(
@@ -23,3 +24,5 @@ app.enableShutdownHooks();
 
 const config = app.get<ConfigService<Env, true>>(ConfigService);
 await app.listen(config.get('PORT', { infer: true }));
+// 기한이 지난 기록을 켤 때 한 번, 그 뒤 한 시간마다 지운다
+app.get(CleanupService).start();

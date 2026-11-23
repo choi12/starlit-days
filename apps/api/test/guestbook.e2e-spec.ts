@@ -1,5 +1,5 @@
 // 실제 MySQL로 이웃 방 방명록을 칸 번호나 방 열쇠로 보고 쓰는지(방 주인의 하루, 이용 규칙 동의, 글 규칙·욕설, 1분 3개·24시간 50개),
-// 친구 방에만 비밀글을 쓰고 그 글은 방 주인과 쓴 사람만 보는지, 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면 글이 지워지는지,
+// 친구 방에만 비밀글을 쓰고 그 글은 방 주인과 쓴 사람만 보는지, 쓴 사람과 방 주인만 지우는지, 목록을 늦게 쓴 순으로 나눠 주고 30일만 보이는지, 탈퇴하거나 30일이 지나면(한 시간마다 정리) 글이 지워지는지,
 // 본 시각을 남기면 내 방의 새 글 표시가 꺼지고 그 뒤 글에 다시 켜지는지 확인한다
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import {
@@ -19,6 +19,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import { FriendRequest } from '../src/friends/friend-request.entity.js';
 import { Friendship } from '../src/friends/friendship.entity.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
@@ -775,14 +776,13 @@ describe('방명록', () => {
     expect(bodies(await entries.find())).toEqual(['다른 방에 쓴 글']);
   });
 
-  it('글을 남기면 누구의 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 지난 글을 지운다', async () => {
+  it('한 시간마다 정리가 누구의 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 지난 글을 지운다', async () => {
     const other = await member();
     await record(other, me, '2026-10-18', { body: '지울 글' });
     await record(other, me, '2026-10-19', { body: '남길 글' });
-    await write('새 글');
+    await app.get(CleanupService).run(new Date());
     expect(bodies(await entries.find({ order: { id: 'ASC' } }))).toEqual([
       '남길 글',
-      '새 글',
     ]);
   });
 

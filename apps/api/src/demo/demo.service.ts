@@ -43,7 +43,6 @@ export class DemoService {
     if (!this.config.get('DEMO_ENABLED', { infer: true }))
       throw new NotFoundException({ error: 'not-found' });
     const now = new Date();
-    await this.purge(now);
     const recent = await this.dataSource.manager.countBy(DemoVillage, {
       createdAt: MoreThan(new Date(now.getTime() - DAY_MS)),
     });
@@ -59,8 +58,7 @@ export class DemoService {
     return token;
   }
 
-  // 만든 지 7일 지난 마을을 지운다. 회원과 회원에 딸린 표가 외래 키로 같이 지워진다.
-  // 범위 삭제가 새 마을 만들기와 잠금을 다투지 않게 트랜잭션 밖에서 부른다
+  // 만든 지 7일 지난 마을을 지운다. 회원과 회원에 딸린 표가 외래 키로 같이 지워진다. 한 시간마다 도는 정리가 부른다
   async purge(now: Date): Promise<void> {
     await this.dataSource.manager
       .createQueryBuilder()

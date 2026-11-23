@@ -1,11 +1,12 @@
 // 실제 MySQL과 테스트용 서명 키로 정지한 회원이 내 정보·계정 삭제·로그아웃만 쓸 수 있는지, 정지 중 탈퇴와 관리자가 지운 계정의
-// 다시 가입 막기, 탈퇴 뒤 신고·정지 기록을 1년 두는 것, 로그인할 때 기한이 지난 기록을 지우는 것을 확인한다
+// 다시 가입 막기, 탈퇴 뒤 신고·정지 기록을 1년 두는 것, 한 시간마다 정리가 기한이 지난 기록을 지우는 것을 확인한다
 import { ConfigService } from '@nestjs/config';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { createHash } from 'node:crypto';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import { Report } from '../src/reports/report.entity.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
 import { SignupBlock } from '../src/users/signup-block.entity.js';
@@ -299,7 +300,7 @@ describe('정지와 다시 가입 막기', () => {
     }
   });
 
-  it('로그인할 때 기한이 지난 신고·정지 기록·다시 가입 막기를 지우고 나머지는 둔다', async () => {
+  it('한 시간마다 정리가 기한이 지난 신고·정지 기록·다시 가입 막기를 지우고 나머지는 둔다', async () => {
     const { id } = await member('google-1');
     const past = new Date(Date.now() - 1000);
     const future = new Date(Date.now() + DAY_MS);
@@ -331,9 +332,7 @@ describe('정지와 다시 가입 막기', () => {
       },
     ]);
 
-    expect((await login('google-1')).json()).toMatchObject({
-      status: 'signed-in',
-    });
+    await app.get(CleanupService).run(new Date());
     expect(
       (await reports.find({ order: { id: 'ASC' } })).map((row) => row.id),
     ).toEqual(keptReports);

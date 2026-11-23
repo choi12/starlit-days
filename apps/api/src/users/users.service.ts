@@ -14,7 +14,6 @@ import { DemoVillage, villageExpiresAt } from '../demo/demo-village.entity.js';
 import { hasNewFriends } from '../friends/friend-news.js';
 import {
   activeSuspension,
-  purgeExpiredRecords,
   removeMember,
   signupBlockedUntil,
 } from './account-records.js';
@@ -45,8 +44,7 @@ export class UsersService {
   ) {}
 
   // 이 구글 계정의 회원이면 새 세션 토큰을 준다(정지 중이어도 준다. 앱이 정지 화면을 보인다).
-  // 회원이 아니면 아무것도 저장하지 않고, 지운 계정이라 다시 가입을 막고 있으면 그 끝을 준다.
-  // 로그인할 때 끝난 세션과 기한이 지난 신고·정지 기록·다시 가입 막기를 지운다
+  // 회원이 아니면 아무것도 저장하지 않고, 지운 계정이라 다시 가입을 막고 있으면 그 끝을 준다
   async loginWithGoogle(subject: string): Promise<LoginResult> {
     const now = new Date();
     const identity = await this.identities.findOneBy({
@@ -66,8 +64,6 @@ export class UsersService {
     }
     await this.users.update({ id: identity.userId }, { lastLoginAt: now });
     const token = await this.sessions.create(identity.userId, now);
-    await this.sessions.deleteExpired(now);
-    await purgeExpiredRecords(this.dataSource.manager, now);
     return { status: 'signed-in', token };
   }
 
@@ -156,7 +152,7 @@ export class UsersService {
   }
 
   // 체험 회원의 마을이 지워지는 때. 마을이 지났으면 그 마을을 지우고(회원도 같이 지워진다) undefined라 앱이 로그인 화면으로 간다.
-  // 지난 마을은 새 마을을 만들 때도 지우지만, 그 사이 다시 연 방문자가 지난 마을을 보지 않게 여기서도 본다
+  // 지난 마을은 한 시간마다 도는 정리가 지우지만, 그 사이 다시 연 방문자가 지난 마을을 보지 않게 여기서도 본다
   private async villageOf(
     villageId: number,
   ): Promise<{ expiresAt: string } | undefined> {

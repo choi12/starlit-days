@@ -11,6 +11,7 @@ import { AdminSignupsModule } from './admin-signups/admin-signups.module.js';
 import { AdminStatsModule } from './admin-stats/admin-stats.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { BlocksModule } from './blocks/blocks.module.js';
+import { CleanupModule } from './cleanup/cleanup.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { DemoModule } from './demo/demo.module.js';
 import { FriendsModule } from './friends/friends.module.js';
@@ -66,6 +67,7 @@ import { VisitsModule } from './visits/visits.module.js';
     AdminUsersModule,
     AdminReportsModule,
     AdminAccessLogsModule,
+    CleanupModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

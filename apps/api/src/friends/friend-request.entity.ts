@@ -10,7 +10,8 @@ import {
 import { User } from '../users/user.entity.js';
 
 // 받은 사람에게는 거절·취소하지 않은 줄이, 신청한 사람에게는 취소하지 않은 줄(거절한 줄 포함, 「신청했어요」)이 보인다.
-// 거절·취소해도 줄을 남겨 거절을 기억하고 24시간 신청 수에 센다. 친구가 되면 그 쌍의 줄을 양방향 모두 지운다
+// 거절·취소해도 줄을 남겨 거절을 기억하고 24시간 신청 수에 센다. 친구가 되면 그 쌍의 줄을 양방향 모두 지운다.
+// 거절되지 않고 취소된 줄은 24시간이 지나면 한 시간마다 도는 정리가 지운다
 @Entity('friend_requests')
 @Index(['requesterId', 'recipientId'], { unique: true })
 export class FriendRequest {

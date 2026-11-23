@@ -12,7 +12,6 @@ import { sameVillage } from '../demo/same-village.js';
 import { FriendsService } from '../friends/friends.service.js';
 import type { GuestbookPost } from '../guestbook/guestbook-body.js';
 import { GuestbookService } from '../guestbook/guestbook.service.js';
-import { NewsService } from '../news/news.service.js';
 import { RoomsService } from '../rooms/rooms.service.js';
 import { todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
@@ -31,13 +30,11 @@ export class NeighborRoomsService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly rooms: RoomsService,
-    private readonly news: NewsService,
     private readonly guestbooks: GuestbookService,
     private readonly friends: FriendsService,
   ) {}
 
-  // 그 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다.
-  // 남긴 뒤 소식 목록에 보이지 않을 지난 방문 기록을 지운다
+  // 그 이웃의 방을 주고 오늘 방문을 남긴다. 같은 날 다시 와도 처음 온 때 그대로 한 줄이다
   async visit(userId: number, ref: RoomRef): Promise<NeighborRoom> {
     const { ownerId, nickname, day } = await this.target(userId, ref);
     const now = new Date();
@@ -46,7 +43,6 @@ export class NeighborRoomsService {
         'ON DUPLICATE KEY UPDATE `visited_at` = `visited_at`',
       [ownerId, day, userId, now],
     );
-    await this.news.purge(now);
     const { manager } = this.dataSource;
     const [avatar, room, visit, friend] = await Promise.all([
       manager.findOneBy(UserAvatar, { userId: ownerId }),

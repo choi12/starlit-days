@@ -1,4 +1,4 @@
-// 회원끼리 서로 수락하는 친구: 신청(상대도 신청했으면 바로 친구), 받아 주기·거절·취소, 친구 목록과 창문 불빛, 끊기, 본 시각과 새 친구 소식
+// 회원끼리 서로 수락하는 친구: 신청(상대도 신청했으면 바로 친구), 받아 주기·거절·취소, 친구 목록과 창문 불빛, 끊기, 본 시각과 새 친구 소식, 지난 취소한 신청 지우기
 import {
   ConflictException,
   HttpException,
@@ -134,7 +134,6 @@ export class FriendsService {
         return 'sent';
       },
     );
-    await this.purge(now);
     return { status };
   }
 
@@ -362,8 +361,8 @@ export class FriendsService {
   }
 
   // 거절되지 않고 취소된 신청은 24시간 신청 수에 더 세지 않게 되면 지운다(거절한 신청은 기억해야 해서 남긴다).
-  // 범위 삭제가 신청을 바꾸는 요청과 잠금을 다투지 않게 트랜잭션 밖에서 부른다
-  private async purge(now: Date): Promise<void> {
+  // 한 시간마다 도는 정리가 부른다. 다시 보낸 신청은 취소된 줄을 고쳐 쓰므로 지우기 전에도 동작은 같다
+  async purge(now: Date): Promise<void> {
     await this.dataSource.manager.delete(FriendRequest, {
       canceledAt: Not(IsNull()),
       rejectedAt: IsNull(),

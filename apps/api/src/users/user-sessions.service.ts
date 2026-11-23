@@ -45,7 +45,7 @@ export class UserSessionsService {
     return token;
   }
 
-  // 끝난 세션을 지운다. 범위 삭제가 다른 가입과 잠금을 다투지 않게 트랜잭션 밖에서 부른다
+  // 끝난 세션을 지운다. 한 시간마다 도는 정리가 부른다(세션은 쓸 때 기한을 본다)
   async deleteExpired(now: Date): Promise<void> {
     await this.sessions
       .createQueryBuilder()

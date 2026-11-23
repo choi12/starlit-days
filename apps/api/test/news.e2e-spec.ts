@@ -1,5 +1,5 @@
 // 실제 MySQL로 방 주인이 받은 소식이 방 주인의 하루로 30일 동안 날마다 모이는지(놀러 온 이웃 수, 받은 방명록 글 수, 응원한 이웃의 모습),
-// 본 시각을 남기면 내 방의 새 소식 표시가 꺼지고 그 뒤 소식에 다시 켜지는지, 이웃 방을 구경할 때 지난 방문 기록·방명록 글이 지워지는지 확인한다
+// 본 시각을 남기면 내 방의 새 소식 표시가 꺼지고 그 뒤 소식에 다시 켜지는지, 한 시간마다 정리가 지난 방문 기록·방명록 글을 지우는지 확인한다
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
@@ -14,6 +14,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
@@ -481,7 +482,7 @@ describe('소식', () => {
     expect(await unseen()).toBe(false);
   });
 
-  it('이웃 방을 구경하면 누구의 소식 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 방문 기록·방명록 글을 지운다', async () => {
+  it('한 시간마다 정리가 누구의 소식 목록에도 보이지 않는 UTC 날짜 − 30일보다 앞선 방문 기록·방명록 글을 지운다', async () => {
     // UTC−12 회원의 오늘은 2026-11-17이라 2026-10-19까지 보인다
     const far = await member({ timeZone: 'Etc/GMT+12', dayStartHour: 6 });
     const a = await member();
@@ -496,12 +497,10 @@ describe('소식', () => {
         body: day,
         createdAt: new Date(`${day}T03:00:00Z`),
       });
-    const [, catGirl] = await visitor(CAT_GIRL);
 
-    await visit(catGirl);
+    await app.get(CleanupService).run(new Date());
     const left = await visits.find({ order: { ownerId: 'ASC', day: 'ASC' } });
     expect(left.map(({ ownerId, day }) => [ownerId, day])).toEqual([
-      [me, '2026-11-18'],
       [far, '2026-10-19'],
     ]);
     expect((await entries.find()).map(({ body }) => body)).toEqual([

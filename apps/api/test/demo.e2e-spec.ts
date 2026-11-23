@@ -20,6 +20,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import {
   DEMO_VILLAGE_MS,
   DemoVillage,
@@ -401,13 +402,15 @@ describe('체험 마을', () => {
     expect(await users.count()).toBe(0);
   });
 
-  it('새 마을을 만들 때 7일 지난 마을을 지우고, 실제 회원은 그대로 둔다', async () => {
+  it('한 시간마다 정리가 7일 지난 마을을 지우고, 실제 회원과 덜 지난 마을은 그대로 둔다', async () => {
     const real = await realMember('진짜');
     await visitor();
     await setVillageTimes(new Date(Date.now() - DEMO_VILLAGE_MS - 1000));
-    client = newClient();
-    expect((await start()).statusCode).toBe(200);
+    await visitor('남을나비');
+    await app.get(CleanupService).run(new Date());
     expect(await villages.count()).toBe(1);
+    expect(await users.existsBy({ nickname: '나비' })).toBe(false);
+    expect(await users.existsBy({ nickname: '남을나비' })).toBe(true);
     expect(await users.existsBy({ id: real.id })).toBe(true);
   });
 

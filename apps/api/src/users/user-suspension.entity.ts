@@ -53,7 +53,7 @@ export class UserSuspension {
   @Column({ name: 'lifted_by', type: 'varchar', length: 64, nullable: true })
   liftedBy!: string | null;
 
-  // 회원이 탈퇴하거나 지워지면 그때 + 1년. 지나면 로그인할 때 지운다. 비어 있으면 회원이 남아 있다
+  // 회원이 탈퇴하거나 지워지면 그때 + 1년. 지나면 한 시간마다 도는 정리가 지운다. 비어 있으면 회원이 남아 있다
   @Index()
   @Column({
     name: 'purge_after',

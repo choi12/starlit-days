@@ -81,7 +81,7 @@ export async function removeMember(
   await manager.delete(User, { id: userId });
 }
 
-// 기한이 지난 신고·정지 기록과 다시 가입 막기를 지운다. 범위 삭제가 다른 요청과 잠금을 다투지 않게 트랜잭션 밖에서 부른다
+// 기한이 지난 신고·정지 기록과 다시 가입 막기를 지운다. 한 시간마다 도는 정리가 부른다(다시 가입 막기는 읽을 때 기한을 본다)
 export async function purgeExpiredRecords(
   manager: EntityManager,
   now: Date,
