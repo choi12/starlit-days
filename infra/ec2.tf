@@ -84,7 +84,8 @@ resource "aws_iam_role_policy_attachment" "api_server_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# 배포 때 api·관리자 이미지를 받고, 앱·마이그레이션 계정 비밀번호를 읽어 서버의 .env를 쓴다. 관리자 비밀번호는 읽지 못한다
+# 배포 때 api·관리자 화면·체험판 이미지를 받고, 앱·마이그레이션 계정 비밀번호를 읽어 서버의 .env를 쓴다.
+# DB 마스터 비밀번호는 Secrets Manager에 있어 읽지 못한다(rds.tf)
 data "aws_iam_policy_document" "api_server" {
   statement {
     actions   = ["ecr:GetAuthorizationToken"]
@@ -103,6 +104,8 @@ data "aws_iam_policy_document" "api_server" {
     ]
   }
 
+  # 위 AmazonSSMManagedInstanceCore가 이미 모든 매개변수의 GetParameter·GetParameters를 허용해서, 이 문장이 권한을
+  # 두 매개변수로 좁히지는 않는다. 배포가 쓰는 권한을 적어 둔다
   statement {
     actions = ["ssm:GetParameters"]
     resources = [

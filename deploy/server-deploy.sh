@@ -21,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 서버 역할에는 GetParameters(복수형) 권한만 있다
+# 서버 역할 정책(infra/ec2.tf)에 적은 GetParameters로 읽는다
 read_password() {
   value=$(aws ssm get-parameters --region "$AWS_REGION" --names "$1" --with-decryption \
     --query 'Parameters[0].Value' --output text)
