@@ -6,7 +6,7 @@ import type {
   MyRoom,
   RoomUnlock,
 } from '@starlit-days/shared';
-import { request } from '../auth/api';
+import { apiPath, request } from '../auth/api';
 
 export function fetchRoom(token: string): Promise<MyRoom> {
   return request('GET', '/me/room', { token });
@@ -25,13 +25,16 @@ export function placeItem(
   id: number,
   slot: number | null,
 ): Promise<void> {
-  return request('PUT', `/me/items/${id}/slot`, { token, body: { slot } });
+  return request('PUT', apiPath`/me/items/${id}/slot`, {
+    token,
+    body: { slot },
+  });
 }
 
 // 지운 습관의 물건을 버린다. 방 칸과 모은 물건에서 사라지고 받은 별은 그대로다.
 // 지우지 않은 할 일의 물건이면 409 not-deleted다
 export function discardItem(token: string, id: number): Promise<void> {
-  return request('DELETE', `/me/items/${id}`, { token });
+  return request('DELETE', apiPath`/me/items/${id}`, { token });
 }
 
 // 꾸미기 아이템 하나를 별로 산다. 이미 샀으면 그대로 204, 별이 모자라면 409 not-enough-stars다

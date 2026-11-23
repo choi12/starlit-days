@@ -28,6 +28,17 @@ export function isSuspended(error: unknown): boolean {
 
 export type DaySettings = { dayStartHour: number; timeZone: string };
 
+// 값을 끼워 넣은 api 경로. 값(번호·열쇠·핸들·날짜)은 조각마다 인코딩해 「/」·「?」·「#」가 경로를 바꾸지 못하게 한다.
+// 「.」·「..」만인 조각은 인코딩해도 URL이 접으므로 깊은 주소에서 받은 값은 화면이 형식을 먼저 본다(neighbors/api.ts)
+export function apiPath(
+  parts: TemplateStringsArray,
+  ...values: (string | number)[]
+): string {
+  return parts.reduce(
+    (path, part, i) => path + encodeURIComponent(values[i - 1]) + part,
+  );
+}
+
 // 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다
 export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -104,7 +115,10 @@ export function savePetName(
   pet: PetKind,
   name: string | null,
 ): Promise<void> {
-  return request('PUT', `/me/pet-names/${pet}`, { token, body: { name } });
+  return request('PUT', apiPath`/me/pet-names/${pet}`, {
+    token,
+    body: { name },
+  });
 }
 
 // 닉네임 화면에서 보여 준 이용 규칙의 판으로 동의한다. 지금 판이 아니면 409 rules-outdated다

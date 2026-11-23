@@ -64,8 +64,11 @@ jest.mock('expo-router', () => ({
   },
   useIsFocused: () => true,
   // 칸으로 여는 화면은 slot을, 열쇠로 여는 화면은 key를 읽는다
-  useLocalSearchParams: () => ({ slot: '3', key: 'abcdefghijklmnop' }),
+  useLocalSearchParams: () => mockParams,
 }));
+// 깊은 주소로 받은 값. 틀린 값은 테스트가 바꾼다
+const PARAMS = { slot: '3', key: 'abcdefghijklmnop' };
+let mockParams = PARAMS;
 const { router: mockRouter } = jest.requireMock<{
   router: { back: jest.Mock; push: jest.Mock };
 }>('expo-router');
@@ -150,6 +153,36 @@ const cheerButton = () => screen.getByRole('button', { name: '응원하기' });
 beforeEach(() => {
   jest.clearAllMocks();
   mockReduce = true;
+  mockParams = PARAMS;
+});
+
+test('깊은 주소의 칸 번호·방 열쇠가 틀리면 요청을 보내지 않고 열 수 없다고 알린다', async () => {
+  const calls = serve([neighborRoom()]);
+  // 라우터가 %2F를 풀어 준 열쇠를 그대로 경로에 넣으면 URL이 「..」를 접어 다른 api(친구 신청 수락)를 부르게 된다
+  const wrong = [
+    [VisitScreen, { slot: 'abc', key: '' }],
+    [VisitScreen, { slot: '07', key: '' }],
+    [VisitScreen, { slot: '99', key: '' }],
+    [KeyVisitScreen, { slot: '', key: '../me/friend-requests/12/accept?' }],
+    [KeyVisitScreen, { slot: '', key: 'abcdefghijklmno' }],
+  ] as const;
+  for (const [Screen, params] of wrong) {
+    mockParams = params;
+    await render(
+      <SafeArea>
+        <TestQuery>
+          <Screen />
+        </TestQuery>
+      </SafeArea>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '이 방은 열 수 없어요. 주소를 다시 확인해 주세요.',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
+    await screen.unmount();
+  }
+  expect(calls).toEqual([]);
+  expect(mockRouter.back).toHaveBeenCalledTimes(wrong.length);
 });
 
 test('화면을 잰 뒤 칸 번호로 이웃 방을 받아, 주인이 꾸민 방과 손님인 내 사람·펫을 그린다', async () => {
