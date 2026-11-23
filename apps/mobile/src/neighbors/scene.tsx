@@ -228,8 +228,11 @@ function NameTag({
             <Text style={local.tagSuffix}>의 방</Text>
           </Text>
         </View>
+        {/* 이름표 폭이 정해져 있어 꺼진 문구는 두 줄이 된다. Android는 한글을 글자 단위로 끊어 「없어/요」가 되므로 낱말 사이에서 직접 줄을 바꾼다 */}
         <TipText>
-          {lit ? '오늘 할 일을 다 끝냈어요.' : '아직 오늘 할 일을 하고 있어요.'}
+          {lit
+            ? '오늘 끝낸 할 일이 있어요.'
+            : '아직 오늘 끝낸 할 일이\n없어요.'}
         </TipText>
         <Pressable
           accessibilityRole="button"

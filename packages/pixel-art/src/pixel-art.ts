@@ -58,26 +58,6 @@ export const place = (dst: Grid, src: Grid, ox: number, oy: number) =>
   );
 export const blank = (w: number, h: number): Grid =>
   Array.from({ length: h }, () => Array<Cell>(w).fill(null));
-// 같은 색이 이어지는 칸은 한 사각형으로 묶어 파일을 줄인다
-export const rects = (g: Grid) =>
-  g
-    .map((r, y) => {
-      let s = '';
-      for (let x = 0; x < r.length;) {
-        if (!r[x]) {
-          x++;
-          continue;
-        }
-        let e = x;
-        while (r[e + 1] === r[x]) e++;
-        s += `<rect x="${x}" y="${y}" width="${e - x + 1}" height="1.02" fill="${r[x]}"/>`;
-        x = e + 1;
-      }
-      return s;
-    })
-    .join('');
-export const pixelSvg = (g: Grid, attrs = '') =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g[0].length} ${g.length}" shape-rendering="crispEdges" ${attrs}>${rects(g)}</svg>`;
 
 // ── 도트 사람: 머리·얼굴·윗옷·아랫옷·머리카락을 칸 그대로 갈아 끼운다 ─────
 const HEAD = layer(5, [
@@ -1102,8 +1082,6 @@ export function besidePet(personGrid: Grid, petGrid: Grid): Grid {
   place(g, petGrid, 23, 30 - (petGrid.length - 1));
   return g;
 }
-export const withPet = (key: LookKey, petGrid: Grid, e?: Expression) =>
-  besidePet(person(key, e), petGrid);
 
 // ── 도트 방: 정면 시점. 창문, 별 유리병, 화분, 책장, 스탠드, 액자, 러그 ─────
 export function room(key: LookKey, petGrid: Grid): Grid {
@@ -2260,29 +2238,6 @@ const CLOSED_CURTAIN = (w: number, h: number) => {
   fill(1, 1, w - 2, 1, '#2f2a62');
   return g;
 };
-
-// ── 벽돌 벽: 이어 붙이는 타일. 줄눈은 흐리고 벽돌 몇 장만 색을 다르게 한다 ─
-export function wallTile() {
-  const S = 32,
-    g = blank(S, S),
-    fill = box(g);
-  fill(0, 0, S, S, '#2f2a62');
-  for (let y = 3; y < S; y += 4) fill(0, y, S, 1, '#29245a');
-  for (let r = 0; r < 8; r++)
-    for (let x = r % 2 ? 4 : 0; x < S; x += 8) fill(x, r * 4, 1, 3, '#29245a');
-  for (const [x, y, c] of [
-    [1, 0, '#38326f'],
-    [17, 4, '#38326f'],
-    [9, 12, '#26215a'],
-    [25, 16, '#38326f'],
-    [5, 20, '#26215a'],
-    [13, 28, '#38326f'],
-    [29, 8, '#26215a'],
-    [21, 24, '#38326f'],
-  ] as const)
-    fill(x, y, 7, 3, c);
-  return g;
-}
 
 // ── 이웃 건물: 창문 16개 중 9개가 켜져 있다. 칸마다 손으로 다르게 놓는다 ─────
 // 창문 칸의 크기와 열(XS)·층(YS) 자리

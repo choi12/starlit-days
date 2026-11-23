@@ -19,6 +19,7 @@ import { RulesText } from '../rules/rules-text';
 import { Checkbox } from '../ui/checkbox';
 import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
+import { ChangeLaterNote } from '../ui/change-later-note';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -123,9 +124,7 @@ export default function NicknameScreen() {
         style={problem === 'rule' ? styles.error : styles.note}
         accessibilityRole={problem === 'rule' ? 'alert' : undefined}
       >
-        {firstTime && !renewing
-          ? `${RULE} 나중에 설정에서 바꿀 수 있어요.`
-          : RULE}
+        {RULE}
       </Text>
 
       {firstTime && (
@@ -149,6 +148,7 @@ export default function NicknameScreen() {
           {message}
         </Text>
       )}
+      {firstTime && !renewing && <ChangeLaterNote />}
       <Pressable
         accessibilityRole="button"
         aria-disabled={blocked}

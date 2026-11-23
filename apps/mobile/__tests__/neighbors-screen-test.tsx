@@ -207,6 +207,11 @@ test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 이름표�
     '1번째 이웃 방 구경하기, 불 켜짐',
     '2번째 이웃 방 구경하기, 불 꺼짐',
   ]);
+  // 불은 그날 끝낸 할 일이 하나라도 있으면 켜진다
+  await fireEvent.press(
+    screen.getByRole('button', { name: '1번째 이웃 방 구경하기, 불 켜짐' }),
+  );
+  expect(screen.getByText('오늘 끝낸 할 일이 있어요.')).toBeOnTheScreen();
   await fireEvent.press(
     screen.getByRole('button', { name: '2번째 이웃 방 구경하기, 불 꺼짐' }),
   );
@@ -215,7 +220,7 @@ test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 이름표�
   expect(screen.getByTestId('building-name-tag')).toHaveTextContent(
     /이웃2의 방/,
   );
-  expect(screen.getByText('아직 오늘 할 일을 하고 있어요.')).toBeOnTheScreen();
+  expect(screen.getByText('아직 오늘 끝낸 할 일이 없어요.')).toBeOnTheScreen();
   await fireEvent.press(
     screen.getByRole('button', { name: '이웃2의 방에 놀러 가기' }),
   );

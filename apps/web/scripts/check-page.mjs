@@ -1,4 +1,4 @@
-// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼과 직접 켜 보기를 실제로 눌러 보고 사이트 데이터를 막은 브라우저에서도 동작하는지 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
+// 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼을 실제로 제출해 보고 사이트 데이터를 막은 브라우저에서도 동작하는지 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
 import { spawn } from 'node:child_process';
 import { writeFile, mkdtemp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -102,7 +102,7 @@ async function shot(width, height, name, full = false) {
     `[...document.querySelectorAll('.reveal')].filter(e=>!e.classList.contains('is-visible')).length`,
   );
   const wide = await evaluate(
-    `[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect(); if(!r.width) return false; if(e.closest('.phones')||e.closest('.sprite')||e.closest('.hp')||e.closest('.st')||e.closest('.hero__phone')) return false; return r.right>innerWidth+1||r.left<-1;}).slice(0,5).map(e=>e.tagName+'.'+[...e.classList].join('.'))`,
+    `[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect(); if(!r.width) return false; if(e.closest('.phones')||e.closest('.sprite')||e.closest('.hp')||e.closest('.sticker')||e.closest('.hero__visual')) return false; return r.right>innerWidth+1||r.left<-1;}).slice(0,5).map(e=>e.tagName+'.'+[...e.classList].join('.'))`,
   );
   const chip = await evaluate(
     `document.querySelector('[data-count]')?.textContent`,
@@ -122,7 +122,7 @@ async function shot(width, height, name, full = false) {
   });
   await writeFile(path.join(OUT, name), Buffer.from(r.result.data, 'base64'));
   console.log(
-    `${name}: viewport ${width}, scrollWidth ${sw}, on=${await evaluate("document.querySelectorAll('.window.is-on').length")}, done=${await evaluate("document.querySelector('[data-scene]').classList.contains('is-done')")}`,
+    `${name}: viewport ${width}, scrollWidth ${sw}, images=${await evaluate('JSON.stringify([...document.images].filter(i=>!i.loading||i.complete).map(i=>i.naturalWidth>0).reduce((a,ok)=>(ok?a.ok++:a.broken++,a),{ok:0,broken:0}))')}`,
   );
 }
 await shot(390, 844, 'mobile-hero.png');
@@ -204,34 +204,15 @@ console.log(
   ),
 );
 
-// 직접 켜 보기: 할 일 셋을 누르면 별 3개, 내 창문 켜짐, 다시 해 보기로 처음 상태. 브라우저 저장소에는 아무것도 남기지 않는다.
-stage = 'play';
-const before = await evaluate(
-  `JSON.stringify({ local: localStorage.length, session: Object.keys(sessionStorage) })`,
-);
-console.log(
-  'play:',
-  await evaluate(
-    `(async () => { document.querySelector('#play').scrollIntoView({ behavior: 'instant' }); const ts=[...document.querySelectorAll('[data-task]')]; for (const t of ts) { t.click(); await new Promise(r=>setTimeout(r,850)); } const mine=document.querySelector('[data-stage-windows] .window.is-mine'); const jarBox=document.querySelector('[data-jar]').getBoundingClientRect(); const starBoxes=[...document.querySelectorAll('.jar-star.is-in')].map(e=>e.getBoundingClientRect()); const a={ stars: document.querySelector('[data-star-count]').textContent, starSpots: new Set(starBoxes.map(r=>Math.round(r.left)+','+Math.round(r.top))).size, starsInJar: starBoxes.filter(r=>r.left>=jarBox.left&&r.right<=jarBox.right&&r.top>=jarBox.top&&r.bottom<=jarBox.bottom).length, mineOn: mine.classList.contains('is-on'), after: !document.querySelector('[data-play-after]').hidden, bubble: document.querySelector('[data-bubble]').textContent }; document.querySelector('[data-play-reset]').click(); return JSON.stringify({ ...a, resetStars: document.querySelector('[data-star-count]').textContent, resetMineOn: mine.classList.contains('is-on'), resetPressed: ts.filter(t=>t.getAttribute('aria-pressed')==='true').length }); })()`,
-  ),
-);
-console.log(
-  'storage before/after play:',
-  before,
-  await evaluate(
-    `JSON.stringify({ local: localStorage.length, session: Object.keys(sessionStorage) })`,
-  ),
-);
-
-// 사이트 데이터를 막은 브라우저는 저장소에 손대는 순간 SecurityError를 낸다. 그래도 장면이 끝나고, 폼이 이메일을 주소창에 싣지 않고 api로 보내는지 본다.
+// 사이트 데이터를 막은 브라우저는 저장소에 손대는 순간 SecurityError를 낸다. 그래도 첫 화면 하늘의 별이 그려지고, 폼이 이메일을 주소창에 싣지 않고 api로 보내는지 본다.
 stage = 'blocked storage';
 const blockStorage = await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException("Failed to read the 'sessionStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); } });`,
 });
 await send('Page.navigate', { url: `${BASE}/?utm_source=blocked-storage` });
 await sleep(6000);
-const blockedSceneDone = await evaluate(
-  `document.querySelector('[data-scene]').classList.contains('is-done')`,
+const blockedSkyStars = await evaluate(
+  `document.querySelectorAll('[data-stars] .star').length`,
 );
 // 스크립트가 멈췄으면 브라우저가 폼을 직접 보내 페이지가 바뀌므로, 누른 뒤에 따로 읽는다
 await evaluate(
@@ -241,7 +222,7 @@ await sleep(1500);
 console.log(
   'blocked storage:',
   JSON.stringify({
-    sceneDone: blockedSceneDone,
+    skyStars: blockedSkyStars,
     message: await evaluate(
       `document.querySelector('[data-message]').textContent`,
     ),
@@ -271,9 +252,9 @@ console.log(
   ),
 );
 
-// 제목 글꼴에는 없는 글자와, 자리는 있지만 모양이 빈 글자(「」 등)가 있다. 두 대체 글꼴로 폭을 재서 달라지면 없는 글자, 그린 픽셀이 0이면 빈 글자다.
+// 제목 도트 글꼴(갈무리11 Bold)에 없는 글자와 자리만 있고 모양이 빈 글자를 찾는다. 두 대체 글꼴로 폭을 재서 달라지면 없는 글자, 그린 픽셀이 0이면 빈 글자다.
 stage = 'glyphs';
-const GLYPH_CHECK = `(async () => { await document.fonts.load('700 40px "Cafe24 Ssurround"'); await document.fonts.ready; const els=[...document.querySelectorAll('h2,.step__when,.line,.stage__count,.ps-title,.gifts b')]; const chars=[...new Set((els.map(e=>e.textContent).join('')+'내 창문에 불이 켜졌어요.').replace(/\\s/g,''))]; const cv=document.createElement('canvas'); cv.width=cv.height=80; const c=cv.getContext('2d',{willReadFrequently:true}); const w=(ch,f)=>{ c.font='700 40px "Cafe24 Ssurround", '+f; return c.measureText(ch).width; }; const ink=(ch)=>{ c.clearRect(0,0,80,80); c.font='700 40px "Cafe24 Ssurround", monospace'; c.fillText(ch,10,50); return c.getImageData(0,0,80,80).data.some((v,i)=>i%4===3&&v>0); }; return JSON.stringify({ chars: chars.length, missing: chars.filter(ch=>w(ch,'monospace')!==w(ch,'serif')), blank: chars.filter(ch=>!ink(ch)) }); })()`;
+const GLYPH_CHECK = `(async () => { await document.fonts.load('48px "Galmuri11-Bold"', document.body.innerText); await document.fonts.ready; const els=[...document.querySelectorAll('h1,h2,.brand,.note__tape,.gifts div > b')]; const chars=[...new Set(els.map(e=>e.textContent).join('').replace(/\\s/g,''))]; const cv=document.createElement('canvas'); cv.width=cv.height=80; const c=cv.getContext('2d',{willReadFrequently:true}); const w=(ch,f)=>{ c.font='48px "Galmuri11-Bold", '+f; return c.measureText(ch).width; }; const ink=(ch)=>{ c.clearRect(0,0,80,80); c.font='48px "Galmuri11-Bold", monospace'; c.fillText(ch,10,50); return c.getImageData(0,0,80,80).data.some((v,i)=>i%4===3&&v>0); }; return JSON.stringify({ chars: chars.length, missing: chars.filter(ch=>w(ch,'monospace')!==w(ch,'serif')), blank: chars.filter(ch=>!ink(ch)) }); })()`;
 console.log('title glyphs (index):', await evaluate(GLYPH_CHECK));
 await send('Page.navigate', { url: `${BASE}/privacy` });
 await sleep(1000);

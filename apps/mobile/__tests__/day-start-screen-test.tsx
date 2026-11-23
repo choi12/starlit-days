@@ -59,7 +59,7 @@ test('처음 고를 때는 자정을 골라 두고, 고른 시각을 저장한 �
     </SafeArea>,
   );
   expect(screen.getByRole('header')).toHaveTextContent('하루가 바뀌는 시각');
-  expect(screen.getByText(/나중에 설정에서 바꿀 수 있어요/)).toBeOnTheScreen();
+  expect(screen.getByText('언제든 설정에서 바꿀 수 있어요.')).toBeOnTheScreen();
   expect(screen.getAllByRole('radio')).toHaveLength(7);
   expect(radio('자정')).toBeChecked();
   expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
@@ -82,7 +82,7 @@ test('설정에서 열면 저장한 시각을 골라 두고, 저장하면 뒤로
     </SafeArea>,
   );
   expect(radio('새벽 3시')).toBeChecked();
-  expect(screen.queryByText(/나중에 설정에서/)).toBeNull();
+  expect(screen.queryByText('언제든 설정에서 바꿀 수 있어요.')).toBeNull();
 
   await fireEvent.press(radio('새벽 6시'));
   await fireEvent.press(button('저장하기'));

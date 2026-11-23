@@ -228,8 +228,8 @@ export default function FriendsScreen() {
         {tab === 'friends' && friends && (
           <View style={local.group}>
             <Text style={styles.note}>
-              친구 신청을 수락하면 친구가 돼요. 오늘 할 일을 끝낸 친구는 창문에
-              불이 켜져요.
+              친구 신청을 수락하면 친구가 돼요. 오늘 할 일을 하나라도 끝낸
+              친구는 창문에 불이 켜져요.
             </Text>
             {friends.friends.length === 0 && (
               <Text style={styles.body}>

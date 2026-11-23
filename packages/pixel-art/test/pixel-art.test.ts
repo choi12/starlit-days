@@ -15,7 +15,6 @@ import {
   pet,
   personOf,
   pot,
-  rects,
   room,
   spark,
   sprite,
@@ -23,10 +22,8 @@ import {
   tower,
   towerWindow,
   visit,
-  wallTile,
   windowPane,
   windowView,
-  withPet,
   type Expression,
   type Grid,
   type Look,
@@ -73,13 +70,8 @@ test('sprite에 윤곽선 null을 주면 두르지 않고, 팔레트에 없는 �
   ]);
 });
 
-test('rects와 paths는 같은 색이 이어지는 칸을 하나로 묶는다', () => {
+test('paths는 같은 색이 이어지는 칸을 하나로 묶는다', () => {
   const g: Grid = [['#aaa', '#aaa', null, '#bbb']];
-  assert.equal(
-    rects(g),
-    '<rect x="0" y="0" width="2" height="1.02" fill="#aaa"/>' +
-      '<rect x="3" y="0" width="1" height="1.02" fill="#bbb"/>',
-  );
   assert.equal(
     paths([...g, ['#aaa', null, null, null]]),
     '<path fill="#aaa" d="M0 0h2v1h-2zM0 1h1v1h-1z"/>' +
@@ -171,7 +163,6 @@ test('잠든 펫은 위쪽 빈자리에 z를 띄운다', () => {
 });
 
 test('방·방문·건물·물건 그림을 빠진 색 없이 그린다', () => {
-  assertDrawn(withPet('look1', pet('cat')), 'withPet');
   assert.deepEqual(size(room('look2', pet('dog'))), [120, 76]);
   assertDrawn(room('look2', pet('dog')), 'room');
   for (const scene of Object.keys(
@@ -182,7 +173,6 @@ test('방·방문·건물·물건 그림을 빠진 색 없이 그린다', () => 
     ) as (keyof typeof VISIT_COLORS)[])
       assertDrawn(visit(scene, 'look1', 'look8', color), `${scene} ${color}`);
   assertDrawn(tower(), 'tower');
-  assertDrawn(wallTile(), 'wallTile');
   assertDrawn(star(), 'star');
   assertDrawn(moon(), 'moon');
   assertDrawn(

@@ -74,7 +74,7 @@ test('처음에는 이용 규칙을 보여 주고, 동의를 체크해야 「다
     expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
     for (const item of items) expect(screen.getByText(item)).toBeOnTheScreen();
   }
-  expect(screen.getByText(/나중에 설정에서 바꿀 수 있어요/)).toBeOnTheScreen();
+  expect(screen.getByText('언제든 설정에서 바꿀 수 있어요.')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
   expect(screen.queryByText(/닉네임을 지웠어요/)).toBeNull();
 
@@ -123,7 +123,7 @@ test('이용 규칙의 판이 바뀌어 다시 열리면 지은 닉네임을 채
   await renderScreen();
   expect(screen.getAllByRole('header')[0]).toHaveTextContent('바뀐 이용 규칙');
   expect(input()).toHaveDisplayValue('별빛');
-  expect(screen.queryByText(/나중에 설정에서/)).toBeNull();
+  expect(screen.queryByText('언제든 설정에서 바꿀 수 있어요.')).toBeNull();
 
   await fireEvent.press(
     screen.getByRole('checkbox', { name: '이용 규칙에 동의해요' }),

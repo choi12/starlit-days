@@ -1,14 +1,16 @@
 // 웹 빌드가 쓰는 글꼴 조각과 CSS(public/web-fonts.css)를 만든다. 프리텐다드는 공식 동적 부분 집합(public/fonts/pretendard-1.3.9)을
 // 그대로 쓰고, 갈무리는 같은 글자 묶음(scripts/web-fonts/pretendard-ranges.json)으로 assets/fonts의 TTF를 나눈다.
 // 브라우저는 화면에 나온 글자가 든 조각만 받는다. 갈무리 TTF나 글자 묶음을 바꾸면 다시 돌려 결과를 커밋한다.
+// 소개 사이트(apps/web/public)에도 같은 파일을 둔다(같은 내용이라 git에는 한 번만 저장된다).
 // node scripts/web-fonts.mjs
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import subsetFont from 'subset-font';
 
 const root = path.resolve(import.meta.dirname, '..');
 const publicDir = path.join(root, 'public');
+const sitePublicDir = path.resolve(root, '../web/public');
 const pretendardDir = 'fonts/pretendard-1.3.9';
 const galmuriDir = 'fonts/galmuri-2.40.3';
 
@@ -168,8 +170,18 @@ async function main() {
     path.join(publicDir, 'web-fonts.css'),
     `/* scripts/web-fonts.mjs가 만든다. 손으로 고치지 않는다 */\n${rules.join('\n')}\n`,
   );
+  for (const dir of [pretendardDir, galmuriDir]) {
+    await rm(path.join(sitePublicDir, dir), { recursive: true, force: true });
+    await cp(path.join(publicDir, dir), path.join(sitePublicDir, dir), {
+      recursive: true,
+    });
+  }
+  await copyFile(
+    path.join(publicDir, 'web-fonts.css'),
+    path.join(sitePublicDir, 'web-fonts.css'),
+  );
   console.log(
-    `갈무리 조각 ${files}개 ${Math.round(bytes / 1024)}KB, @font-face ${rules.length}개`,
+    `갈무리 조각 ${files}개 ${Math.round(bytes / 1024)}KB, @font-face ${rules.length}개(앱 웹과 사이트)`,
   );
 }
 
