@@ -9,6 +9,19 @@ describe('resolveTimeZone', () => {
     expect(resolveTimeZone('UTC')).toBe('UTC');
   });
 
+  it('오프셋 꼴은 −12:00~+14:00만 받고 ±HH:MM으로 맞춘다', () => {
+    for (const [name, resolved] of [
+      ['+09:00', '+09:00'],
+      ['+0900', '+09:00'],
+      ['-12:00', '-12:00'],
+      ['+14:00', '+14:00'],
+      ['-00:00', '+00:00'],
+    ])
+      expect(resolveTimeZone(name), name).toBe(resolved);
+    for (const name of ['-12:01', '+14:01', '-23:59', '+23:59'])
+      expect(resolveTimeZone(name), name).toBeNull();
+  });
+
   it('모르는 시간대는 null이다', () => {
     expect(resolveTimeZone('Mars/Olympus_Mons')).toBeNull();
     expect(resolveTimeZone('Seoul')).toBeNull();
