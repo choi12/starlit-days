@@ -18,7 +18,7 @@ import { useFriendNews } from '../../friends/friend-news-context';
 import * as api from '../../neighbors/api';
 import { BuildingScene, fitBuilding } from '../../neighbors/scene';
 import { MAX_SCENE_WIDTH } from '../../room/scene';
-import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
+import { HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
 import { colors, styles } from '../../ui/styles';
@@ -35,7 +35,7 @@ import { useTutorialTarget } from '../../tutorial/tutorial-targets';
 
 const WINDOW_ICON = windowPane('on', 7, 8);
 // 건물을 받기 전에는 모든 창문을 꺼진 채로 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
-const ICON_REFRESH = buttonIcon('refresh', colors.onPrimary);
+const ICON_REFRESH = buttonIcon('refresh', colors.cream);
 const ALL_OFF: readonly boolean[] =
   Array<boolean>(BUILDING_NEIGHBORS).fill(false);
 
@@ -216,13 +216,12 @@ export default function NeighborsScreen() {
               onPress={() => void refresh()}
               style={({ pressed }) => [
                 hud.pill,
-                local.refresh,
                 refreshing && styles.disabled,
-                pressed && local.refreshPressed,
+                pressed && hud.pillPressed,
               ]}
             >
               <PixelArt grid={ICON_REFRESH} cell={2} />
-              <Text style={[hud.count, local.refreshText]}>이웃 바꾸기</Text>
+              <Text style={hud.count}>이웃 바꾸기</Text>
             </Pressable>
           </View>
 
@@ -272,20 +271,6 @@ export default function NeighborsScreen() {
 }
 
 const local = StyleSheet.create({
-  // 「이웃 바꾸기」는 크림 게임 버튼처럼 눌리는 단추로 보인다
-  refresh: {
-    backgroundColor: colors.cream,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.creamShadow,
-  },
-  refreshPressed: {
-    height: HUD_HEIGHT - 4,
-    marginTop: 4,
-    borderBottomWidth: 0,
-  },
-  refreshText: {
-    color: colors.onPrimary,
-  },
   help: {
     position: 'absolute',
     left: 16,
