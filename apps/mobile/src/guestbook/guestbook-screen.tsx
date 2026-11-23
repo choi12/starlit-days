@@ -144,7 +144,7 @@ export function GuestbookScreen({ room, owner }: Props) {
     (query.error && !isUnauthenticated(query.error)
       ? loadError(query.error, room)
       : null);
-  // 제목 글꼴(써라운드)은 빠진 글자가 있어 정해진 문구만 쓰고, 회원이 지은 닉네임은 안내(본문 글꼴)에 둔다
+  // 제목은 정해진 문구만 쓰고, 방 주인 닉네임은 아래 안내 문장에 둔다
   const title = guest ? '방명록' : '내 방명록';
   return (
     <KeyboardAvoidingView behavior="padding" style={local.screen}>

@@ -149,7 +149,7 @@ const local = StyleSheet.create({
   textSelected: {
     color: colors.onAccent,
   },
-  // 「방명록」 버튼·「이웃」 탭 아이콘의 점처럼 글자 오른쪽 위 모서리에 걸친다
+  // 「방명록」 버튼·「친구」 탭 아이콘의 점처럼 글자 오른쪽 위 모서리에 걸친다
   dot: {
     position: 'absolute',
     top: -4,

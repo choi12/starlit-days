@@ -39,7 +39,7 @@ export type AuthStatus =
 
 type Auth = {
   status: AuthStatus;
-  // 로그인한 회원의 내 정보. signed-in인데 null이면 서버에 닿지 못해 받지 못한 것이라 홈이 다시 불러오기를 보인다
+  // 로그인한 회원의 내 정보. signed-in인데 null이면 서버에 닿지 못해 받지 못한 것이라 「내 방」 탭이 다시 불러오기를 보인다
   me: Me | null;
   // 로그인 화면에 한 번 보일 안내(세션이 끝나 다시 로그인해야 할 때 등)
   notice: string | null;
@@ -124,8 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await enter();
   }
 
-  // 세션을 얻은 뒤 내 정보를 받아 홈·꾸미기·하루 시각 화면 중 어디로 갈지 정한다.
-  // 서버에 닿지 못하면 홈으로 보내 다시 불러오게 한다. 세션이 끝났으면 withSession이 이미 로그아웃했다
+  // 세션을 얻은 뒤 내 정보를 받아 탭 화면·정지·꾸미기·닉네임·하루 시각 화면 중 어디로 갈지 정한다.
+  // 서버에 닿지 못하면 탭 화면으로 보내 다시 불러오게 한다. 세션이 끝났으면 withSession이 이미 로그아웃했다
   async function enter(): Promise<void> {
     try {
       await reloadMe();

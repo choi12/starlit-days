@@ -28,7 +28,7 @@ export default function DayStartScreen() {
     setError(null);
     try {
       await saveDaySettings(hour);
-      // 처음 고르면 뒤로 갈 화면이 없어서 홈으로 바꿔 연다
+      // 처음 고르면 뒤로 갈 화면이 없어서 「내 방」 탭으로 바꿔 연다
       if (firstTime) router.replace('/');
       else {
         router.back();

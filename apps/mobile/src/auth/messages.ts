@@ -1,4 +1,4 @@
-// 로그인·가입·체험해 보기·계정 삭제가 실패했을 때 화면에 보일 문구를 고른다
+// api 요청(로그인·체험해 보기 포함)이 실패했을 때 화면에 보일 문구를 고른다
 import { ApiError } from './api';
 import { googleErrorMessage } from './google';
 
