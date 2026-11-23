@@ -1,12 +1,10 @@
 // 실제 MySQL에 붙여 사전 신청 저장, 거절, CORS, 요청 제한을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { CONSENT_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { Signup } from '../src/signups/signup.entity.js';
+import { newClient, startTestApp } from './support/app.js';
 
 // vitest.config.e2e.ts가 정한 값
 const SITE_ORIGIN = 'https://site.example';
@@ -24,9 +22,6 @@ const valid = {
 describe('POST /signups', () => {
   let app: NestNodeApplication;
   let signups: Repository<Signup>;
-  // 요청 제한이 테스트끼리 섞이지 않게 요청마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
-  const newClient = () => `203.0.113.${nextClient++}`;
 
   function post(payload: unknown, remoteAddress = newClient()) {
     return app.inject({
@@ -39,14 +34,7 @@ describe('POST /signups', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     signups = app.get(DataSource).getRepository(Signup);
   });
 

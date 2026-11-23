@@ -1,7 +1,6 @@
 // 실제 MySQL로 앱이 보여 준 자리(이웃 방 주인, 방 열쇠로 연 방 주인, 방명록 글, 소식의 응원)로만 신고를 받는지, 신고할 때의 닉네임·글 사본을 남기는지,
 // 처리 전인 같은 대상을 합치고 24시간 20건을 넘으면 막는지, 어느 쪽이 탈퇴하거나 글이 사라져도 신고와 사본이 남는지 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import {
@@ -14,17 +13,14 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { UserBlock } from '../src/blocks/user-block.entity.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { Report } from '../src/reports/report.entity.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import { memberRequest, newClient, startTestApp } from './support/app.js';
+import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -45,8 +41,6 @@ describe('신고', () => {
   let entries: Repository<GuestbookEntry>;
   let visits: Repository<RoomVisit>;
   let neighbors: Repository<UserNeighbor>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 나(나비)와 이웃 둘(곰돌이·멍멍)과 세션 토큰. 내 건물 0번 칸에 곰돌이, 1번 칸에 멍멍이 산다
   let me = 0;
@@ -56,15 +50,9 @@ describe('신고', () => {
   let dog = 0;
 
   function report(body: unknown, as = token) {
-    return app.inject({
-      method: 'POST',
-      url: '/me/reports',
-      headers: {
-        authorization: `Bearer ${as}`,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
+    return memberRequest(app, client, 'POST', '/me/reports', {
+      token: as,
+      body,
     });
   }
 
@@ -79,35 +67,17 @@ describe('신고', () => {
     avatar: Avatar,
     nickname: string | null,
   ): Promise<number> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
-      lastLoginAt: now,
+    const id = await insertUser(db, {
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
       nickname,
     });
-    const id = identifiers[0].id as number;
-    await db.getRepository(UserAvatar).insert({
-      userId: id,
-      ...avatar,
-      createdAt: now,
-      updatedAt: now,
-    });
+    await insertAvatar(db, id, avatar);
     return id;
   }
 
-  async function session(userId: number): Promise<string> {
-    const value = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(value),
-      userId,
-      createdAt: new Date(),
-    });
-    return value;
+  function session(userId: number): Promise<string> {
+    return insertSession(db, userId);
   }
 
   // 그 회원의 방 열쇠
@@ -161,14 +131,7 @@ describe('신고', () => {
     vi.setSystemTime(new Date(Date.now() + minutes * MINUTE_MS));
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     reports = db.getRepository(Report);
@@ -181,7 +144,7 @@ describe('신고', () => {
     // 날짜만 바꿔 끼우고 타이머는 그대로 둔다(DB 연결이 타이머를 쓴다)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(WED_NOON);
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 신고는 회원이 지워져도 남으므로 따로 비운다. 회원을 지우면 모습·세션·이웃 목록·방문 기록·방명록이 같이 지워진다
     await reports.clear();
     await db.createQueryBuilder().delete().from(User).execute();

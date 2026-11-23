@@ -1,8 +1,7 @@
 // 실제 MySQL로 웹 체험판의 「체험해 보기」가 방문자만의 체험 마을(저마다 꾸민 방의 시연 이웃과 2주치 기록)을 만들고, 마을끼리·실제 회원과
 // 서로 만나지 않으며, 7일 지난 마을을 지우고, 설정과 횟수 제한을 지키는 것을 확인한다
 import { ConfigService } from '@nestjs/config';
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import {
   type Avatar,
   BUILDING_NEIGHBORS,
@@ -21,9 +20,6 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
 import {
   DEMO_VILLAGE_MS,
   DemoVillage,
@@ -33,10 +29,15 @@ import { FRIEND_SECRET_LINE, VISITOR_TODOS } from '../src/demo/village-plan.js';
 import { Report } from '../src/reports/report.entity.js';
 import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
 import { UserRoomUnlock } from '../src/rooms/user-room-unlock.entity.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 const CAT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'cat' };
 const DAY_MS = 24 * 60 * 60_000;
@@ -48,32 +49,16 @@ describe('체험 마을', () => {
   let villages: Repository<DemoVillage>;
   // 테스트가 켜고 끄는 DEMO_ENABLED(e2e 설정은 켜 둔다)
   let demoEnabled = true;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function start(payload: object = { timeZone: 'Asia/Seoul' }) {
-    return app.inject({
-      method: 'POST',
-      url: '/demo/sessions',
-      payload,
-      remoteAddress: client,
+    return memberRequest(app, client, 'POST', '/demo/sessions', {
+      body: payload,
     });
   }
 
-  function call(
-    method: 'GET' | 'PUT' | 'POST',
-    url: string,
-    token: string,
-    payload?: unknown,
-  ) {
-    return app.inject({
-      method,
-      url,
-      headers: { authorization: `Bearer ${token}` },
-      remoteAddress: client,
-      ...(payload === undefined ? {} : { payload: payload as object }),
-    });
+  function call(method: Method, url: string, token: string, body?: unknown) {
+    return memberRequest(app, client, method, url, { token, body });
   }
 
   // 「체험해 보기」 뒤 앱의 가입 단계(모습 → 이용 규칙 → 닉네임 → 하루 시각)를 밟은 방문자의 토큰
@@ -93,29 +78,10 @@ describe('체험 마을', () => {
 
   // 실제 회원(마을 없음). 모습·닉네임이 있어 건물 후보다
   async function realMember(nickname: string) {
-    const now = new Date();
-    const roomKey = newRoomKey();
-    const handle = newHandle();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      lastLoginAt: now,
-      nickname,
-      roomKey,
-      handle,
-    });
-    const id = identifiers[0].id as number;
-    await db.getRepository(UserAvatar).insert({
-      userId: id,
-      ...CAT_GIRL,
-      createdAt: now,
-      updatedAt: now,
-    });
-    const token = newToken();
-    await db
-      .getRepository(UserSession)
-      .insert({ tokenHash: hashToken(token), userId: id, createdAt: now });
-    return { id, roomKey, handle, token };
+    const id = await insertUser(db, { nickname });
+    await insertAvatar(db, id, CAT_GIRL);
+    const { roomKey, handle } = await users.findOneByOrFail({ id });
+    return { id, roomKey, handle, token: await insertSession(db, id) };
   }
 
   // 방문자 마을의 시연 이웃 하나(이미 친구인 이웃은 건물에 없으므로 그 밖의 아무나)
@@ -140,14 +106,7 @@ describe('체험 마을', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     villages = db.getRepository(DemoVillage);
@@ -159,7 +118,7 @@ describe('체험 마을', () => {
 
   beforeEach(async () => {
     demoEnabled = true;
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 신고·정지 기록은 회원이 지워져도 남으므로 따로 비운다. 마을을 지우면 그 회원이 같이 지워진다
     await db.createQueryBuilder().delete().from(Report).execute();
     await db.createQueryBuilder().delete().from(UserSuspension).execute();
@@ -446,7 +405,7 @@ describe('체험 마을', () => {
     const real = await realMember('진짜');
     await visitor();
     await setVillageTimes(new Date(Date.now() - DEMO_VILLAGE_MS - 1000));
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     expect((await start()).statusCode).toBe(200);
     expect(await villages.count()).toBe(1);
     expect(await users.existsBy({ id: real.id })).toBe(true);

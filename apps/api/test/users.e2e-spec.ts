@@ -1,13 +1,10 @@
 // 실제 MySQL과 테스트용 서명 키로 앱 구글 로그인·가입·세션 시간 제한·로그아웃·나와 펫 모습·펫 이름·닉네임과 이용 규칙 동의·핸들·하루 시각·계정 삭제를 확인한다
 import { ConfigService } from '@nestjs/config';
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserPetName } from '../src/users/user-pet-name.entity.js';
@@ -22,6 +19,12 @@ import {
   GoogleTokenSigner,
   verifierFor,
 } from './support/google-id-tokens.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
 
 type AuthBody = { status: string; token?: string };
 
@@ -35,25 +38,14 @@ describe('앱 구글 로그인', () => {
   let avatars: Repository<UserAvatar>;
   let petNames: Repository<UserPetName>;
   let agreements: Repository<UserRuleAgreement>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: Method,
     url: string,
-    { body, token }: { body?: unknown; token?: string } = {},
+    options: { body?: unknown; token?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        ...(token !== undefined && { authorization: `Bearer ${token}` }),
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return memberRequest(app, client, method, url, options);
   }
 
   function login(sub: string, claims?: Claims) {
@@ -75,17 +67,11 @@ describe('앱 구글 로그인', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(GoogleIdTokenVerifier)
-      .useFactory({ factory: verifierFor(google), inject: [ConfigService] })
-      .compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
+    app = await startTestApp((builder) =>
+      builder
+        .overrideProvider(GoogleIdTokenVerifier)
+        .useFactory({ factory: verifierFor(google), inject: [ConfigService] }),
     );
-    setupApp(app);
-    await app.init();
     db = app.get(DataSource);
     users = db.getRepository(User);
     identities = db.getRepository(UserIdentity);
@@ -96,7 +82,7 @@ describe('앱 구글 로그인', () => {
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 로그인 수단·세션이 외래 키로 같이 지워진다
     await db.createQueryBuilder().delete().from(User).execute();
   });

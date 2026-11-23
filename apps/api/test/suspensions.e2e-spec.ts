@@ -1,14 +1,11 @@
 // 실제 MySQL과 테스트용 서명 키로 정지한 회원이 내 정보·계정 삭제·로그아웃만 쓸 수 있는지, 정지 중 탈퇴와 관리자가 지운 계정의
 // 다시 가입 막기, 탈퇴 뒤 신고·정지 기록을 1년 두는 것, 로그인할 때 기한이 지난 기록을 지우는 것을 확인한다
 import { ConfigService } from '@nestjs/config';
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { createHash } from 'node:crypto';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { Report } from '../src/reports/report.entity.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
 import { SignupBlock } from '../src/users/signup-block.entity.js';
@@ -16,6 +13,12 @@ import { User } from '../src/users/user.entity.js';
 import { UserIdentity } from '../src/users/user-identity.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
 import { GoogleTokenSigner, verifierFor } from './support/google-id-tokens.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -32,25 +35,14 @@ describe('정지와 다시 가입 막기', () => {
   let suspensions: Repository<UserSuspension>;
   let reports: Repository<Report>;
   let blocks: Repository<SignupBlock>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: Method,
     url: string,
-    { body, token }: { body?: unknown; token?: string } = {},
+    options: { body?: unknown; token?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        ...(token !== undefined && { authorization: `Bearer ${token}` }),
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return memberRequest(app, client, method, url, options);
   }
 
   function login(sub: string) {
@@ -117,17 +109,11 @@ describe('정지와 다시 가입 막기', () => {
   };
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(GoogleIdTokenVerifier)
-      .useFactory({ factory: verifierFor(google), inject: [ConfigService] })
-      .compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
+    app = await startTestApp((builder) =>
+      builder
+        .overrideProvider(GoogleIdTokenVerifier)
+        .useFactory({ factory: verifierFor(google), inject: [ConfigService] }),
     );
-    setupApp(app);
-    await app.init();
     db = app.get(DataSource);
     users = db.getRepository(User);
     suspensions = db.getRepository(UserSuspension);
@@ -136,7 +122,7 @@ describe('정지와 다시 가입 막기', () => {
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 신고·정지 기록·다시 가입 막기는 회원이 지워져도 남으므로 따로 비운다
     await reports.clear();
     await suspensions.clear();

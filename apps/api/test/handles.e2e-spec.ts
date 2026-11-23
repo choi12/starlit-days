@@ -1,18 +1,14 @@
 // 실제 MySQL로 핸들(@아이디) 검색이 정확히 같은 다른 회원 한 명의 모습·닉네임·방 열쇠만 주고,
 // 없는 핸들·내 핸들·차단한 사이·모습이 없는 회원은 찾지 못하는 것을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
 import { UserBlock } from '../src/blocks/user-block.entity.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
 import { UserSuspension } from '../src/users/user-suspension.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { newHandle, User } from '../src/users/user.entity.js';
+import { memberRequest, newClient, startTestApp } from './support/app.js';
+import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 const CAT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'cat' };
 const BEAR_BOY: Avatar = { ...DEFAULT_AVATARS.m, pet: 'bear' };
@@ -23,8 +19,6 @@ describe('핸들 검색', () => {
   let db: DataSource;
   let users: Repository<User>;
   let blocks: Repository<UserBlock>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 나(나비, 핸들 nabi)와 곰돌이(핸들 bear_cub)
   let me = 0;
@@ -33,12 +27,13 @@ describe('핸들 검색', () => {
 
   // as가 null이면 토큰 없이 부른다
   function find(handle: string, as: string | null = token) {
-    return app.inject({
-      method: 'GET',
-      url: `/handles/${encodeURIComponent(handle)}`,
-      headers: as === null ? {} : { authorization: `Bearer ${as}` },
-      remoteAddress: client,
-    });
+    return memberRequest(
+      app,
+      client,
+      'GET',
+      `/handles/${encodeURIComponent(handle)}`,
+      { token: as ?? undefined },
+    );
   }
 
   // avatar가 없으면 모습을 고르기 전인 회원이다
@@ -47,52 +42,24 @@ describe('핸들 검색', () => {
     nickname: string | null,
     avatar?: Avatar,
   ): Promise<number> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle,
-      lastLoginAt: now,
-      nickname,
-    });
-    const id = identifiers[0].id as number;
-    if (avatar)
-      await db.getRepository(UserAvatar).insert({
-        userId: id,
-        ...avatar,
-        createdAt: now,
-        updatedAt: now,
-      });
+    const id = await insertUser(db, { handle, nickname });
+    if (avatar) await insertAvatar(db, id, avatar);
     return id;
   }
 
-  async function session(userId: number): Promise<string> {
-    const value = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(value),
-      userId,
-      createdAt: new Date(),
-    });
-    return value;
+  function session(userId: number): Promise<string> {
+    return insertSession(db, userId);
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     blocks = db.getRepository(UserBlock);
   });
 
   beforeEach(async () => {
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 회원에 딸린 줄이 외래 키로 같이 지워진다. 정지 기록은 회원 번호만 비어 남는다
     await db.createQueryBuilder().delete().from(UserSuspension).execute();
     await db.createQueryBuilder().delete().from(User).execute();

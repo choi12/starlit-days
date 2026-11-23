@@ -1,7 +1,6 @@
 // 실제 MySQL로 방 화면 자리(건물 칸, 방 열쇠)로 친구 신청을 보내고, 받아 주기·거절·취소·끊기, 서로 신청하면 바로 친구,
 // 거절한 신청이 신청한 사람에게만 남는 것, 친구 수·24시간 신청 수 한도, 차단·탈퇴와 건물, 새 친구 소식과 친구 목록을 확인한다
-import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
-import { Test } from '@nestjs/testing';
+import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
 import {
@@ -14,9 +13,6 @@ import {
   it,
   vi,
 } from 'vitest';
-import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
-import { AppModule } from '../src/app.module.js';
-import { hashToken, newToken } from '../src/common/tokens.js';
 import { FriendRequest } from '../src/friends/friend-request.entity.js';
 import {
   FRIEND_LIMIT,
@@ -26,9 +22,19 @@ import { Friendship } from '../src/friends/friendship.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
-import { UserAvatar } from '../src/users/user-avatar.entity.js';
-import { UserSession } from '../src/users/user-session.entity.js';
-import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
+import { User } from '../src/users/user.entity.js';
+import {
+  memberRequest,
+  type Method,
+  newClient,
+  startTestApp,
+} from './support/app.js';
+import {
+  insertAvatar,
+  insertSession,
+  insertUser,
+  userRow,
+} from './support/members.js';
 
 // 2026-11-18(수) 서울 낮 12시
 const WED_NOON = new Date('2026-11-18T03:00:00Z');
@@ -58,8 +64,6 @@ describe('친구', () => {
   let requests: Repository<FriendRequest>;
   let friendships: Repository<Friendship>;
   let neighbors: Repository<UserNeighbor>;
-  // 요청 제한이 테스트끼리 섞이지 않게 테스트마다 다른 클라이언트 IP(문서용 TEST-NET-3)를 쓴다
-  let nextClient = 1;
   let client = '';
   // 테스트마다 만드는 나(나비)와 이웃 둘(곰돌이·멍멍), 내 건물에 없는 회원(토끼)과 세션 토큰.
   // 내 건물 0번 칸에 곰돌이, 1번 칸에 멍멍이 산다
@@ -73,68 +77,34 @@ describe('친구', () => {
   let rabbitToken = '';
 
   function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: Method,
     url: string,
-    { as = token, body }: { as?: string; body?: unknown } = {},
+    { body, as = token }: { body?: unknown; as?: string } = {},
   ) {
-    return app.inject({
-      method,
-      url,
-      headers: {
-        authorization: `Bearer ${as}`,
-        ...(body !== undefined && { 'content-type': 'application/json' }),
-      },
-      payload: body === undefined ? undefined : JSON.stringify(body),
-      remoteAddress: client,
-    });
+    return memberRequest(app, client, method, url, { token: as, body });
   }
 
   // 모습·닉네임이 있고 지금 가입했으며 서울 자정에 하루가 바뀌는 회원(이웃 후보)
   async function member(avatar: Avatar, nickname: string): Promise<number> {
-    const now = new Date();
-    const { identifiers } = await users.insert({
-      createdAt: now,
-      ageConfirmedAt: now,
-      roomKey: newRoomKey(),
-      handle: newHandle(),
-      lastLoginAt: now,
+    const id = await insertUser(db, {
       timeZone: 'Asia/Seoul',
       dayStartHour: 0,
       nickname,
     });
-    const id = identifiers[0].id as number;
-    await db.getRepository(UserAvatar).insert({
-      userId: id,
-      ...avatar,
-      createdAt: now,
-      updatedAt: now,
-    });
+    await insertAvatar(db, id, avatar);
     return id;
   }
 
   // 한도를 채우는 데 쓰는 회원 count명(회원 행만 있다)
   async function crowd(count: number): Promise<number[]> {
-    const now = new Date();
     const { identifiers } = await users.insert(
-      Array.from({ length: count }, () => ({
-        createdAt: now,
-        ageConfirmedAt: now,
-        roomKey: newRoomKey(),
-        handle: newHandle(),
-        lastLoginAt: now,
-      })),
+      Array.from({ length: count }, () => userRow()),
     );
     return identifiers.map((i) => i.id as number);
   }
 
-  async function session(userId: number): Promise<string> {
-    const value = newToken();
-    await db.getRepository(UserSession).insert({
-      tokenHash: hashToken(value),
-      userId,
-      createdAt: new Date(),
-    });
-    return value;
+  function session(userId: number): Promise<string> {
+    return insertSession(db, userId);
   }
 
   // 둘을 바로 친구로 잇는다. a가 먼저 신청한 사람이다
@@ -252,14 +222,7 @@ describe('친구', () => {
     vi.setSystemTime(new Date(Date.now() + minutes * MINUTE_MS));
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestNodeApplication>(
-      new NodeAdapter(nodeAdapterOptions),
-    );
-    setupApp(app);
-    await app.init();
+    app = await startTestApp();
     db = app.get(DataSource);
     users = db.getRepository(User);
     requests = db.getRepository(FriendRequest);
@@ -271,7 +234,7 @@ describe('친구', () => {
     // 날짜만 바꿔 끼우고 타이머는 그대로 둔다(DB 연결이 타이머를 쓴다)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(WED_NOON);
-    client = `203.0.113.${nextClient++}`;
+    client = newClient();
     // 회원을 지우면 모습·세션·이웃 목록·친구·신청이 외래 키로 같이 지워진다
     await db.createQueryBuilder().delete().from(User).execute();
     me = await member(CAT_GIRL, '나비');
