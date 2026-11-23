@@ -1,6 +1,18 @@
 // 관리자 화면이 api를 부르는 함수와 실패를 안내 문구로 바꾸는 함수
 import { WebAuthnError } from '@simplewebauthn/browser';
-import type { ChannelKey, Goal, ReportReason } from '@starlit-days/shared';
+import type {
+  AccessLogRow,
+  AdminMe,
+  ChannelStats,
+  Page,
+  ReportDetail,
+  ReportPage,
+  ReportResponse,
+  SignupListRow,
+  UserDetail,
+  UserListRow,
+  UserResponse,
+} from '@starlit-days/shared';
 
 // 앞단 Caddy(개발에서는 Vite 개발 서버)가 /api를 떼고 api로 넘긴다
 const API = '/api/admin';
@@ -34,22 +46,12 @@ export async function deleteRequest(path: string): Promise<void> {
 }
 
 // 로그인한 관리자와, 서버가 신청을 예시 주소로만 받는 시연 모드인지. 세션이 없거나 끝났으면 null
-export async function fetchMe(): Promise<{
-  name: string;
-  demo: boolean;
-} | null> {
+export async function fetchMe(): Promise<AdminMe | null> {
   const res = await fetch(`${API}/me`);
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
   return res.json();
 }
-
-export type ChannelStats = {
-  siteOrigin: string;
-  channels: { channel: ChannelKey; sessions: number; signups: number }[];
-  otherSources: { source: string; sessions: number; signups: number }[];
-  otherSourceCount: number;
-};
 
 // 기간(한국 시간 YYYY-MM-DD, 빈 값은 그쪽 끝 없음)의 채널별 지표. 세션이 끝났으면 null
 export async function fetchStats(
@@ -64,113 +66,6 @@ export async function fetchStats(
   if (!res.ok) throw await apiError(res);
   return res.json();
 }
-
-export type Page<T> = {
-  rows: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-};
-
-// 명단 목록 한 줄. 서버가 주소를 가려서 준다
-export type SignupListRow = {
-  id: number;
-  maskedEmail: string;
-  createdAt: string;
-  utmSource: string | null;
-  consentVersion: string;
-  newsletterOptIn: boolean;
-};
-
-// 주소로 찾은 한 건. 저장한 값을 모두 담는다
-export type SignupDetail = {
-  id: number;
-  email: string;
-  goal: Goal | null;
-  newsletterOptIn: boolean;
-  newsletterConsentAt: string | null;
-  utmSource: string | null;
-  utmMedium: string | null;
-  utmCampaign: string | null;
-  utmContent: string | null;
-  consentVersion: string;
-  createdAt: string;
-};
-
-export type AccessLogRow = {
-  id: string;
-  createdAt: string;
-  adminName: string;
-  ip: string;
-  action: string;
-  detail: string | null;
-  signupIds: number[];
-  userIds: number[];
-};
-
-// 회원 목록 한 줄. 서버가 구글 계정 번호를 빼고 준다.
-// nickname은 아직 짓지 않았으면, rulesVersion(가장 늦게 동의한 이용 규칙 판)은 아직 동의하지 않았으면,
-// suspendedUntil은 정지 중이 아니면 null이다
-export type UserListRow = {
-  id: number;
-  nickname: string | null;
-  createdAt: string;
-  lastLoginAt: string;
-  providers: 'google'[];
-  rulesVersion: string | null;
-  suspendedUntil: string | null;
-};
-
-// 정지 기록 한 줄. liftedAt은 일찍 풀지 않았으면 null이다
-export type SuspensionRow = {
-  id: number;
-  reason: ReportReason;
-  startsAt: string;
-  endsAt: string;
-  createdBy: string;
-  liftedAt: string | null;
-  liftedBy: string | null;
-};
-
-// 회원 한 명. suspensions는 늦게 정지한 순이고, reports는 이 회원이 신고당한 수와 그 가운데 처리할 것이다
-export type UserDetail = UserListRow & {
-  nicknameRemoved: boolean;
-  suspensions: SuspensionRow[];
-  reports: { total: number; open: number };
-};
-
-// 신고한 자리. room(이웃 방 주인)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
-export type ReportSource = 'room' | 'guestbook' | 'cheer';
-
-// open은 처리할 신고(먼저 들어온 순), closed는 처리한 신고(늦게 처리한 순)
-export type ReportStatus = 'open' | 'closed';
-
-// 신고 목록 한 줄. 서버가 닉네임·글 사본을 빼고 준다. 회원 번호는 탈퇴하면 null이다
-export type ReportListRow = {
-  id: number;
-  createdAt: string;
-  source: ReportSource;
-  reason: ReportReason;
-  reporterId: number | null;
-  reportedId: number | null;
-  closedAt: string | null;
-  closedBy: string | null;
-  removedBody: boolean;
-  removedNickname: boolean;
-};
-
-// 신고 한 건. nickname·body는 신고할 때의 사본이고 current는 지금 상태다(entry는 글 신고만).
-// history는 신고당한 회원이 받은 신고 수이고, 탈퇴했으면 null이다
-export type ReportDetail = ReportListRow & {
-  nickname: string | null;
-  body: string | null;
-  current: {
-    member: boolean;
-    nickname: string | null;
-    entry: 'present' | 'removed' | 'gone' | null;
-  };
-  history: { total: number; open: number; removed: number } | null;
-};
 
 // 쪽(빈 값은 1쪽)의 가린 명단. 세션이 끝났으면 null
 export async function fetchSignups(
@@ -201,14 +96,14 @@ export async function fetchUser(id: string): Promise<UserDetail | null> {
   const res = await fetch(`${API}/users/${encodeURIComponent(id)}`);
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
-  return (await res.json()).user;
+  return ((await res.json()) as UserResponse).user;
 }
 
 // 상태와 쪽(빈 값은 처리할 신고, 1쪽)의 신고 목록. 세션이 끝났으면 null
 export async function fetchReports(
   status: string,
   page: string,
-): Promise<(Page<ReportListRow> & { status: ReportStatus }) | null> {
+): Promise<ReportPage | null> {
   const query = new URLSearchParams();
   if (status) query.set('status', status);
   if (page) query.set('page', page);
@@ -223,7 +118,7 @@ export async function fetchReport(id: string): Promise<ReportDetail | null> {
   const res = await fetch(`${API}/reports/${encodeURIComponent(id)}`);
   if (res.status === 401) return null;
   if (!res.ok) throw await apiError(res);
-  return (await res.json()).report;
+  return ((await res.json()) as ReportResponse).report;
 }
 
 // 기간과 쪽의 접속기록. 세션이 끝났으면 null

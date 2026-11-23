@@ -1,11 +1,12 @@
 // 정지 중인지 찾기, 다시 가입 막기, 회원을 지울 때 남기는 기록(신고·정지 기록 1년, 다시 가입 막기), 기한이 지난 기록 지우기.
 // 회원의 계정 삭제와 관리자의 계정 삭제가 같이 쓴다
 import { createHash } from 'node:crypto';
+import type { IdentityProvider } from '@starlit-days/shared';
 import { type EntityManager, IsNull, LessThanOrEqual, MoreThan } from 'typeorm';
 import { Report } from '../reports/report.entity.js';
 import { SignupBlock, type SignupBlockCause } from './signup-block.entity.js';
 import { User } from './user.entity.js';
-import { type IdentityProvider, UserIdentity } from './user-identity.entity.js';
+import { UserIdentity } from './user-identity.entity.js';
 import { UserSuspension } from './user-suspension.entity.js';
 
 // 탈퇴·삭제 뒤 신고·정지 기록을 두는 기간이자 관리자가 지운 계정의 다시 가입을 막는 기간(1년, UTC 달력)

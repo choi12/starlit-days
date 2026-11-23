@@ -4,13 +4,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import { StyleSheet, Text, type ViewStyle } from 'react-native';
+import type { MyBuilding } from '@starlit-days/shared';
 
 import NeighborsScreen from '../src/app/(tabs)/neighbors';
 import {
   FriendNewsProvider,
   useFriendNews,
 } from '../src/friends/friend-news-context';
-import type { Building } from '../src/neighbors/api';
 import { fitBuilding } from '../src/neighbors/scene';
 import { fitScene } from '../src/room/scene';
 import { hudInset } from '../src/ui/hud';
@@ -59,7 +59,7 @@ jest.mock('../src/ui/motion', () => ({
   useReduceMotion: () => mockReduce,
 }));
 
-type Reply = Building | [number];
+type Reply = MyBuilding | [number];
 // 부를 때마다 답을 차례로 돌려주는 가짜 서버(마지막 답은 계속 준다). 상태 코드 배열이면 그 오류를 주고,
 // Promise면 그것이 풀릴 때까지 답하지 않는다. 받은 요청을 「메서드 경로」로 쌓는다
 function serve(...replies: (Reply | Promise<Reply>)[]) {
@@ -82,7 +82,7 @@ function serve(...replies: (Reply | Promise<Reply>)[]) {
 }
 
 // 앞 칸부터 켜짐·꺼짐 상태를 주고 나머지는 빈 방인 건물
-function building(mine: boolean, ...neighbors: boolean[]): Building {
+function building(mine: boolean, ...neighbors: boolean[]): MyBuilding {
   return {
     mine: { lit: mine },
     neighbors: Array.from({ length: BUILDING_NEIGHBORS }, (_, i) =>

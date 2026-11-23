@@ -7,8 +7,11 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Avatar } from '@starlit-days/pixel-art';
-import { RULES_VERSION } from '@starlit-days/shared';
+import {
+  type GuestbookEntryView,
+  type GuestbookPage,
+  RULES_VERSION,
+} from '@starlit-days/shared';
 import { DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
@@ -30,22 +33,6 @@ export const GUESTBOOK_MINUTE_LIMIT = 3;
 export const GUESTBOOK_DAILY_LIMIT = 50;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-
-// 글 한 줄. 쓴 사람의 모습·닉네임(읽는 때의 것)·방 열쇠(그 사람 방을 연다)와, 비밀글인지(secret), 보는 사람이 쓴 글인지(mine)다.
-// 비밀글의 글(body)은 방 주인과 쓴 사람에게만 주고 다른 사람에게는 null이다. 쓴 사람의 회원 번호는 주지 않는다
-export type GuestbookEntryView = {
-  id: number;
-  avatar: Avatar;
-  nickname: string | null;
-  roomKey: string;
-  body: string | null;
-  secret: boolean;
-  createdAt: Date;
-  mine: boolean;
-};
-
-// 늦게 쓴 글부터다
-export type GuestbookPage = { entries: GuestbookEntryView[]; more: boolean };
 
 @Injectable()
 export class GuestbookService {
@@ -251,7 +238,7 @@ export class GuestbookService {
               roomKey: writer.roomKey,
               body: shown ? row.body : null,
               secret: row.secret,
-              createdAt: row.createdAt,
+              createdAt: row.createdAt.toISOString(),
               mine: row.writerId === viewerId,
             },
           ]

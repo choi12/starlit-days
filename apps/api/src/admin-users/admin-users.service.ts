@@ -6,7 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { REPORT_REASON_LABELS, type ReportReason } from '@starlit-days/shared';
+import {
+  REPORT_REASON_LABELS,
+  type ReportReason,
+  type UserDetail,
+  type UserListRow,
+} from '@starlit-days/shared';
 import {
   DataSource,
   type EntityManager,
@@ -26,45 +31,11 @@ import {
   removeMember,
 } from '../users/account-records.js';
 import { User } from '../users/user.entity.js';
-import {
-  type IdentityProvider,
-  UserIdentity,
-} from '../users/user-identity.entity.js';
+import { UserIdentity } from '../users/user-identity.entity.js';
 import { UserRuleAgreement } from '../users/user-rule-agreement.entity.js';
 import { UserSuspension } from '../users/user-suspension.entity.js';
 
 export const USER_PAGE_SIZE = 50;
-
-// 목록 한 줄. 구글 계정 번호(sub)는 관리자가 쓸 데가 없어 넣지 않는다.
-// nickname은 아직 짓지 않았으면, rulesVersion(가장 최근에 동의한 이용 규칙 판)은 아직 동의하지 않았으면,
-// suspendedUntil은 정지 중이 아니면 null이다
-export type UserListRow = {
-  id: number;
-  nickname: string | null;
-  createdAt: string;
-  lastLoginAt: string;
-  providers: IdentityProvider[];
-  rulesVersion: string | null;
-  suspendedUntil: string | null;
-};
-
-// 정지 기록 한 줄. liftedAt은 관리자가 일찍 풀지 않았으면 null이다
-export type SuspensionRow = {
-  id: number;
-  reason: ReportReason;
-  startsAt: string;
-  endsAt: string;
-  createdBy: string;
-  liftedAt: string | null;
-  liftedBy: string | null;
-};
-
-// 상세. suspensions는 늦게 정지한 순 전부이고, reports는 이 회원이 신고당한 수와 그 가운데 처리할 것이다
-export type UserDetail = UserListRow & {
-  nicknameRemoved: boolean;
-  suspensions: SuspensionRow[];
-  reports: { total: number; open: number };
-};
 
 export type SuspendRequest = { days: 7 | 30; reason: ReportReason };
 

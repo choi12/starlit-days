@@ -7,10 +7,10 @@ import {
 } from '@starlit-days/pixel-art';
 import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { CollectedItem } from '@starlit-days/shared';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, fonts } from '../ui/styles';
 import { Text } from '../ui/text';
-import type { CollectedItem } from './api';
 import { growthLabel } from './item-labels';
 
 // 칸 하나 2dp로 그리고, 상자는 가장 큰 물건 그림에 맞춰 모든 줄이 같은 크기다

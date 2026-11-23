@@ -1,6 +1,5 @@
 // 다른 회원의 차단 api(차단하기, 차단 목록 받기, 차단 풀기)와 신고 api를 부른다
-import type { Avatar } from '@starlit-days/pixel-art';
-import type { ReportReason } from '@starlit-days/shared';
+import type { BlockList, ReportReason } from '@starlit-days/shared';
 import { request } from '../auth/api';
 
 // 앱은 회원 번호를 모르므로 화면에 보인 자리로 회원을 가리킨다(차단과 신고가 같이 쓴다). slot은 내 건물 칸, roomKey는 열쇠로 연 이웃 방의 주인,
@@ -11,23 +10,13 @@ export type BlockTarget =
   | { guestbookEntryId: number }
   | { cheerId: number };
 
-// 차단한 이웃. 모습·닉네임은 받는 때의 것이고 id는 차단 번호다. 차단한 때는 ISO 8601이다
-export type BlockedMember = {
-  id: number;
-  avatar: Avatar;
-  nickname: string | null;
-  blockedAt: string;
-};
-
 // 이미 차단했어도 그대로 성공한다. 가리킨 자리에 그 회원이 없으면(이웃이 바뀜, 지운 글 등) 404다
 export function blockMember(token: string, target: BlockTarget): Promise<void> {
   return request('POST', '/me/blocks', { token, body: target });
 }
 
 // 늦게 차단한 순이다
-export function fetchBlocks(
-  token: string,
-): Promise<{ blocks: BlockedMember[] }> {
+export function fetchBlocks(token: string): Promise<BlockList> {
   return request('GET', '/me/blocks', { token });
 }
 

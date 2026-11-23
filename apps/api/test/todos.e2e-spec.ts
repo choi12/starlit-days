@@ -1,6 +1,7 @@
 // 실제 MySQL로 할 일 만들기·날짜별 목록·체크(그날 체크와 받은 별 표시)·고치기·지우기·지난 할 일과 회원 사이의 분리를 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import type { TodoDay, TodoView } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -17,7 +18,6 @@ import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
-import type { TodoDay, TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 

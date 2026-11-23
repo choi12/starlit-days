@@ -3,16 +3,11 @@ import {
   REPORT_REASON_LABELS,
   REPORT_REASONS,
   type ReportReason,
+  type UserDetail,
 } from '@starlit-days/shared';
 import { useState } from 'react';
 import { Form, Link, redirect, useNavigation } from 'react-router';
-import {
-  ApiError,
-  errorMessage,
-  fetchUser,
-  postJson,
-  type UserDetail,
-} from '../api';
+import { ApiError, errorMessage, fetchUser, postJson } from '../api';
 import { dateTime } from '../format';
 import type { Route } from './+types/user';
 

@@ -16,10 +16,11 @@ import {
   type PetKind,
 } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
+import type { PetNames } from '@starlit-days/shared';
 
 import { LOOK_F } from '../test-support/avatars';
 import RoomScreen from '../src/app/(tabs)/index';
-import { ApiError, type PetNames } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import {
   FriendNewsProvider,
   useFriendNews,

@@ -1,7 +1,11 @@
 // 관리자 명단 화면의 가린 목록, 주소로 찾기, 소식 수신 끊기, 삭제. 모든 일을 접속기록에 남긴다
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { normalizeEmail } from '@starlit-days/shared';
+import {
+  normalizeEmail,
+  type SignupDetail,
+  type SignupListRow,
+} from '@starlit-days/shared';
 import { DataSource, Repository } from 'typeorm';
 import {
   AccessLogsService,
@@ -11,31 +15,6 @@ import { Signup } from '../signups/signup.entity.js';
 import { maskEmail } from './mask-email.js';
 
 export const SIGNUP_PAGE_SIZE = 50;
-
-// 목록 한 줄. 신청이 들어오는지 보는 데 필요한 것만 담는다
-export type SignupListRow = {
-  id: number;
-  maskedEmail: string;
-  createdAt: string;
-  utmSource: string | null;
-  consentVersion: string;
-  newsletterOptIn: boolean;
-};
-
-// 찾은 한 건. 정보주체의 열람 요구에 답할 수 있게 저장한 값을 모두 담는다
-export type SignupDetail = {
-  id: number;
-  email: string;
-  goal: string | null;
-  newsletterOptIn: boolean;
-  newsletterConsentAt: string | null;
-  utmSource: string | null;
-  utmMedium: string | null;
-  utmCampaign: string | null;
-  utmContent: string | null;
-  consentVersion: string;
-  createdAt: string;
-};
 
 @Injectable()
 export class AdminSignupsService {

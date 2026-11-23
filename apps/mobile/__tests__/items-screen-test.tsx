@@ -2,9 +2,9 @@
 // 지운 습관의 버리기(확인한 뒤)를 서버에 보내며 누른 버튼만 기다림을 보이고, 빈 목록·오류를 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import type { CollectedItem } from '@starlit-days/shared';
 
 import ItemsScreen from '../src/app/items';
-import type { CollectedItem } from '../src/room/api';
 import { colors } from '../src/ui/styles';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';

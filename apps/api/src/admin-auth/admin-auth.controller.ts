@@ -22,6 +22,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
+import type { AdminMe } from '@starlit-days/shared';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { AccessLogsService } from '../access-logs/access-logs.service.js';
@@ -158,7 +159,7 @@ export class AdminAuthController {
   // demo는 신청을 예시 주소로만 받는 시연 모드인지다. 관리자 화면은 로그인한 화면마다 시연 모드 띠를 띄운다
   @Get('me')
   @UseGuards(AdminSessionGuard)
-  me(@CurrentAdmin() admin: SessionAdmin): { name: string; demo: boolean } {
+  me(@CurrentAdmin() admin: SessionAdmin): AdminMe {
     return { name: admin.name, demo: this.demo };
   }
 }

@@ -1,39 +1,25 @@
 // 「이웃」 탭 건물의 칸 번호나 방명록·소식에서 받은 방 열쇠로 이웃 방을 구경하고(방문을 기록한다) 응원하고 방명록을 보고 쓰고 친구 신청을 보낸다
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Avatar } from '@starlit-days/pixel-art';
+import type {
+  FriendRequestResult,
+  GuestbookEntryView,
+  NeighborGuestbookPage,
+  NeighborRoom,
+} from '@starlit-days/shared';
 import { DataSource, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { sameVillage } from '../demo/same-village.js';
-import {
-  type FriendRelation,
-  FriendsService,
-} from '../friends/friends.service.js';
+import { FriendsService } from '../friends/friends.service.js';
 import type { GuestbookPost } from '../guestbook/guestbook-body.js';
-import {
-  type GuestbookEntryView,
-  type GuestbookPage,
-  GuestbookService,
-} from '../guestbook/guestbook.service.js';
+import { GuestbookService } from '../guestbook/guestbook.service.js';
 import { NewsService } from '../news/news.service.js';
-import { type Room, RoomsService } from '../rooms/rooms.service.js';
+import { RoomsService } from '../rooms/rooms.service.js';
 import { todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
 import { RoomVisit } from './room-visit.entity.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
-
-// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건·방 꾸미기와, 오늘(방 주인의 하루) 내가 응원했는지, 나와 주인의 친구 사이다.
-// 닉네임은 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 null이다. 주인의 회원 번호와 펫 이름은 주지 않는다
-export type NeighborRoom = Room & {
-  avatar: Avatar;
-  nickname: string | null;
-  cheered: boolean;
-  friend: FriendRelation;
-};
-
-// 이웃 방의 방명록 한 쪽과, 나와 방 주인이 친구인지(앱이 비밀글 체크를 보일지 정한다. 쓸 때 서버가 다시 본다)
-export type NeighborGuestbookPage = GuestbookPage & { friend: boolean };
 
 // 이웃 방을 가리키는 값. slot은 내 건물의 이웃 칸, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
 export type RoomRef = { slot: number } | { roomKey: string };
@@ -118,7 +104,7 @@ export class NeighborRoomsService {
   async requestFriend(
     userId: number,
     ref: RoomRef,
-  ): Promise<{ status: 'sent' | 'friends' }> {
+  ): Promise<FriendRequestResult> {
     const ownerId = await this.ownerOf(userId, ref);
     if (ownerId === null) throw new NotFoundException({ error: 'not-found' });
     return this.friends.request(userId, ownerId);

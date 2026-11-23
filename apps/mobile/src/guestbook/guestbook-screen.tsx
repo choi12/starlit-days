@@ -5,9 +5,11 @@
 // 쓴 사람의 모습·닉네임을 누르면 그 사람의 방(내 글이면 「내 방」 탭)으로 간다. 남의 글에는 「⋯」 메뉴(차단하기)가 있다. 주인이 차단하면 그 이웃의 글이 내 방명록에서 빠지고, 손님이 차단하면 이 방의 글은 그대로라 차단했다고만 알린다.
 // 주인은 첫 쪽을 받으면 본 글의 시각을 서버에 남겨 「방명록」 버튼의 새 글 점을 끈다
 import {
-  GUESTBOOK_MAX_LENGTH,
   flattenGuestbookText,
+  GUESTBOOK_MAX_LENGTH,
+  type GuestbookEntryView,
   guestbookLength,
+  type GuestbookPage,
   normalizeGuestbookText,
 } from '@starlit-days/shared';
 import {
@@ -66,7 +68,7 @@ function loadError(error: unknown, room: RoomTarget | null): string {
 }
 
 // 쓴 사람의 방으로 간다. 내 글이면 쌓인 화면을 닫고 「내 방」 탭으로 간다
-function openWriter(entry: api.GuestbookEntry) {
+function openWriter(entry: GuestbookEntryView) {
   if (entry.mine) router.dismissTo('/');
   else
     router.push({
@@ -95,7 +97,7 @@ function writeError(error: unknown, room: RoomTarget): string {
 export function GuestbookScreen({ room, owner }: Props) {
   const { withSession, reloadMe } = useAuth();
   const insets = useSafeAreaInsets();
-  const [entries, setEntries] = useState<api.GuestbookEntry[] | null>(null);
+  const [entries, setEntries] = useState<GuestbookEntryView[] | null>(null);
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function GuestbookScreen({ room, owner }: Props) {
   function fetchPage(
     token: string,
     before?: number,
-  ): Promise<api.GuestbookPage & { friend?: boolean }> {
+  ): Promise<GuestbookPage & { friend?: boolean }> {
     return room === null
       ? api.fetchMyGuestbook(token, before)
       : api.fetchGuestbook(token, room, before);
@@ -123,7 +125,7 @@ export function GuestbookScreen({ room, owner }: Props) {
 
   // 받은 첫 쪽에서 가장 늦게 쓴 글까지 본 것으로 남긴다. 글 번호와 쓴 시각의 순서가 조금 어긋날 수 있어 첫 글이 아니라 가장 늦은 시각을 고른다
   // (서버가 주는 ISO 8601 UTC 시각은 글자 순서가 시간 순서다). 남기지 못하면 다음에 새 글 점이 한 번 더 뜰 뿐이라 알리지 않는다
-  function markSeen(shown: api.GuestbookEntry[]) {
+  function markSeen(shown: GuestbookEntryView[]) {
     const seen = shown.reduce<string | null>(
       (max, { createdAt }) => (max && max >= createdAt ? max : createdAt),
       null,
@@ -202,7 +204,7 @@ export function GuestbookScreen({ room, owner }: Props) {
     }
   }
 
-  async function remove(entry: api.GuestbookEntry) {
+  async function remove(entry: GuestbookEntryView) {
     const ok = await confirm(
       '이 글을 지울까요?',
       '지운 글은 되돌릴 수 없어요.',
@@ -341,7 +343,7 @@ export function GuestbookScreen({ room, owner }: Props) {
 }
 
 type EntryRowProps = {
-  entry: api.GuestbookEntry;
+  entry: GuestbookEntryView;
   now: number;
   // 쓴 사람의 모습·닉네임을 누르면 그 사람의 방으로 간다
   onOpen: () => void;

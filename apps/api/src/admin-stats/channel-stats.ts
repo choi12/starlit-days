@@ -1,34 +1,24 @@
 // utm_source별 방문·신청 수를 채널별 세션·신청 수로 합친다
-import { CHANNEL_KEYS, channelOf, type ChannelKey } from '@starlit-days/shared';
+import {
+  CHANNEL_KEYS,
+  type ChannelKey,
+  type ChannelRow,
+  type ChannelStats,
+  channelOf,
+  type OtherSourceRow,
+} from '@starlit-days/shared';
 
 export type SourceCount = { source: string | null; count: number };
 
-export type ChannelRow = {
-  channel: ChannelKey;
-  sessions: number;
-  signups: number;
-};
-
-export type OtherSourceRow = {
-  source: string;
-  sessions: number;
-  signups: number;
-};
-
-export type ChannelStats = {
-  // 모든 채널을 정해진 순서로 담는다. 숫자가 없는 채널은 0이다
-  channels: ChannelRow[];
-  // 「기타」로 묶인 원래 값. 방문은 누구나 보낼 수 있어 값이 많을 수 있으므로 많은 순으로 앞의 것만 담는다
-  otherSources: OtherSourceRow[];
-  otherSourceCount: number;
-};
+// 채널별 지표에서 관리자 화면에 줄 사이트 주소를 뺀 것
+export type ChannelCounts = Omit<ChannelStats, 'siteOrigin'>;
 
 export const OTHER_SOURCES_LIMIT = 20;
 
 export function tallyChannels(
   visits: SourceCount[],
   signups: SourceCount[],
-): ChannelStats {
+): ChannelCounts {
   const channels = new Map<ChannelKey, ChannelRow>(
     CHANNEL_KEYS.map((channel) => [
       channel,

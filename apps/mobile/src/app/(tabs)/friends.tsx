@@ -4,8 +4,11 @@
 // 보일 때마다 다시 받고, 받으면 「친구」 탭 아이콘의 점을 지우고 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다
 import { avatarWithPet, friendWindow } from '@starlit-days/pixel-art';
 import {
+  type Friend,
+  type Friends,
   HANDLE_MAX_LENGTH,
   HANDLE_MIN_LENGTH,
+  type HandleMatch,
   normalizeHandle,
 } from '@starlit-days/shared';
 import { router, useIsFocused } from 'expo-router';
@@ -54,7 +57,7 @@ const isGone = (error: unknown) =>
 
 // 핸들 검색 결과. 찾은 회원과 찾은 핸들(검색한 사람이 넣은 것이라 보여도 새로 드러나지 않는다)이나 안내 문구다
 type SearchResult =
-  { match: api.HandleMatch; handle: string } | { message: string };
+  { match: HandleMatch; handle: string } | { message: string };
 
 type Tab = 'friends' | 'requests' | 'search';
 // 「신청」 탭 안의 작은 탭
@@ -69,7 +72,7 @@ export default function FriendsScreen() {
   const [, setFriendNews] = useFriendNews();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
-  const [friends, setFriends] = useState<api.Friends | null>(null);
+  const [friends, setFriends] = useState<Friends | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 처리 중인 신청 번호. 그동안 신청 버튼을 모두 막는다
   const [busy, setBusy] = useState<number | null>(null);
@@ -505,7 +508,7 @@ function HandleSearch() {
 }
 
 type MemberProps = {
-  avatar: api.Friend['avatar'];
+  avatar: Friend['avatar'];
   nickname: string | null;
   roomKey: string;
   // true면 닉네임 오른쪽에 children을 한 줄로, 아니면 닉네임 아래에 둔다(좁은 화면에서 신청 버튼 둘이 닉네임을 밀어내지 않게)

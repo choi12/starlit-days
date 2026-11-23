@@ -6,7 +6,7 @@ import {
   itemStage,
   type RoomItemKind,
 } from '@starlit-days/pixel-art';
-import type { CollectedItem } from './api';
+import type { CollectedItem } from '@starlit-days/shared';
 
 // 「키운 날 15일」과 「(15일 더 하면 자라요)」. 마지막 단계면 「(다 자랐어요)」다.
 // 키운 날은 그날 체크한 날 수다(지난 날 체크로는 자라지 않는다). 좁은 줄에서 괄호 안이 갈라지지 않게 둘로 준다

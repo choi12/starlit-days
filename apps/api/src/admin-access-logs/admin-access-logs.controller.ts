@@ -7,9 +7,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { AccessLogRow, Page } from '@starlit-days/shared';
 import {
   ACCESS_LOG_PAGE_SIZE,
-  type AccessLogRow,
   AccessLogsService,
 } from '../access-logs/access-logs.service.js';
 import {
@@ -32,12 +32,7 @@ export class AdminAccessLogsController {
     @Query() query: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{
-    rows: AccessLogRow[];
-    total: number;
-    page: number;
-    pageSize: number;
-  }> {
+  ): Promise<Page<AccessLogRow>> {
     const range = parseRange(query);
     if (!range) throw new BadRequestException({ error: 'invalid-range' });
     const page = parsePage(query);

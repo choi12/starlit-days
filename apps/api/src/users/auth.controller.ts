@@ -8,12 +8,13 @@ import {
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { LoginResult } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseBody } from '../common/parse-body.js';
 import { GoogleIdTokenVerifier } from './google-id-token.verifier.js';
 import { readBearerToken } from './user-session.guard.js';
 import { UserSessionsService } from './user-sessions.service.js';
-import { type LoginResult, UsersService } from './users.service.js';
+import { UsersService } from './users.service.js';
 
 // 구글 ID 토큰은 1~2KB다. 서명 검증 전에 터무니없이 긴 값을 거른다
 const idToken = z.string().min(1).max(8192);

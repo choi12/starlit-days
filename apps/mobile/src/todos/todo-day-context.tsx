@@ -7,8 +7,8 @@ import {
   use,
   useState,
 } from 'react';
+import type { TodoDay } from '@starlit-days/shared';
 import { useAuth } from '../auth/auth-context';
-import type { TodoDay } from './api';
 
 type TodoDayState = [TodoDay | null, Dispatch<SetStateAction<TodoDay | null>>];
 

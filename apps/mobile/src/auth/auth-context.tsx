@@ -1,6 +1,6 @@
 // 앱 로그인 상태(세션 토큰, 가입 대기, 정지, 내 정보)를 들고 로그인·가입·모습과 펫 이름·이용 규칙 동의와 닉네임·하루 시각 저장·기기 시간대 알리기·로그아웃·계정 삭제와 세션이 끝났을 때의 조용한 재로그인을 맡는 Context
 import type { Avatar, PetKind } from '@starlit-days/pixel-art';
-import { RULES_VERSION } from '@starlit-days/shared';
+import { type Me, RULES_VERSION } from '@starlit-days/shared';
 import {
   createContext,
   type ReactNode,
@@ -39,7 +39,7 @@ export type AuthStatus =
 type Auth = {
   status: AuthStatus;
   // 로그인한 회원의 내 정보. signed-in인데 null이면 서버에 닿지 못해 받지 못한 것이라 홈이 다시 불러오기를 보인다
-  me: api.Me | null;
+  me: Me | null;
   // 로그인 화면에 한 번 보일 안내(세션이 끝나 다시 로그인해야 할 때 등)
   notice: string | null;
   // 구글 계정 창을 띄워 로그인한다. 회원이 아니면 needs-signup이 된다. 창을 닫으면 그대로다
@@ -82,7 +82,7 @@ type Refreshed = { token: string | null; notice: string };
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [notice, setNotice] = useState<string | null>(null);
-  const [me, setMe] = useState<api.Me | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const token = useRef<string | null>(null);
   // 가입 화면에서 쓸 ID 토큰. 서버는 가입 전까지 아무것도 저장하지 않아서 앱이 들고 있는다
   const pendingIdToken = useRef<string | null>(null);
@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 하루 시각을 고른 회원의 기기 시간대가 저장한 것과 다르면(여행, 이사) 서버에 알린다.
   // 서버에 닿지 못하면 그대로 들어가고 다음에 내 정보를 받을 때 다시 알린다. 정지 중이면 서버가 받지 않아 알리지 않는다
-  async function syncTimeZone(current: api.Me): Promise<api.Me> {
+  async function syncTimeZone(current: Me): Promise<Me> {
     const timeZone = deviceTimeZone();
     const { dayStartHour } = current;
     if (
@@ -369,7 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 // 정지 중이면 suspended, 아니면 내 정보에서 아직 고르지 않은 것(모습 → 닉네임·이용 규칙 → 하루 시각 순서)을 고르는 상태
-function statusFor(me: api.Me): AuthStatus {
+function statusFor(me: Me): AuthStatus {
   if (me.suspension) return 'suspended';
   if (!me.avatar) return 'needs-avatar';
   if (me.nickname === null || me.rulesVersion !== RULES_VERSION)

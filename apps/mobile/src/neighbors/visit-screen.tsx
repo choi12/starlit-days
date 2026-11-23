@@ -13,12 +13,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { FriendRelation, NeighborRoom } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import { MoreButton } from '../blocks/more-button';
-import type { FriendRelation } from '../friends/api';
 import { friendLimitMessage } from '../friends/messages';
 import {
   GuestbookButton,
@@ -71,7 +71,7 @@ type Props = {
 
 export function VisitScreen({ room: target }: Props) {
   const { me, withSession } = useAuth();
-  const [room, setRoom] = useState<api.NeighborRoom | null>(null);
+  const [room, setRoom] = useState<NeighborRoom | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 응원한 차례 번호(늘면 장면이 하트를 띄운다)와 보내는 중인지
   const [cheer, setCheer] = useState(0);

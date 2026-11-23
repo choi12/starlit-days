@@ -1,9 +1,10 @@
 // 하루가 바뀌는 시각 화면이 처음에는 자정을 골라 두고, 고른 시각을 저장한 뒤 처음이면 홈으로, 설정에서 왔으면 뒤로 가는지 확인하는 테스트
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { Me } from '@starlit-days/shared';
 
 import { SafeArea } from '../test-support/safe-area';
 import DayStartScreen from '../src/app/day-start';
-import { ApiError, type Me } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import type { AuthStatus } from '../src/auth/auth-context';
 
 const mockSaveDaySettings = jest.fn();

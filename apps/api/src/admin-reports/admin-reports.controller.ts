@@ -13,6 +13,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
+import type {
+  ReportCloseResponse,
+  ReportPage,
+  ReportResponse,
+} from '@starlit-days/shared';
 import { z } from 'zod';
 import {
   AdminSessionGuard,
@@ -26,9 +31,6 @@ import {
   AdminReportsService,
   type CloseRequest,
   REPORT_PAGE_SIZE,
-  type ReportDetail,
-  type ReportListRow,
-  type ReportStatus,
 } from './admin-reports.service.js';
 
 const statusQuery = z.object({
@@ -57,13 +59,7 @@ export class AdminReportsController {
     @Query() query: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{
-    status: ReportStatus;
-    rows: ReportListRow[];
-    total: number;
-    page: number;
-    pageSize: number;
-  }> {
+  ): Promise<ReportPage> {
     const page = parsePage(query);
     if (page === null) throw new BadRequestException({ error: 'invalid-page' });
     const parsed = statusQuery.safeParse(query);
@@ -79,7 +75,7 @@ export class AdminReportsController {
     @Param('id') id: string,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{ report: ReportDetail }> {
+  ): Promise<ReportResponse> {
     return { report: await this.reports.detail(idOf(id), { admin, ip }) };
   }
 
@@ -91,7 +87,7 @@ export class AdminReportsController {
     @Body() body: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{ closedIds: number[] }> {
+  ): Promise<ReportCloseResponse> {
     const closedIds = await this.reports.close(
       idOf(id),
       parseBody(closeBody, body),

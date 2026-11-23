@@ -6,12 +6,12 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { ReportReason } from '@starlit-days/shared';
+import type { ReportReason, ReportSource } from '@starlit-days/shared';
 import { DataSource, type EntityManager, In, IsNull, MoreThan } from 'typeorm';
 import { findMember, type MemberTarget } from '../blocks/member-target.js';
 import { isDeadlock } from '../common/mysql-errors.js';
 import { User } from '../users/user.entity.js';
-import { Report, type ReportSource } from './report.entity.js';
+import { Report } from './report.entity.js';
 
 // 한 회원이 24시간에 보낼 수 있는 신고 수
 export const REPORT_DAILY_LIMIT = 20;

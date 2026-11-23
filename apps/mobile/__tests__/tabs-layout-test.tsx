@@ -2,9 +2,9 @@
 // 가운데 할 일 탭에 오늘 남은 할 일 수를, 본 적 없는 친구 소식이 있으면 「친구」 탭 아이콘에 점을 띄우는지 확인하는 테스트
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Platform } from 'react-native';
+import type { TodoDay } from '@starlit-days/shared';
 
 import TabsLayout from '../src/app/(tabs)/_layout';
-import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { Text } from '../src/ui/text';
 

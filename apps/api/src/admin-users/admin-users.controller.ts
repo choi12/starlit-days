@@ -12,7 +12,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { REPORT_REASONS } from '@starlit-days/shared';
+import {
+  type Page,
+  REPORT_REASONS,
+  type UserListRow,
+  type UserResponse,
+} from '@starlit-days/shared';
 import { z } from 'zod';
 import {
   AdminSessionGuard,
@@ -26,8 +31,6 @@ import {
   AdminUsersService,
   type SuspendRequest,
   USER_PAGE_SIZE,
-  type UserDetail,
-  type UserListRow,
 } from './admin-users.service.js';
 
 // 어긴 이용 규칙 금지 행동. 신고 사유와 같은 목록이다
@@ -56,12 +59,7 @@ export class AdminUsersController {
     @Query() query: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{
-    rows: UserListRow[];
-    total: number;
-    page: number;
-    pageSize: number;
-  }> {
+  ): Promise<Page<UserListRow>> {
     const page = parsePage(query);
     if (page === null) throw new BadRequestException({ error: 'invalid-page' });
     const result = await this.users.list(page, { admin, ip });
@@ -73,7 +71,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{ user: UserDetail }> {
+  ): Promise<UserResponse> {
     return { user: await this.users.detail(idOf(id), { admin, ip }) };
   }
 

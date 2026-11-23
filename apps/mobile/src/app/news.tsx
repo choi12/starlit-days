@@ -11,6 +11,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { News } from '@starlit-days/shared';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
@@ -39,7 +40,7 @@ function dayName(day: string, today: string): string {
 export default function NewsScreen() {
   const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
-  const [news, setNews] = useState<api.News | null>(null);
+  const [news, setNews] = useState<News | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuMember | null>(null);
   // 늦게 온 앞 응답을 버린다

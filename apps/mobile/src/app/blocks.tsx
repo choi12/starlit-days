@@ -3,6 +3,7 @@ import { avatarWithPet } from '@starlit-days/pixel-art';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { BlockedMember } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
@@ -19,7 +20,7 @@ const NO_NAME = '이웃';
 export default function BlocksScreen() {
   const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
-  const [blocks, setBlocks] = useState<api.BlockedMember[] | null>(null);
+  const [blocks, setBlocks] = useState<BlockedMember[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 푸는 중인 차단 번호
   const [busy, setBusy] = useState<number | null>(null);
@@ -44,7 +45,7 @@ export default function BlocksScreen() {
     loadBlocks();
   }, []);
 
-  async function unblock(member: api.BlockedMember) {
+  async function unblock(member: BlockedMember) {
     const name = member.nickname ?? NO_NAME;
     const ok = await confirm(
       `${name} 님 차단을 풀까요?`,

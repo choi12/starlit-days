@@ -16,6 +16,7 @@ import {
   type RoomStylePart,
   roomStylePrice,
 } from '@starlit-days/pixel-art';
+import type { CollectedItem, Room, RoomUnlock } from '@starlit-days/shared';
 import {
   DataSource,
   type EntityManager,
@@ -30,35 +31,6 @@ import { Todo } from '../todos/todo.entity.js';
 import { User } from '../users/user.entity.js';
 import { UserRoomStyle } from './user-room-style.entity.js';
 import { UserRoomUnlock } from './user-room-unlock.entity.js';
-
-// 방의 칸에 놓인 물건. days는 자란 날 수(그 할 일의 그날 체크 수)다. 단계는 그림에 묶여 있어 앱이 정한다
-export type RoomItem = {
-  kind: RoomItemKind;
-  slot: number;
-  days: number;
-};
-
-// stars는 지금까지 받은 별 수(끝낸 날마다 그날 체크를 10개까지 센 합)다. 병 하나에 드는 별 수는 그림에 묶여 있어 앱이 병으로 나눈다.
-// style은 방 주인이 꾸민 방이고, 꾸미지 않았으면 기본 꾸미기다
-export type Room = {
-  stars: number;
-  items: RoomItem[];
-  style: RoomStyle;
-};
-
-// 회원이 모은 별로 산 방 꾸미기 아이템 하나
-export type RoomUnlock = { part: RoomStylePart; name: string };
-
-// 회원이 모은 키울 물건 하나(물건을 고른 반복 할 일 하나). slot이 null이면 방에 놓이지 않았다. days는 자란 날 수다.
-// deleted는 그 할 일을 지웠는지다(자란 날이 있던 물건은 남고 더 자라지 않으며, 버릴 수 있다)
-export type CollectedItem = {
-  id: number;
-  title: string;
-  kind: RoomItemKind;
-  slot: number | null;
-  days: number;
-  deleted: boolean;
-};
 
 @Injectable()
 export class RoomsService {

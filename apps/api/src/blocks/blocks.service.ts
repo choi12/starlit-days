@@ -1,6 +1,6 @@
 // 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로 다른 회원을 차단하고(친구·친구 신청을 지운다), 내 차단 목록을 주고, 차단을 푼다
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Avatar } from '@starlit-days/pixel-art';
+import type { BlockedMember } from '@starlit-days/shared';
 import { DataSource, In } from 'typeorm';
 import { cutTies, pairTransaction } from '../friends/member-pair.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
@@ -8,14 +8,6 @@ import { User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
 import { findMember, type MemberTarget } from './member-target.js';
 import { UserBlock } from './user-block.entity.js';
-
-// 차단한 회원. 모습·닉네임은 읽는 때의 것이고 회원 번호는 주지 않는다. id는 차단 번호다
-export type BlockedMember = {
-  id: number;
-  avatar: Avatar;
-  nickname: string | null;
-  blockedAt: Date;
-};
 
 @Injectable()
 export class BlocksService {
@@ -73,7 +65,7 @@ export class BlocksService {
               id: block.id,
               avatar,
               nickname: nicknames.get(block.blockedId) ?? null,
-              blockedAt: block.createdAt,
+              blockedAt: block.createdAt.toISOString(),
             },
           ]
         : [];

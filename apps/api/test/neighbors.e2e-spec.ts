@@ -4,6 +4,7 @@
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import type { Building } from '@starlit-days/shared';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DataSource, type Repository } from 'typeorm';
 import {
@@ -19,7 +20,6 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { Building } from '../src/neighbors/neighbors.service.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';

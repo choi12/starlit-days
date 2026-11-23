@@ -11,7 +11,11 @@ import {
   type Grid,
   type RoomItemKind,
 } from '@starlit-days/pixel-art';
-import { DAILY_STAR_CAP } from '@starlit-days/shared';
+import {
+  DAILY_STAR_CAP,
+  type TodoDay,
+  type TodoView,
+} from '@starlit-days/shared';
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
@@ -64,7 +68,7 @@ export default function TodosScreen() {
   // 저장 중인 체크 수. 모두 저장한 뒤에 한 번 다시 받는다(먼저 끝난 저장 뒤에 받으면 아직 저장하지 않은 체크가 되돌아 보인다)
   const saving = useRef(0);
 
-  async function fetchDay(): Promise<api.TodoDay> {
+  async function fetchDay(): Promise<TodoDay> {
     // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다. 아직 고르지 않은 단계가 있으면 그 화면으로 간다
     if (!me) await reloadMe();
     return withSession((token) => api.fetchTodoDay(token, picked ?? undefined));
@@ -116,7 +120,7 @@ export default function TodosScreen() {
 
   // 체크는 바로 바꿔 보이고, 저장한 뒤 다시 받아 그날 체크·받은 별을 서버와 맞춘다
   // (목록에 없는 지운 할 일의 그날 체크도 하루 10개에 들고, 앞 체크를 취소하면 다음 체크가 별을 받는다). 실패해도 다시 받아 맞춘다
-  async function toggle(todo: api.Todo) {
+  async function toggle(todo: TodoView) {
     if (!day) return;
     const { date } = day;
     const done = !todo.done;
@@ -181,7 +185,7 @@ export default function TodosScreen() {
     }
   }
 
-  async function remove(todo: api.Todo) {
+  async function remove(todo: TodoView) {
     const ok = await confirm(
       '할 일을 지울까요?',
       `${todo.title}\n지운 할 일은 목록에서 사라져요.`,
@@ -191,7 +195,7 @@ export default function TodosScreen() {
       showToast('할 일을 지웠어요.');
   }
 
-  function edit(todo: api.Todo) {
+  function edit(todo: TodoView) {
     router.push({ pathname: '/todos/[id]', params: { id: String(todo.id) } });
   }
 
@@ -206,7 +210,7 @@ export default function TodosScreen() {
   const kind = me?.avatar?.pet;
 
   // 노트 한 줄: 도트 체크 칸, 할 일(반복이면 아래에 요일), 오른쪽에 키우는 물건. 끝낸 일은 줄을 긋는다
-  function line(todo: api.Todo) {
+  function line(todo: TodoView) {
     return (
       <View key={todo.id} style={local.line}>
         <Pressable

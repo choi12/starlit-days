@@ -10,6 +10,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { MyBuilding } from '@starlit-days/shared';
 import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { confirm } from '../../ui/confirm';
@@ -42,7 +43,7 @@ const ALL_OFF: readonly boolean[] =
 export default function NeighborsScreen() {
   const { withSession } = useAuth();
   const [, setFriendNews] = useFriendNews();
-  const [building, setBuilding] = useState<api.Building | null>(null);
+  const [building, setBuilding] = useState<MyBuilding | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // 누른 이웃 창문(이름표를 띄운다)과 창문 수 설명
@@ -75,7 +76,7 @@ export default function NeighborsScreen() {
   );
 
   function receive(
-    call: (token: string) => Promise<api.Building>,
+    call: (token: string) => Promise<MyBuilding>,
   ): Promise<void> {
     const request = ++latest.current;
     return withSession(call).then(

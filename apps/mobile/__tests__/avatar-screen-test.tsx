@@ -9,9 +9,10 @@ import {
 } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { Me } from '@starlit-days/shared';
 
 import AvatarScreen from '../src/app/avatar';
-import { ApiError, type Me } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import type { AuthStatus } from '../src/auth/auth-context';
 
 // 저장해 둔 여자 모습(처음 기본값과 다른 모습)

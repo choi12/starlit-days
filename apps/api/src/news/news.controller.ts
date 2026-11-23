@@ -8,13 +8,14 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { News } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseBody } from '../common/parse-body.js';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { type News, NewsService } from './news.service.js';
+import { NewsService } from './news.service.js';
 
 // 소식 목록 응답의 latest(ISO 8601, UTC) 그대로다
 const seenBody = z.object({ latest: z.iso.datetime() });

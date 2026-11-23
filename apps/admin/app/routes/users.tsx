@@ -1,13 +1,8 @@
 // 앱 회원 목록과 전체 회원 수. 최근 가입부터 닉네임·동의한 이용 규칙 판·정지와 함께 보이고, 구글 계정 번호는 서버가 빼고 준다.
 // 번호를 누르면 회원 상세(정지·계정 삭제)로 간다
 import { Link, redirect } from 'react-router';
-import {
-  ApiError,
-  errorMessage,
-  fetchUsers,
-  type Page,
-  type UserListRow,
-} from '../api';
+import type { Page, UserListRow } from '@starlit-days/shared';
+import { ApiError, errorMessage, fetchUsers } from '../api';
 import { count, dateTime } from '../format';
 import { Pager } from '../pager';
 import type { Route } from './+types/users';

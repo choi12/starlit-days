@@ -1,45 +1,20 @@
 // 「이웃」 탭 api(내 건물의 창문 불빛 받기, 이웃 바꾸기, 이웃 방 구경·응원·친구 신청)를 부른다
-import type { Avatar, PlacedItem, RoomStyle } from '@starlit-days/pixel-art';
+import type {
+  FriendRequestResult,
+  MyBuilding,
+  NeighborRoom,
+} from '@starlit-days/shared';
 import { request } from '../auth/api';
-import type { FriendRelation } from '../friends/api';
-
-// 창문은 그 회원이 자기 오늘 날짜로 할 일을 하나라도 끝냈으면 켜진다
-export type BuildingWindow = { lit: boolean };
-// 이웃 창문에는 창문을 누르면 이름표에 보일 닉네임과 모습이 있다
-export type NeighborWindow = BuildingWindow & {
-  nickname: string | null;
-  avatar: Avatar | null;
-};
-// neighbors는 칸 번호 순서의 이웃 창문이고 null은 빈 방이다. 칸 수는 그림 패키지의 BUILDING_NEIGHBORS다.
-// friends는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지다
-export type Building = {
-  mine: BuildingWindow;
-  neighbors: (NeighborWindow | null)[];
-  friends: boolean;
-};
 
 // 처음 보면 서버가 이웃을 고르고, 탈퇴했거나 오래 쉬는 이웃의 칸은 다른 이웃으로 바꿔 준다
-export function fetchBuilding(token: string): Promise<Building> {
+export function fetchBuilding(token: string): Promise<MyBuilding> {
   return request('GET', '/me/neighbors', { token });
 }
 
 // 지금 이웃을 빼고 다시 고른 건물을 돌려준다
-export function refreshNeighbors(token: string): Promise<Building> {
+export function refreshNeighbors(token: string): Promise<MyBuilding> {
   return request('POST', '/me/neighbors/refresh', { token });
 }
-
-// 이웃 방. 주인의 모습·닉네임·유리병의 별 수·놓인 물건과, 오늘(방 주인의 하루) 내가 응원했는지, 나와 주인의 친구 사이다.
-// 닉네임이 생기기 전에 건물에 들어온 이웃이 아직 짓지 않았으면 nickname은 null이다
-export type NeighborRoom = {
-  avatar: Avatar;
-  nickname: string | null;
-  stars: number;
-  items: PlacedItem[];
-  // 주인이 꾸민 방
-  style: RoomStyle;
-  cheered: boolean;
-  friend: FriendRelation;
-};
 
 // 이웃 방을 가리키는 값. slot은 건물의 이웃 칸 번호, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
 export type RoomTarget = { slot: number } | { roomKey: string };
@@ -70,7 +45,7 @@ export function cheerNeighbor(token: string, room: RoomTarget): Promise<void> {
 export function requestFriend(
   token: string,
   room: RoomTarget,
-): Promise<{ status: 'sent' | 'friends' }> {
+): Promise<FriendRequestResult> {
   return request('PUT', `${roomPath(room)}/friend-request`, { token });
 }
 

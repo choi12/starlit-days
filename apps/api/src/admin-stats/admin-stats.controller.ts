@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { ChannelStats } from '@starlit-days/shared';
 import { AccessLogsService } from '../access-logs/access-logs.service.js';
 import {
   AdminSessionGuard,
@@ -17,7 +18,6 @@ import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
 import { SameOriginGuard } from '../admin-auth/same-origin.guard.js';
 import type { Env } from '../config/env.js';
 import { AdminStatsService } from './admin-stats.service.js';
-import type { ChannelStats } from './channel-stats.js';
 import { describeRange, parseRange } from './date-range.js';
 
 @Controller('admin/stats')
@@ -39,7 +39,7 @@ export class AdminStatsController {
     @Query() query: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<ChannelStats & { siteOrigin: string }> {
+  ): Promise<ChannelStats> {
     const range = parseRange(query);
     if (!range) throw new BadRequestException({ error: 'invalid-range' });
     const stats = await this.stats.channelStats(range);

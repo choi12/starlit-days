@@ -14,6 +14,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { TodoDay, TodoView } from '@starlit-days/shared';
 import { parseId } from '../common/page.js';
 import { parseBody } from '../common/parse-body.js';
 import {
@@ -26,7 +27,7 @@ import {
   todoDateQuery,
   updateTodoBody,
 } from './todo-bodies.js';
-import { type TodoDay, TodosService, type TodoView } from './todos.service.js';
+import { TodosService } from './todos.service.js';
 
 function idOf(value: string): number {
   const id = parseId(value);

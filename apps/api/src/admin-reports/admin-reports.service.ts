@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ReportReason } from '@starlit-days/shared';
+import type {
+  ReportDetail,
+  ReportListRow,
+  ReportStatus,
+} from '@starlit-days/shared';
 import {
   DataSource,
   type EntityManager,
@@ -18,42 +22,10 @@ import {
   type Actor,
 } from '../access-logs/access-logs.service.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
-import { Report, type ReportSource } from '../reports/report.entity.js';
+import { Report } from '../reports/report.entity.js';
 import { User } from '../users/user.entity.js';
 
 export const REPORT_PAGE_SIZE = 50;
-
-// open은 처리할 신고(먼저 들어온 순), closed는 처리한 신고(늦게 처리한 순)
-export type ReportStatus = 'open' | 'closed';
-
-// 목록 한 줄. 닉네임·글 사본은 상세에서만 준다. 회원 번호는 탈퇴하면 null이다
-export type ReportListRow = {
-  id: number;
-  createdAt: string;
-  source: ReportSource;
-  reason: ReportReason;
-  reporterId: number | null;
-  reportedId: number | null;
-  closedAt: string | null;
-  closedBy: string | null;
-  removedBody: boolean;
-  removedNickname: boolean;
-};
-
-// 상세. nickname·body는 신고할 때의 사본이고, current는 지금 상태다.
-// current.nickname은 신고당한 회원의 지금 닉네임(탈퇴했으면 member가 false), entry는 글 신고의 글이
-// 있는지(present), 지워졌는지(removed), 30일이 지나거나 탈퇴로 사라졌는지(gone)다.
-// history는 신고당한 회원이 받은 모든 신고 수, 그 가운데 처리할 것, 처리하며 글·닉네임을 지운 것이다
-export type ReportDetail = ReportListRow & {
-  nickname: string | null;
-  body: string | null;
-  current: {
-    member: boolean;
-    nickname: string | null;
-    entry: 'present' | 'removed' | 'gone' | null;
-  };
-  history: { total: number; open: number; removed: number } | null;
-};
 
 // 처리할 때 지울 것. removeNickname은 관리자가 상세에서 본 지금 닉네임이고, 지우지 않으면 null이다
 export type CloseRequest = {
