@@ -11,7 +11,7 @@ export function errorMessage(error: unknown): string {
   }
   const google = googleErrorMessage(error);
   if (google) return google;
-  // fetch는 연결이 안 되면 TypeError를 던진다
+  // fetch는 연결이 안 되면 TypeError를 던지고, 시간이 다 된 요청도 request가 TypeError로 바꿔 던진다
   if (error instanceof TypeError) {
     return '인터넷 연결을 확인하고 다시 해 주세요.';
   }

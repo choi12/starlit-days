@@ -39,29 +39,42 @@ export function apiPath(
   );
 }
 
-// 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다
+// 요청 하나를 기다리는 가장 긴 시간. RN Android의 fetch는 시간 제한이 없어서, 서버가 답을 붙잡거나 망이 패킷을 버리면
+// 시작 화면(내 정보 받기)이나 저장 버튼이 끝없이 기다렸다
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+// 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다. 시간이 다 되면 연결이 안 될 때처럼 TypeError를 던진다
+// (화면은 연결을 확인하라고 알리고, 받는 요청은 망 오류처럼 다시 보낸다)
 export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   { token, body }: { token?: string; body?: unknown } = {},
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method,
-    headers: {
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const data: unknown = await res.json().catch(() => null);
-    const code =
-      data && typeof data === 'object' && 'error' in data
-        ? String(data.error)
-        : undefined;
-    throw new ApiError(res.status, code);
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok) {
+      const data: unknown = await res.json().catch(() => null);
+      const code =
+        data && typeof data === 'object' && 'error' in data
+          ? String(data.error)
+          : undefined;
+      throw new ApiError(res.status, code);
+    }
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  } catch (error) {
+    if (signal.aborted && !(error instanceof ApiError))
+      throw new TypeError('Network request timed out', { cause: error });
+    throw error;
   }
-  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 // 회원이면 세션 토큰, 아니면 signup-required(서버는 아무것도 저장하지 않는다), 지운 계정이면 signup-blocked
