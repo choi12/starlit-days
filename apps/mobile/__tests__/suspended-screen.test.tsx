@@ -109,7 +109,7 @@ test('계정 삭제는 다시 가입을 막는다는 확인 창에서 「지우�
   expect(screen.getByText('계정을 지울까요?')).toBeVisible();
   expect(
     screen.getByText(
-      '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 정지가 끝날 때까지 같은 구글 계정으로 다시 가입할 수 없어요.',
+      '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 신고·정지 기록은 1년 동안 보관해요. 정지가 끝날 때까지 같은 구글 계정으로 다시 가입할 수 없어요.',
     ),
   ).toBeVisible();
   expect(mockDeleteAccount).not.toHaveBeenCalled();

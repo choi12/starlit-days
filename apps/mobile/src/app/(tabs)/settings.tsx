@@ -19,7 +19,7 @@ export default function SettingsScreen() {
   // 서버에 닿지 못해 내 정보가 없으면 「이용 안내」와 「계정」만 보인다
   const { me, signOut } = useAuth();
   const { error, busy, contact, remove } = useAccountActions(
-    '계정과 기록이 바로 지워지고 되돌릴 수 없어요.',
+    '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 신고·정지 기록은 1년 동안 보관해요.',
   );
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -65,12 +65,14 @@ export default function SettingsScreen() {
               onPress={() => router.push('/nickname')}
             />
           )}
+          {/* 체험 회원은 실제 회원과 같은 핸들을 차지하지 않게 서버가 바꾸기를 막는다 */}
           <Row
             icon="at"
             label="핸들"
             value={`@${me.handle}`}
+            note={me.demo ? '체험판에서는 바꿀 수 없어요' : undefined}
             disabled={busy}
-            onPress={() => router.push('/handle')}
+            onPress={me.demo ? undefined : () => router.push('/handle')}
           />
         </Section>
       )}
@@ -161,7 +163,10 @@ type RowProps = {
   label: string;
   // 오른쪽에 보이는 지금 값(닉네임, 핸들 등)
   value?: string;
-  onPress: () => void;
+  // 줄 아래의 작은 안내
+  note?: string;
+  // 없으면 누를 수 없는 줄이라 꺾쇠를 두지 않는다
+  onPress?: () => void;
   disabled: boolean;
   // 되돌릴 수 없는 일(계정 삭제)이라 이름을 경고 색으로
   danger?: boolean;
@@ -170,7 +175,33 @@ type RowProps = {
 };
 
 // 카드 안의 한 줄. 다른 화면으로 가는 줄은 오른쪽에 꺾쇠를 둔다
-function Row({ icon, label, value, onPress, disabled, danger, end }: RowProps) {
+function Row({
+  icon,
+  label,
+  value,
+  note,
+  onPress,
+  disabled,
+  danger,
+  end,
+}: RowProps) {
+  const content = (
+    <>
+      <View style={local.line}>
+        <View style={local.icon} aria-hidden>
+          <PixelArt
+            grid={buttonIcon(icon, danger ? colors.danger : colors.muted)}
+            cell={2}
+          />
+        </View>
+        <Text style={[local.label, danger && local.danger]}>{label}</Text>
+        {value !== undefined && <Text style={local.value}>{value}</Text>}
+        {onPress && !end && <View style={local.chevron} />}
+      </View>
+      {note && <Text style={local.note}>{note}</Text>}
+    </>
+  );
+  if (!onPress) return <View style={local.row}>{content}</View>;
   return (
     <Pressable
       accessibilityRole="button"
@@ -182,15 +213,7 @@ function Row({ icon, label, value, onPress, disabled, danger, end }: RowProps) {
         disabled && styles.disabled,
       ]}
     >
-      <View style={local.icon} aria-hidden>
-        <PixelArt
-          grid={buttonIcon(icon, danger ? colors.danger : colors.muted)}
-          cell={2}
-        />
-      </View>
-      <Text style={[local.label, danger && local.danger]}>{label}</Text>
-      {value !== undefined && <Text style={local.value}>{value}</Text>}
-      {!end && <View style={local.chevron} />}
+      {content}
     </Pressable>
   );
 }
@@ -231,11 +254,15 @@ const local = StyleSheet.create({
   },
   row: {
     minHeight: 52,
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
   },
   pressed: {
     backgroundColor: colors.surface,
@@ -262,6 +289,14 @@ const local = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: colors.text,
+  },
+  // 줄 아래 안내. 아이콘 자리(22)와 간격(12)만큼 들여 이름과 줄을 맞춘다
+  note: {
+    marginLeft: 34,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
   },
   danger: {
     color: colors.danger,

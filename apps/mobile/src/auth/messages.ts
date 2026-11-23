@@ -18,12 +18,9 @@ export function errorMessage(error: unknown): string {
   return '문제가 생겼어요. 잠시 뒤 다시 해 주세요.';
 }
 
-// 「체험해 보기」가 실패했을 때. 서버는 IP 하나에 1시간 10번, 전체로 24시간 200개 마을까지 만든다
+// 「체험해 보기」가 실패했을 때. 서버는 IP 하나에 1시간 10번까지 마을을 만든다(마을이 가득 차면 가장 오래된 마을을 지우고 만든다)
 export function demoErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) {
-    return error.code === 'demo-busy'
-      ? '오늘은 체험해 보는 사람이 많아요. 내일 다시 와 주세요.'
-      : '체험 마을을 여러 번 만들었어요. 1시간 뒤 다시 해 주세요.';
-  }
+  if (error instanceof ApiError && error.status === 429)
+    return '체험 마을을 여러 번 만들었어요. 1시간 뒤 다시 해 주세요.';
   return errorMessage(error);
 }

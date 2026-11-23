@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { DEMO_ENABLED } from '../config';
 import { deviceTimeZone } from '../day-settings';
 import { clearSeenStars } from '../room/seen-stars';
 import * as api from './api';
@@ -74,7 +75,13 @@ type Auth = {
 
 const AuthContext = createContext<Auth | null>(null);
 
-const SESSION_ENDED = '로그인이 끝났어요. 다시 로그인해 주세요.';
+// 조용한 재로그인도 안 될 때 로그인 화면에 보일 안내. 웹 체험판 빌드에는 구글 로그인이 없어 세션이 모두 체험 계정이고,
+// 그 세션은 체험 마을이 지워질 때(7일 뒤, 마을이 가득 차면 더 일찍) 끝난다
+function sessionEnded(): string {
+  return DEMO_ENABLED && !google.googleSignInAvailable
+    ? '체험 마을이 지워졌어요. 「체험해 보기」로 새 마을을 만들어 보세요.'
+    : '로그인이 끝났어요. 다시 로그인해 주세요.';
+}
 
 // 조용한 재로그인의 결과. token이 null이면 notice를 로그인 화면에 보인다
 type Refreshed = { token: string | null; notice: string };
@@ -291,22 +298,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const started = generation.current;
     const attempt = (async (): Promise<Refreshed> => {
       const idToken = await google.signInSilently();
-      if (!idToken) return { token: null, notice: SESSION_ENDED };
+      if (!idToken) return { token: null, notice: sessionEnded() };
       const result = await api.loginWithGoogle(idToken);
       if (result.status === 'signup-blocked') {
         await google.signOutOfGoogle();
         return { token: null, notice: signupBlockedNotice(result.until) };
       }
       if (result.status !== 'signed-in')
-        return { token: null, notice: SESSION_ENDED };
+        return { token: null, notice: sessionEnded() };
       // 다시 로그인하는 동안 로그아웃했으면 받은 세션을 서버에서도 끝내고 버린다
       if (generation.current !== started) {
         await api.logout(result.token).catch(() => undefined);
-        return { token: null, notice: SESSION_ENDED };
+        return { token: null, notice: sessionEnded() };
       }
       await saveSessionToken(result.token);
       token.current = result.token;
-      return { token: result.token, notice: SESSION_ENDED };
+      return { token: result.token, notice: sessionEnded() };
     })().finally(() => {
       if (refreshing.current === attempt) refreshing.current = null;
     });
@@ -341,7 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 그 사이 다른 요청이 새 세션을 받았으면 그것으로 한 번 더 부른다
     const fresh =
       token.current && token.current !== used
-        ? { token: token.current, notice: SESSION_ENDED }
+        ? { token: token.current, notice: sessionEnded() }
         : await refreshSession();
     if (ended()) throw new api.ApiError(401, 'unauthenticated');
     if (!fresh.token) {

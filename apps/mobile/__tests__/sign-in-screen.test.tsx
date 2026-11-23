@@ -91,19 +91,13 @@ test('웹 체험판 빌드면 구글 버튼 대신 「체험해 보기」와 체
   expect(mockSignIn).not.toHaveBeenCalled();
 });
 
-test('체험 마을이 오늘 한도에 찼거나 같은 곳에서 여러 번 만들었으면 그에 맞게 안내한다', async () => {
+test('같은 곳에서 체험 마을을 여러 번 만들었으면 1시간 뒤에 다시 하라고 안내한다', async () => {
   mockGoogle = false;
   config.DEMO_ENABLED = true;
   await renderScreen();
   const button = screen.getByRole('button', { name: '체험해 보기' });
 
-  mockStartDemo.mockRejectedValueOnce(new ApiError(429, 'demo-busy'));
-  await fireEvent.press(button);
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    '오늘은 체험해 보는 사람이 많아요. 내일 다시 와 주세요.',
-  );
-
-  mockStartDemo.mockRejectedValueOnce(new ApiError(429, undefined));
+  mockStartDemo.mockRejectedValueOnce(new ApiError(429, 'too-many-requests'));
   await fireEvent.press(button);
   expect(screen.getByRole('alert')).toHaveTextContent(
     '체험 마을을 여러 번 만들었어요. 1시간 뒤 다시 해 주세요.',

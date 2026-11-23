@@ -101,7 +101,7 @@ export function isSignupBlocked(error: unknown): boolean {
 }
 
 // 웹 체험판의 「체험해 보기」. 서버가 이 방문자만의 체험 마을을 만들고 세션 토큰을 준다.
-// timeZone은 기기 시간대로, 미리 채운 기록의 날짜 기준이다. 붐비면 429 demo-busy다
+// timeZone은 기기 시간대로, 미리 채운 기록의 날짜 기준이다. 같은 IP에서 1시간에 10번을 넘으면 429다
 export async function startDemo(timeZone: string): Promise<string> {
   const { token } = await request<DemoSession>('POST', '/demo/sessions', {
     body: { timeZone },
