@@ -2,7 +2,8 @@
 # api 서버에서 배포 문서(infra/deploy.tf)가 root로 돌리는 배포 순서. 문서가 이 스크립트 앞에
 # IMAGE_TAG 등 값과 compose.yaml·Caddyfile을 넣어 준다.
 # 새 이미지로 마이그레이션을 먼저 돌리고, 성공하면 api·관리자 화면·앱 웹 체험판을 바꾼다. 바꾼 컨테이너가 상태 검사를
-# 통과하지 못하면 직전 이미지로 되돌리고 실패로 끝낸다.
+# 통과하지 못하면 직전 이미지로 되돌리고 실패로 끝낸다. 스키마는 되돌리지 않아서 마이그레이션은 옛 api와도 맞게 쓴다
+# (apps/api/src/database/migrations/README.md).
 # Systems Manager 문서는 여는 중괄호 두 개로 감싼 이름을 매개변수로 바꾸므로 이 파일에 그런 글자를 쓰지 않는다.
 set -eu
 cd /opt/starlit-days
@@ -87,6 +88,7 @@ if ! docker compose up --detach --wait --wait-timeout 120; then
     echo "== 직전 이미지로 되돌리기: $previous_image $previous_admin_image $previous_demo_image" >&2
     write_env "$previous_image" "$previous_admin_image" "$previous_demo_image"
     docker compose up --detach --wait --wait-timeout 120 >&2 || true
+    echo "스키마는 새 판 그대로다. 위 「== 마이그레이션」에서 실행한 마이그레이션은 되돌리지 않았다" >&2
   fi
   exit 1
 fi
