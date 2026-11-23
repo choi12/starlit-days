@@ -1,4 +1,4 @@
-// 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로 다른 회원을 차단하고(친구·친구 신청을 지운다), 내 차단 목록을 주고, 차단을 푼다
+// 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)로 다른 회원을 차단하고(친구를 끊고 살아 있는 친구 신청을 취소한다), 내 차단 목록을 주고, 차단을 푼다
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BlockedMember } from '@starlit-days/shared';
 import { DataSource, In } from 'typeorm';
@@ -14,7 +14,7 @@ export class BlocksService {
   constructor(private readonly dataSource: DataSource) {}
 
   // 가리킨 회원을 차단한다. 이미 차단했으면 처음 차단한 때 그대로다. 상대에게는 알리지 않는다.
-  // 같은 트랜잭션에서 둘 사이의 친구와 신청(거절 기억 포함)을 지운다. 차단을 풀어도 돌아오지 않는다.
+  // 같은 트랜잭션에서 둘 사이의 친구를 끊고 살아 있는 신청을 취소한다(거절한 기억은 남긴다). 차단을 풀어도 돌아오지 않는다.
   // 친구 신청·받아 주기와 같은 두 회원 행 잠금이라 차단한 사이에 친구나 신청이 새로 생기지 않는다
   async block(userId: number, target: MemberTarget): Promise<void> {
     const { memberId: blockedId } = await findMember(
@@ -32,7 +32,7 @@ export class BlocksService {
             'ON DUPLICATE KEY UPDATE `created_at` = `created_at`',
           [userId, blockedId, new Date()],
         );
-        await cutTies(manager, userId, blockedId);
+        await cutTies(manager, userId, blockedId, new Date());
       },
     );
   }

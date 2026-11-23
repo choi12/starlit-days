@@ -617,7 +617,7 @@ describe('친구', () => {
     ]);
   });
 
-  it('차단하면 둘 사이의 친구와 신청(거절 기억 포함)이 지워지고, 풀어도 돌아오지 않는다', async () => {
+  it('차단하면 둘 사이의 친구를 끊고 살아 있는 신청을 취소하며(거절 기억은 남긴다), 풀어도 돌아오지 않는다', async () => {
     await befriend(me, bear);
     await requested({ slot: 1 });
     // 멍멍이 나에게 보낸 신청을 내가 거절한 줄도 있다
@@ -631,6 +631,8 @@ describe('친구', () => {
     // 다른 사이의 친구와 신청은 그대로다
     await befriend(dog, rabbit);
     await requested({ member: bear }, rabbitToken);
+    // 거절당한 신청은 멍멍에게 「신청했어요」로 보인다
+    expect((await list(dogToken)).sent).toHaveLength(1);
 
     for (const body of [{ slot: 0 }, { slot: 1 }]) {
       const res = await call('POST', '/me/blocks', { body });
@@ -640,9 +642,14 @@ describe('친구', () => {
       `${dog}→${rabbit}*`,
       `${rabbit}→${dog}`,
     ]);
-    expect(await requestRows()).toEqual([`${rabbit}→${bear}`]);
-    // 차단한 사이에는 신청할 수 없다
+    expect(await requestRows()).toEqual([
+      `${me}→${dog}C`,
+      `${dog}→${me}R`,
+      `${rabbit}→${bear}`,
+    ]);
+    // 차단한 사이에는 신청할 수 없고, 남은 거절된 신청도 멍멍의 목록에 보이지 않는다
     expect((await request({ member: me }, bearToken)).statusCode).toBe(404);
+    expect((await list(dogToken)).sent).toEqual([]);
 
     const blocked = await call('GET', '/me/blocks');
     for (const { id } of blocked.json<{ blocks: { id: number }[] }>().blocks) {
@@ -654,6 +661,34 @@ describe('친구', () => {
     ]);
     expect(await relation(bear)).toBe('none');
     expect(await relation(dog)).toBe('none');
+    // 차단을 풀고 멍멍이 다시 신청해도 거절한 나에게는 뜨지 않는다
+    expect(await requested({ member: me }, dogToken)).toBe('sent');
+    expect((await list()).received).toEqual([]);
+    expect(await news()).toEqual([false, false, false]);
+  });
+
+  it('차단으로 취소된 신청도 24시간 신청 수에 세서, 보내고 차단했다 풀어도 한도를 피하지 못한다', async () => {
+    const others = await crowd(FRIEND_REQUEST_DAILY_LIMIT - 1);
+    await requests.insert(
+      others.map((recipientId) => ({
+        requesterId: me,
+        recipientId,
+        requestedAt: new Date(),
+        rejectedAt: null,
+        canceledAt: null,
+      })),
+    );
+    expect(await requested({ slot: 1 })).toBe('sent');
+    const res = await call('POST', '/me/blocks', { body: { slot: 1 } });
+    expect(res.statusCode, res.body).toBe(204);
+    const [{ id }] = (await call('GET', '/me/blocks')).json<{
+      blocks: { id: number }[];
+    }>().blocks;
+    expect((await call('DELETE', `/me/blocks/${id}`)).statusCode).toBe(204);
+
+    const limited = await request({ slot: 0 });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: 'daily-limit' });
   });
 
   it('친구는 건물 후보가 아니라서, 친구가 된 이웃은 다음에 건물을 볼 때 빠진다', async () => {

@@ -30,11 +30,11 @@ import { toAvatar } from '../users/users.service.js';
 import { FriendRequest } from './friend-request.entity.js';
 import { hasNewFriends } from './friend-news.js';
 import { Friendship } from './friendship.entity.js';
-import { cutTies, pairTransaction } from './member-pair.js';
+import { clearTies, pairTransaction } from './member-pair.js';
 
 // 한 회원의 친구 수. 친구 목록과 창문 불빛을 한 번에 받을 크기로 묶는다
 export const FRIEND_LIMIT = 100;
-// 한 회원이 24시간에 신청을 보낼 수 있는 사람 수. 취소한 신청도 센다(보내고 취소하기를 되풀이해 피하지 못하게)
+// 한 회원이 24시간에 신청을 보낼 수 있는 사람 수. 취소한 신청도 센다(보내고 취소하거나 차단하기를 되풀이해 피하지 못하게)
 export const FRIEND_REQUEST_DAILY_LIMIT = 50;
 // 받은·보낸 신청 목록에 주는 수(늦은 순)
 export const FRIEND_REQUEST_LIST_SIZE = 100;
@@ -150,7 +150,7 @@ export class FriendsService {
       userId,
       request.requesterId,
       async (manager) => {
-        // 잠그기 전에 상대가 취소했거나 둘 사이를 차단(신청 줄을 지운다)했을 수 있다
+        // 잠그기 전에 상대가 취소했거나 둘 사이를 차단(신청을 취소한다)했을 수 있다
         if (!(await manager.existsBy(FriendRequest, pending)))
           throw new NotFoundException({ error: 'not-found' });
         await this.befriend(manager, request.requesterId, userId, new Date());
@@ -238,11 +238,16 @@ export class FriendsService {
         order: { requestedAt: 'DESC', id: 'DESC' },
         take: FRIEND_REQUEST_LIST_SIZE,
       }),
-      manager.find(FriendRequest, {
-        where: { requesterId: userId, canceledAt: IsNull() },
-        order: { requestedAt: 'DESC', id: 'DESC' },
-        take: FRIEND_REQUEST_LIST_SIZE,
-      }),
+      // 거절된 신청은 차단해도 남아서(거절 기억) 차단한 사이의 줄은 뺀다
+      manager
+        .createQueryBuilder(FriendRequest, 'request')
+        .where('request.requesterId = :userId', { userId })
+        .andWhere('request.canceledAt IS NULL')
+        .andWhere(`NOT ${blockedBetween('request.recipientId', ':userId')}`)
+        .orderBy('request.requestedAt', 'DESC')
+        .addOrderBy('request.id', 'DESC')
+        .limit(FRIEND_REQUEST_LIST_SIZE)
+        .getMany(),
     ]);
     const friendIds = friendships.map((f) => f.friendId);
     const ids = [
@@ -339,7 +344,7 @@ export class FriendsService {
       throw new ConflictException({ error: 'friend-limit' });
     if ((await this.count(manager, requesterId)) >= FRIEND_LIMIT)
       throw new ConflictException({ error: 'their-friend-limit' });
-    await cutTies(manager, requesterId, recipientId);
+    await clearTies(manager, requesterId, recipientId);
     await manager.insert(Friendship, [
       {
         userId: requesterId,

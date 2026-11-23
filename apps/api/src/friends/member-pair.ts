@@ -1,6 +1,6 @@
-// 두 회원 사이를 바꾸는 일(친구 신청·수락, 차단)을 두 회원 행을 잠근 트랜잭션에서 하고, 둘 사이의 친구·신청 줄을 지운다. 친구와 차단이 같이 쓴다
+// 두 회원 사이를 바꾸는 일(친구 신청·수락, 차단)을 두 회원 행을 잠근 트랜잭션에서 하고, 친구가 될 때와 차단할 때 둘 사이의 줄을 정리한다. 친구와 차단이 같이 쓴다
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { type DataSource, type EntityManager, In } from 'typeorm';
+import { type DataSource, type EntityManager, In, IsNull } from 'typeorm';
 import { isDeadlock } from '../common/mysql-errors.js';
 import { User } from '../users/user.entity.js';
 import { FriendRequest } from './friend-request.entity.js';
@@ -39,25 +39,47 @@ export async function pairTransaction<T>(
   }
 }
 
-// 두 회원 사이의 친구 두 줄과 신청 줄(양방향, 거절 기억 포함)을 지운다. 차단할 때와 친구가 되기 직전에 부른다
-export async function cutTies(
+// 친구가 되기 직전에 부른다. 둘 사이의 친구 두 줄과 신청 줄(양방향, 거절·취소한 줄 포함)을 지운다
+export async function clearTies(
   manager: EntityManager,
   a: number,
   b: number,
 ): Promise<void> {
-  const pairs = [
-    [a, b],
-    [b, a],
-  ];
-  await manager.delete(
+  await manager.delete(FriendRequest, requestsBetween(a, b));
+  await manager.delete(Friendship, friendshipsBetween(a, b));
+}
+
+// 차단할 때 부른다. 둘 사이의 친구 두 줄을 지우고, 살아 있는(거절·취소하지 않은) 신청은 지금 취소한 것으로 바꾼다.
+// 신청 줄을 지우지 않아서 거절한 기억이 남고(차단을 풀어도 거절한 사람에게 다시 뜨지 않는다), 취소한 신청은 24시간 신청 수에
+// 계속 센다(지우면 「보내고 차단·해제」로 하루 한도를 피할 수 있다). 취소한 신청은 관계·목록·새 소식 어디에도 보이지 않는다
+export async function cutTies(
+  manager: EntityManager,
+  a: number,
+  b: number,
+  now: Date,
+): Promise<void> {
+  await manager.update(
     FriendRequest,
-    pairs.map(([first, second]) => ({
-      requesterId: first,
-      recipientId: second,
+    requestsBetween(a, b).map((pair) => ({
+      ...pair,
+      rejectedAt: IsNull(),
+      canceledAt: IsNull(),
     })),
+    { canceledAt: now },
   );
-  await manager.delete(
-    Friendship,
-    pairs.map(([first, second]) => ({ userId: first, friendId: second })),
-  );
+  await manager.delete(Friendship, friendshipsBetween(a, b));
+}
+
+function requestsBetween(a: number, b: number) {
+  return [
+    { requesterId: a, recipientId: b },
+    { requesterId: b, recipientId: a },
+  ];
+}
+
+function friendshipsBetween(a: number, b: number) {
+  return [
+    { userId: a, friendId: b },
+    { userId: b, friendId: a },
+  ];
 }
