@@ -1,0 +1,17 @@
+# Cloudflare Workers 정적 파일이 응답에 붙이는 헤더. 이 파일 자체는 사이트에 올라가지 않는다(scripts/dev-server.mjs도 같은 헤더를 붙인다)
+
+# 모든 페이지
+# - CSP: 스크립트·스타일·글꼴·그림은 모두 같은 출처이고, 신청·방문은 api로 보낸다. 인라인 스크립트는 index.html의
+#   <script>document.documentElement.classList.add('js')</script> 하나라 해시로 허용한다(바꾸면 해시도 바꾼다).
+#   신청 폼은 main.js가 fetch로 보내서 폼 제출로 다른 곳에 가지 않는다
+# - Cross-Origin-Opener-Policy: 다른 출처의 페이지가 사이트를 새 창으로 열어도 두 창 사이의 참조를 끊는다(XS-Leaks 방어)
+# - HSTS: 브라우저가 2년 동안 이 주소를 HTTPS로만 열게 한다. 하위 도메인(api·admin·demo)은 각자 Caddy가 준다
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://api.starlitdays.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=63072000
+
+# 웹 글꼴 조각은 갈무리는 이름에 해시가, 프리텐다드는 폴더에 판 번호가 있어 오래 저장해도 된다
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,18 @@
+// 사이트(public/)를 스크립트 없는 Cloudflare Workers 정적 파일로 starlitdays.com에 올리는 설정. CI site 작업이 wrangler deploy로 쓴다
+{
+  "name": "starlit-days-web",
+  // 정적 파일만 주는 Worker라 날짜에 따라 바뀌는 동작이 없다. CI가 쓰는 wrangler 4.163.0의 런타임(workerd 1.20261116.1) 날짜다
+  "compatibility_date": "2026-11-16",
+  "assets": {
+    "directory": "./public",
+    // /privacy는 privacy.html을 주고, /privacy.html은 /privacy로 넘긴다(기본값)
+    "html_handling": "auto-trailing-slash",
+  },
+  // 첫 배포 때 이 주소의 DNS 레코드와 인증서를 Cloudflare가 만든다
+  "routes": [{ "pattern": "starlitdays.com", "custom_domain": true }],
+  // 사이트는 starlitdays.com 하나로만 연다. 다른 주소에서는 신청이 api CORS(SITE_ORIGIN)에 막힌다
+  "workers_dev": false,
+  "preview_urls": false,
+  // 사용 통계를 Cloudflare로 보내지 않는다
+  "send_metrics": false,
+}
