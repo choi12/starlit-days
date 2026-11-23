@@ -236,7 +236,7 @@ export default function NeighborsScreen() {
             >
               <TipBubble tail="up" tailX={36}>
                 <TipText>
-                  <TipBold>불 켜진 창문</TipBold>은 오늘 할 일을 다 끝낸
+                  <TipBold>불 켜진 창문</TipBold>은 오늘 할 일을 하나라도 끝낸
                   이웃이에요. 숫자는 <TipBold>불 켜진 이웃 / 모든 이웃</TipBold>
                   이에요. <TipBold>별이 달린 창문</TipBold>이 내 방이고, 이웃
                   창문을 누르면 그 방에 놀러 갈 수 있어요.

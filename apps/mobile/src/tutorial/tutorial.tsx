@@ -57,7 +57,7 @@ export const TUTORIAL: readonly Step[] = [
     route: '/neighbors',
     target: 'windows',
     title: '이웃 창문',
-    text: '**불 켜진 창문**은 오늘 할 일을 다 끝낸 이웃이에요. **창문을 누르면** 이웃 방에 놀러 가서 응원하거나 방명록을 남길 수 있어요.',
+    text: '**불 켜진 창문**은 오늘 할 일을 하나라도 끝낸 이웃이에요. **창문을 누르면** 이웃 방에 놀러 가서 응원하거나 방명록을 남길 수 있어요.',
   },
   {
     route: '/friends',
