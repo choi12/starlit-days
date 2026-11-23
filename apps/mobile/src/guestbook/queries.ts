@@ -57,8 +57,10 @@ export function useGuestbookQuery(
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) =>
       last.more ? last.entries.at(-1)?.id : undefined,
-    ...(guest && { staleTime: Infinity, gcTime: 0 }),
-    subscribed,
+    // 손님 방명록은 다른 화면에 가도 구독을 끊지 않는다. 끊으면 gcTime 0이라 그사이 캐시가 지워져 돌아올 때 다시 받는다
+    ...(guest
+      ? { staleTime: Infinity, gcTime: 0, subscribed: true }
+      : { subscribed }),
   });
 }
 

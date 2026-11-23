@@ -506,6 +506,9 @@ describe('손님', () => {
           </TestQuery>
         </SafeArea>,
       );
+      // 다른 화면(글쓴이의 방)에 머무는 동안 쓰지 않는 캐시를 지우는 타이머가 돌 시간을 둔다
+      if (!focused)
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     }
     await act(async () => {});
     expect(requests(calls)).toEqual(['GET /me/neighbors/3/guestbook']);
