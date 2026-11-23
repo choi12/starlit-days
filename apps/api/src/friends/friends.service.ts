@@ -1,4 +1,4 @@
-// 회원끼리 서로 수락하는 친구: 신청(상대도 신청했으면 바로 친구), 받아 주기·거절·취소, 친구 목록과 창문 불빛, 끊기, 본 시각과 새 친구 소식
+// 회원끼리 서로 수락하는 친구: 신청(상대도 신청했으면 바로 친구), 받아 주기·거절·취소, 친구 목록과 창문 불빛, 끊기, 본 시각과 새 친구 소식, 지난 취소한 신청 지우기
 import {
   ConflictException,
   HttpException,
@@ -30,11 +30,11 @@ import { toAvatar } from '../users/users.service.js';
 import { FriendRequest } from './friend-request.entity.js';
 import { hasNewFriends } from './friend-news.js';
 import { Friendship } from './friendship.entity.js';
-import { cutTies, pairTransaction } from './member-pair.js';
+import { clearTies, pairTransaction } from './member-pair.js';
 
 // 한 회원의 친구 수. 친구 목록과 창문 불빛을 한 번에 받을 크기로 묶는다
 export const FRIEND_LIMIT = 100;
-// 한 회원이 24시간에 신청을 보낼 수 있는 사람 수. 취소한 신청도 센다(보내고 취소하기를 되풀이해 피하지 못하게)
+// 한 회원이 24시간에 신청을 보낼 수 있는 사람 수. 취소한 신청도 센다(보내고 취소하거나 차단하기를 되풀이해 피하지 못하게)
 export const FRIEND_REQUEST_DAILY_LIMIT = 50;
 // 받은·보낸 신청 목록에 주는 수(늦은 순)
 export const FRIEND_REQUEST_LIST_SIZE = 100;
@@ -134,7 +134,6 @@ export class FriendsService {
         return 'sent';
       },
     );
-    await this.purge(now);
     return { status };
   }
 
@@ -151,7 +150,7 @@ export class FriendsService {
       userId,
       request.requesterId,
       async (manager) => {
-        // 잠그기 전에 상대가 취소했거나 둘 사이를 차단(신청 줄을 지운다)했을 수 있다
+        // 잠그기 전에 상대가 취소했거나 둘 사이를 차단(신청을 취소한다)했을 수 있다
         if (!(await manager.existsBy(FriendRequest, pending)))
           throw new NotFoundException({ error: 'not-found' });
         await this.befriend(manager, request.requesterId, userId, new Date());
@@ -239,11 +238,16 @@ export class FriendsService {
         order: { requestedAt: 'DESC', id: 'DESC' },
         take: FRIEND_REQUEST_LIST_SIZE,
       }),
-      manager.find(FriendRequest, {
-        where: { requesterId: userId, canceledAt: IsNull() },
-        order: { requestedAt: 'DESC', id: 'DESC' },
-        take: FRIEND_REQUEST_LIST_SIZE,
-      }),
+      // 거절된 신청은 차단해도 남아서(거절 기억) 차단한 사이의 줄은 뺀다
+      manager
+        .createQueryBuilder(FriendRequest, 'request')
+        .where('request.requesterId = :userId', { userId })
+        .andWhere('request.canceledAt IS NULL')
+        .andWhere(`NOT ${blockedBetween('request.recipientId', ':userId')}`)
+        .orderBy('request.requestedAt', 'DESC')
+        .addOrderBy('request.id', 'DESC')
+        .limit(FRIEND_REQUEST_LIST_SIZE)
+        .getMany(),
     ]);
     const friendIds = friendships.map((f) => f.friendId);
     const ids = [
@@ -340,7 +344,7 @@ export class FriendsService {
       throw new ConflictException({ error: 'friend-limit' });
     if ((await this.count(manager, requesterId)) >= FRIEND_LIMIT)
       throw new ConflictException({ error: 'their-friend-limit' });
-    await cutTies(manager, requesterId, recipientId);
+    await clearTies(manager, requesterId, recipientId);
     await manager.insert(Friendship, [
       {
         userId: requesterId,
@@ -362,8 +366,8 @@ export class FriendsService {
   }
 
   // 거절되지 않고 취소된 신청은 24시간 신청 수에 더 세지 않게 되면 지운다(거절한 신청은 기억해야 해서 남긴다).
-  // 범위 삭제가 신청을 바꾸는 요청과 잠금을 다투지 않게 트랜잭션 밖에서 부른다
-  private async purge(now: Date): Promise<void> {
+  // 한 시간마다 도는 정리가 부른다. 다시 보낸 신청은 취소된 줄을 고쳐 쓰므로 지우기 전에도 동작은 같다
+  async purge(now: Date): Promise<void> {
     await this.dataSource.manager.delete(FriendRequest, {
       canceledAt: Not(IsNull()),
       rejectedAt: IsNull(),

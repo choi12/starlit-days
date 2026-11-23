@@ -15,6 +15,7 @@ import { DemoService } from './demo.service.js';
   imports: [TypeOrmModule.forFeature([DemoVillage]), UsersModule],
   controllers: [DemoController],
   providers: [DemoService],
+  exports: [DemoService],
 })
 export class DemoModule implements NestModule {
   // 세션 토큰을 담은 응답

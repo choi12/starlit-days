@@ -20,7 +20,7 @@ export class SignupBlock {
   })
   subjectHash!: string;
 
-  // 이때부터 다시 가입할 수 있다. 지나면 로그인할 때 지운다
+  // 이때부터 다시 가입할 수 있다. 지나면 한 시간마다 도는 정리가 지운다
   @Index()
   @Column({ name: 'blocked_until', type: 'datetime', precision: 3 })
   blockedUntil!: Date;

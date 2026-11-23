@@ -8,7 +8,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
 import { FriendsModule } from '../friends/friends.module.js';
 import { GuestbookModule } from '../guestbook/guestbook.module.js';
-import { NewsModule } from '../news/news.module.js';
 import { RoomsModule } from '../rooms/rooms.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { KeyRoomsController } from './key-rooms.controller.js';
@@ -24,7 +23,6 @@ import { UserNeighbor } from './user-neighbor.entity.js';
     TypeOrmModule.forFeature([UserNeighbor, RoomVisit]),
     UsersModule,
     RoomsModule,
-    NewsModule,
     GuestbookModule,
     FriendsModule,
   ],

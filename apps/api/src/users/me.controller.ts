@@ -95,7 +95,7 @@ export class MeController {
   }
 
   // 설정에서 핸들을 바꾼다. 금칙어는 밑줄을 띄어쓰기처럼 지우고 닉네임과 같이 본다(star_lit, ad_min).
-  // 다른 회원에게 보이지 않아 이용 규칙 동의는 묻지 않는다. 다른 회원이 쓰고 있으면 409 handle-taken이다
+  // 다른 회원에게 보이지 않아 이용 규칙 동의는 묻지 않는다. 다른 회원이 쓰고 있으면 409 handle-taken, 체험 회원이면 403 demo다
   @Put('handle')
   @HttpCode(HttpStatus.NO_CONTENT)
   async saveHandle(

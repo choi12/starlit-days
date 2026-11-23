@@ -6,18 +6,13 @@ import {
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { noStore } from '../common/no-store.js';
-import { NewsModule } from '../news/news.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { GuestbookEntry } from './guestbook-entry.entity.js';
 import { GuestbookController } from './guestbook.controller.js';
 import { GuestbookService } from './guestbook.service.js';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([GuestbookEntry]),
-    UsersModule,
-    NewsModule,
-  ],
+  imports: [TypeOrmModule.forFeature([GuestbookEntry]), UsersModule],
   controllers: [GuestbookController],
   providers: [GuestbookService],
   // 이웃 방 구경이 칸 번호로 그 이웃의 방명록을 보이고 글을 남기고, 내 방 응답이 새 글 표시를 담는다

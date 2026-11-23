@@ -61,7 +61,7 @@ export class NeighborRoomsController {
     return this.rooms.cheer(userId, { slot: slotOf(slot) });
   }
 
-  // 방 화면의 친구 버튼. 상대도 나에게 신청했으면 바로 친구가 된다(방 화면의 「받아 주기」도 이 요청이다). 다시 보내도 결과가 같다.
+  // 방 화면의 친구 버튼. 상대도 나에게 신청했으면 바로 친구가 된다(방 화면의 「수락하기」도 이 요청이다). 다시 보내도 결과가 같다.
   // 내 친구가 한도면 409 friend-limit, 바로 친구가 되는데 상대가 한도면 409 their-friend-limit, 24시간 한도를 넘으면 429 daily-limit다
   @Put('friend-request')
   requestFriend(

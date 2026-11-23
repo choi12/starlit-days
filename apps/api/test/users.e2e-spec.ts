@@ -5,6 +5,7 @@ import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { RULES_VERSION } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import { GoogleIdTokenVerifier } from '../src/users/google-id-token.verifier.js';
 import { UserAvatar } from '../src/users/user-avatar.entity.js';
 import { UserPetName } from '../src/users/user-pet-name.entity.js';
@@ -817,15 +818,17 @@ describe('앱 구글 로그인', () => {
     expect(await sessions.findOneBy({ tokenHash })).toBeNull();
   });
 
-  it('로그인할 때 끝난 세션을 지운다', async () => {
+  it('한 시간마다 정리가 끝난 세션을 지운다', async () => {
     const old = await signedUp('google-1');
     await sessions.update(
       { tokenHash: hashToken(old) },
       { createdAt: new Date(Date.now() - USER_SESSION_MS - 1000) },
     );
-    await login('google-1');
-    expect(await sessions.findOneBy({ tokenHash: hashToken(old) })).toBeNull();
-    expect(await sessions.count()).toBe(1);
+    const kept = await signedUp('google-2');
+    await app.get(CleanupService).run(new Date());
+    expect((await sessions.find()).map((session) => session.tokenHash)).toEqual(
+      [hashToken(kept)],
+    );
   });
 
   it('로그아웃하면 그 세션만 끝나고, 토큰이 없어도 204다', async () => {

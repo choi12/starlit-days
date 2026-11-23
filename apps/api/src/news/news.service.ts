@@ -151,8 +151,8 @@ export class NewsService {
     return visits.getExists();
   }
 
-  // 누구의 소식 목록에도 보이지 않는 지난 방문 기록·방명록 글을 지운다. 범위 삭제가 방문·글 기록과 잠금을 다투지 않게 트랜잭션 밖에서 부른다.
-  // 회원의 오늘은 UTC 날짜보다 하루까지 늦어서(UTC−12 시간대, 하루 시각은 6시까지), 가장 오래 보이는 날은 UTC 날짜 − 30일이다
+  // 누구의 소식 목록에도 보이지 않는 지난 방문 기록·방명록 글을 지운다. 한 시간마다 도는 정리가 부른다(목록은 읽을 때 30일로 거른다).
+  // 회원의 오늘은 UTC 날짜보다 하루까지 늦어서(시간대는 UTC−12:00까지, 하루 시각은 6시까지), 가장 오래 보이는 날은 UTC 날짜 − 30일이다
   async purge(now: Date): Promise<void> {
     const oldest = addDays(now.toISOString().slice(0, 10), -NEWS_DAYS);
     await Promise.all(

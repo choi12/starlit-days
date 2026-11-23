@@ -14,7 +14,7 @@ const startBody = z.object({ timeZone: daySettingsBody.shape.timeZone });
 export class DemoController {
   constructor(private readonly demo: DemoService) {}
 
-  // 설정(DEMO_ENABLED)이 꺼져 있으면 404, 서버 전체의 24시간 한도를 넘으면 429 demo-busy다.
+  // 설정(DEMO_ENABLED)이 꺼져 있으면 404다. 마을이 가득 차면 가장 오래된 마을을 지우고 만든다.
   // 마을 하나가 몇백 줄이라 IP 하나가 1시간에 10번까지 만든다(같은 사무실 IP로 여럿이 열어 볼 때를 생각했다)
   @Post('sessions')
   @HttpCode(HttpStatus.OK)

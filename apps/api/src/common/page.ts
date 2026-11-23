@@ -1,4 +1,4 @@
-// 관리자 목록 api의 쪽 번호(?page=)와 경로의 번호(:id)를 검사한다
+// 관리자 목록 api의 쪽 번호(?page=)와 관리자·회원 api 경로의 번호(:id)를 검사한다
 import { z } from 'zod';
 
 const pageQuery = z.object({

@@ -100,7 +100,7 @@ export class Report {
   @Column({ name: 'removed_nickname', type: 'boolean', default: false })
   removedNickname!: boolean;
 
-  // 신고당한 회원이 탈퇴하거나 지워지면 그때 + 1년. 지나면 로그인할 때 지운다.
+  // 신고당한 회원이 탈퇴하거나 지워지면 그때 + 1년. 지나면 한 시간마다 도는 정리가 지운다.
   // 신고한 사람만 탈퇴하면 그대로 비어 있다(신고당한 회원이 남아 있는 동안은 판단 근거다)
   @Index()
   @Column({

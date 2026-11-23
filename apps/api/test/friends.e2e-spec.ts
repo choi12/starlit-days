@@ -1,5 +1,6 @@
 // 실제 MySQL로 방 화면 자리(건물 칸, 방 열쇠)로 친구 신청을 보내고, 받아 주기·거절·취소·끊기, 서로 신청하면 바로 친구,
-// 거절한 신청이 신청한 사람에게만 남는 것, 친구 수·24시간 신청 수 한도, 차단·탈퇴와 건물, 새 친구 소식과 친구 목록을 확인한다
+// 거절한 신청이 신청한 사람에게만 남는 것, 친구 수·24시간 신청 수 한도, 차단·탈퇴와 건물, 새 친구 소식과 친구 목록,
+// 한 시간마다 지난 취소한 신청을 지우는 것을 확인한다
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { type Avatar, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { DataSource, type Repository } from 'typeorm';
@@ -13,6 +14,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { CleanupService } from '../src/cleanup/cleanup.service.js';
 import { FriendRequest } from '../src/friends/friend-request.entity.js';
 import {
   FRIEND_LIMIT,
@@ -565,7 +567,7 @@ describe('친구', () => {
     expect(await friendships.countBy({ userId: me })).toBe(FRIEND_LIMIT);
   });
 
-  it('24시간에 보낸 사람 수가 한도면 429이고(취소한 신청도 센다) 같은 사람에게 다시 보내는 것은 새로 세지 않으며, 거절되지 않고 취소된 지난 신청은 지운다', async () => {
+  it('24시간에 보낸 사람 수가 한도면 429이고(취소한 신청도 센다) 같은 사람에게 다시 보내는 것은 새로 세지 않는다', async () => {
     const others = await crowd(FRIEND_REQUEST_DAILY_LIMIT);
     const earlier = new Date(WED_NOON.getTime() - 23 * HOUR_MS);
     // 앞의 절반은 취소했고, 처음 둘은 거절당하고 취소했다
@@ -581,22 +583,41 @@ describe('친구', () => {
     let res = await request({ slot: 0 });
     expect(res.statusCode).toBe(429);
     expect(res.json()).toEqual({ error: 'daily-limit' });
-    // 이미 센 사람에게 다시 보내는 것은 된다
+    // 이미 센 사람에게 다시 보내는 것은 된다(취소한 줄을 되살린다)
     expect(await requested({ member: others[5] })).toBe('sent');
     expect(await requests.countBy({ requesterId: me })).toBe(others.length);
 
-    // 처음 신청이 24시간을 넘기면 다시 보낼 수 있고, 거절되지 않고 취소된 지난 신청은 지워진다
+    // 처음 신청이 24시간을 넘기면 다시 보낼 수 있다
     later(60);
     expect(await requested({ slot: 0 })).toBe('sent');
-    // 취소하지 않은 절반, 거절당하고 취소한 둘, 취소한 뒤 다시 보낸 하나, 방금 보낸 신청
-    expect(await requests.countBy({ requesterId: me })).toBe(
-      others.length / 2 + 2 + 1 + 1,
-    );
     res = await request({ slot: 1 });
     expect(res.statusCode).toBe(200);
   });
 
-  it('차단하면 둘 사이의 친구와 신청(거절 기억 포함)이 지워지고, 풀어도 돌아오지 않는다', async () => {
+  it('한 시간마다 정리가 24시간 지난, 거절되지 않고 취소된 신청만 지운다', async () => {
+    const others = await crowd(5);
+    const old = new Date(WED_NOON.getTime() - 24 * HOUR_MS);
+    const recent = new Date(WED_NOON.getTime() - 23 * HOUR_MS);
+    // 지울 줄 하나, 남길 줄(덜 지난 취소, 거절하고 취소, 거절, 살아 있는 신청) 넷
+    await requests.insert(
+      [
+        { canceledAt: old, rejectedAt: null, requestedAt: old },
+        { canceledAt: recent, rejectedAt: null, requestedAt: recent },
+        { canceledAt: old, rejectedAt: old, requestedAt: old },
+        { canceledAt: null, rejectedAt: old, requestedAt: old },
+        { canceledAt: null, rejectedAt: null, requestedAt: old },
+      ].map((row, i) => ({ requesterId: me, recipientId: others[i], ...row })),
+    );
+    await app.get(CleanupService).run(new Date());
+    expect(await requestRows()).toEqual([
+      `${me}→${others[1]}C`,
+      `${me}→${others[2]}RC`,
+      `${me}→${others[3]}R`,
+      `${me}→${others[4]}`,
+    ]);
+  });
+
+  it('차단하면 둘 사이의 친구를 끊고 살아 있는 신청을 취소하며(거절 기억은 남긴다), 풀어도 돌아오지 않는다', async () => {
     await befriend(me, bear);
     await requested({ slot: 1 });
     // 멍멍이 나에게 보낸 신청을 내가 거절한 줄도 있다
@@ -610,6 +631,8 @@ describe('친구', () => {
     // 다른 사이의 친구와 신청은 그대로다
     await befriend(dog, rabbit);
     await requested({ member: bear }, rabbitToken);
+    // 거절당한 신청은 멍멍에게 「신청했어요」로 보인다
+    expect((await list(dogToken)).sent).toHaveLength(1);
 
     for (const body of [{ slot: 0 }, { slot: 1 }]) {
       const res = await call('POST', '/me/blocks', { body });
@@ -619,9 +642,14 @@ describe('친구', () => {
       `${dog}→${rabbit}*`,
       `${rabbit}→${dog}`,
     ]);
-    expect(await requestRows()).toEqual([`${rabbit}→${bear}`]);
-    // 차단한 사이에는 신청할 수 없다
+    expect(await requestRows()).toEqual([
+      `${me}→${dog}C`,
+      `${dog}→${me}R`,
+      `${rabbit}→${bear}`,
+    ]);
+    // 차단한 사이에는 신청할 수 없고, 남은 거절된 신청도 멍멍의 목록에 보이지 않는다
     expect((await request({ member: me }, bearToken)).statusCode).toBe(404);
+    expect((await list(dogToken)).sent).toEqual([]);
 
     const blocked = await call('GET', '/me/blocks');
     for (const { id } of blocked.json<{ blocks: { id: number }[] }>().blocks) {
@@ -633,6 +661,34 @@ describe('친구', () => {
     ]);
     expect(await relation(bear)).toBe('none');
     expect(await relation(dog)).toBe('none');
+    // 차단을 풀고 멍멍이 다시 신청해도 거절한 나에게는 뜨지 않는다
+    expect(await requested({ member: me }, dogToken)).toBe('sent');
+    expect((await list()).received).toEqual([]);
+    expect(await news()).toEqual([false, false, false]);
+  });
+
+  it('차단으로 취소된 신청도 24시간 신청 수에 세서, 보내고 차단했다 풀어도 한도를 피하지 못한다', async () => {
+    const others = await crowd(FRIEND_REQUEST_DAILY_LIMIT - 1);
+    await requests.insert(
+      others.map((recipientId) => ({
+        requesterId: me,
+        recipientId,
+        requestedAt: new Date(),
+        rejectedAt: null,
+        canceledAt: null,
+      })),
+    );
+    expect(await requested({ slot: 1 })).toBe('sent');
+    const res = await call('POST', '/me/blocks', { body: { slot: 1 } });
+    expect(res.statusCode, res.body).toBe(204);
+    const [{ id }] = (await call('GET', '/me/blocks')).json<{
+      blocks: { id: number }[];
+    }>().blocks;
+    expect((await call('DELETE', `/me/blocks/${id}`)).statusCode).toBe(204);
+
+    const limited = await request({ slot: 0 });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: 'daily-limit' });
   });
 
   it('친구는 건물 후보가 아니라서, 친구가 된 이웃은 다음에 건물을 볼 때 빠진다', async () => {

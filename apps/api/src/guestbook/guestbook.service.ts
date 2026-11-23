@@ -16,7 +16,7 @@ import { DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
 import { Friendship } from '../friends/friendship.entity.js';
-import { NEWS_DAYS, NewsService } from '../news/news.service.js';
+import { NEWS_DAYS } from '../news/news.service.js';
 import { addDays, todayFor } from '../todos/days.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { UserRuleAgreement } from '../users/user-rule-agreement.entity.js';
@@ -36,10 +36,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 
 @Injectable()
 export class GuestbookService {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly news: NewsService,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   // 방 주인의 오늘부터 30일 동안 받은 글(지운 글 빼고). 소식 목록과 같은 날들이다.
   // 방 주인과 어느 쪽이든 차단한 회원의 글은 주인과 손님 모두에게 보이지 않는다(다른 방에 쓴 글은 그대로다)
@@ -110,7 +107,7 @@ export class GuestbookService {
 
   // 방 주인의 그날(day)로 글을 남긴다. 지금 판의 이용 규칙에 동의하지 않았으면 409 rules-required, 친구가 아닌 방에
   // 비밀글을 쓰면 409 not-friends, 쓰기 횟수(비밀글도 센다)를 넘으면 429다.
-  // 응원처럼 그날 방문 줄도 남겨 쓴 날이 소식 목록에 잡히게 하고, 남긴 뒤 지난 줄을 지운다
+  // 응원처럼 그날 방문 줄도 남겨 쓴 날이 소식 목록에 잡히게 한다
   async write(
     writerId: number,
     ownerId: number,
@@ -170,7 +167,6 @@ export class GuestbookService {
         }),
       );
     });
-    await this.news.purge(now);
     const [view] = await this.views(this.dataSource.manager, [entry], writerId);
     // 이웃 방을 여는 회원은 모습이 있다. 없으면 그 사이 탈퇴했다
     if (!view) throw new UnauthorizedException({ error: 'unauthenticated' });
