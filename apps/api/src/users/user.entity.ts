@@ -1,7 +1,7 @@
 // 앱 회원 한 명을 담는 users 표. 실명·이메일은 받지 않는다
 import { randomBytes } from 'node:crypto';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
-import { HANDLE_MAX_LENGTH } from '@starlit-days/shared';
+import { HANDLE_MAX_LENGTH, ROOM_KEY_LENGTH } from '@starlit-days/shared';
 import {
   Column,
   Entity,
@@ -12,10 +12,7 @@ import {
 } from 'typeorm';
 import { DemoVillage } from '../demo/demo-village.entity.js';
 
-// 방 열쇠는 무작위 12바이트(96비트)를 base64url로 쓴 16자다. 차례로 넣어 볼 수 없다
-export const ROOM_KEY_LENGTH = 16;
-export const ROOM_KEY_PATTERN = /^[A-Za-z0-9_-]{16}$/;
-
+// 방 열쇠(형식은 shared의 ROOM_KEY_PATTERN)는 무작위 12바이트(96비트)를 base64url로 쓴 16자다. 차례로 넣어 볼 수 없다
 export function newRoomKey(): string {
   return randomBytes(12).toString('base64url');
 }

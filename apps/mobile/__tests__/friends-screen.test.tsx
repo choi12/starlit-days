@@ -117,7 +117,7 @@ function serve(lists: Reply[], action: [number, string?] = [204]) {
 const requests = (calls: Call[]) =>
   calls.map(({ method, path }) => `${method} ${path}`);
 
-// 「이웃」 탭 아이콘이 읽는 친구 소식을 글자로 드러낸다
+// 「친구」 탭 아이콘이 읽는 친구 소식을 글자로 드러낸다
 function FriendNewsProbe() {
   const [unseen] = useFriendNews();
   return unseen ? <Text>친구 소식 있음</Text> : null;

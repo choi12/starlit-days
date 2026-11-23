@@ -131,7 +131,8 @@ export function BuildingScene({
               key={slot}
               testID={`building-neighbor-${slot}`}
               accessibilityRole="button"
-              accessibilityLabel={`${slot + 1}번째 이웃 방 구경하기, ${neighbors[slot] ? '불 켜짐' : '불 꺼짐'}`}
+              accessibilityLabel={`${slot + 1}번째 이웃 창문, ${neighbors[slot] ? '불 켜짐' : '불 꺼짐'}`}
+              accessibilityHint="누르면 이름표를 보여요"
               onPress={() => onNeighbor(slot)}
               style={[
                 at(window),
@@ -140,17 +141,6 @@ export function BuildingScene({
             />
           ),
         )}
-      {selected && onVisit && (
-        <NameTag
-          {...selected}
-          window={layout.neighbors[selected.slot]}
-          cell={cell}
-          left={left}
-          width={layout.w * cell}
-          height={layout.h * cell}
-          onVisit={() => onVisit(selected.slot)}
-        />
-      )}
       {onMine && (
         <Pressable
           testID="building-mine"
@@ -161,6 +151,18 @@ export function BuildingScene({
             at(layout.mine),
             { width: layout.mine.w * cell, height: layout.mine.h * cell },
           ]}
+        />
+      )}
+      {/* 이름표는 내 창문 버튼보다 뒤에 그려 위에 띄운다. 이름표가 내 창문에 걸쳐도 「놀러 가기」가 가려지지 않는다 */}
+      {selected && onVisit && (
+        <NameTag
+          {...selected}
+          window={layout.neighbors[selected.slot]}
+          cell={cell}
+          left={left}
+          width={layout.w * cell}
+          height={layout.h * cell}
+          onVisit={() => onVisit(selected.slot)}
         />
       )}
     </View>

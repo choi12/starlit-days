@@ -1,12 +1,13 @@
 // 앱이 보여 준 자리(건물 칸, 방 열쇠, 방명록 글, 소식의 응원)를 회원으로 바꾼다. 차단과 신고가 같이 쓴다
 import { NotFoundException } from '@nestjs/common';
+import { ROOM_KEY_PATTERN } from '@starlit-days/shared';
 import { type EntityManager, IsNull, Not } from 'typeorm';
 import { z } from 'zod';
 import { sameVillage } from '../demo/same-village.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { RoomVisit } from '../neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../neighbors/user-neighbor.entity.js';
-import { ROOM_KEY_PATTERN, User } from '../users/user.entity.js';
+import { User } from '../users/user.entity.js';
 import { blockedBetween } from './blocked-between.js';
 
 // 앱은 회원 번호를 모르므로 화면에 보인 자리로 회원을 가리킨다. slot은 내 건물 칸, roomKey는 열쇠로 연 이웃 방의 주인,

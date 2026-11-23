@@ -1,4 +1,4 @@
-// 새 할 일을 만드는 화면. 홈의 「할 일 더하기」에서 연다
+// 새 할 일을 만드는 화면. 「할 일」 탭의 ＋ 버튼에서 연다
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';

@@ -28,29 +28,53 @@ export function isSuspended(error: unknown): boolean {
 
 export type DaySettings = { dayStartHour: number; timeZone: string };
 
-// 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다
+// 값을 끼워 넣은 api 경로. 값(번호·열쇠·핸들·날짜)은 조각마다 인코딩해 「/」·「?」·「#」가 경로를 바꾸지 못하게 한다.
+// 「.」·「..」만인 조각은 인코딩해도 URL이 접으므로 깊은 주소에서 받은 값은 화면이 형식을 먼저 본다(neighbors/api.ts)
+export function apiPath(
+  parts: TemplateStringsArray,
+  ...values: (string | number)[]
+): string {
+  return parts.reduce(
+    (path, part, i) => path + encodeURIComponent(values[i - 1]) + part,
+  );
+}
+
+// 요청 하나를 기다리는 가장 긴 시간. RN Android의 fetch는 시간 제한이 없어서, 서버가 답을 붙잡거나 망이 패킷을 버리면
+// 시작 화면(내 정보 받기)이나 저장 버튼이 끝없이 기다렸다
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+// 다른 기능의 api 파일(할 일 등)도 이 함수로 부른다. 시간이 다 되면 연결이 안 될 때처럼 TypeError를 던진다
+// (화면은 연결을 확인하라고 알리고, 받는 요청은 망 오류처럼 다시 보낸다)
 export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   { token, body }: { token?: string; body?: unknown } = {},
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method,
-    headers: {
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const data: unknown = await res.json().catch(() => null);
-    const code =
-      data && typeof data === 'object' && 'error' in data
-        ? String(data.error)
-        : undefined;
-    throw new ApiError(res.status, code);
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok) {
+      const data: unknown = await res.json().catch(() => null);
+      const code =
+        data && typeof data === 'object' && 'error' in data
+          ? String(data.error)
+          : undefined;
+      throw new ApiError(res.status, code);
+    }
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  } catch (error) {
+    if (signal.aborted && !(error instanceof ApiError))
+      throw new TypeError('Network request timed out', { cause: error });
+    throw error;
   }
-  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 // 회원이면 세션 토큰, 아니면 signup-required(서버는 아무것도 저장하지 않는다), 지운 계정이면 signup-blocked
@@ -77,7 +101,7 @@ export function isSignupBlocked(error: unknown): boolean {
 }
 
 // 웹 체험판의 「체험해 보기」. 서버가 이 방문자만의 체험 마을을 만들고 세션 토큰을 준다.
-// timeZone은 기기 시간대로, 미리 채운 기록의 날짜 기준이다. 붐비면 429 demo-busy다
+// timeZone은 기기 시간대로, 미리 채운 기록의 날짜 기준이다. 같은 IP에서 1시간에 10번을 넘으면 429다
 export async function startDemo(timeZone: string): Promise<string> {
   const { token } = await request<DemoSession>('POST', '/demo/sessions', {
     body: { timeZone },
@@ -104,7 +128,10 @@ export function savePetName(
   pet: PetKind,
   name: string | null,
 ): Promise<void> {
-  return request('PUT', `/me/pet-names/${pet}`, { token, body: { name } });
+  return request('PUT', apiPath`/me/pet-names/${pet}`, {
+    token,
+    body: { name },
+  });
 }
 
 // 닉네임 화면에서 보여 준 이용 규칙의 판으로 동의한다. 지금 판이 아니면 409 rules-outdated다

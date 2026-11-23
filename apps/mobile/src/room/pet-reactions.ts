@@ -6,7 +6,7 @@ import type { PetCueKind } from './star-drop';
 // 펫을 누르면 하는 동작. 무작위로 고르되 바로 앞 동작은 고르지 않는다
 export const REACTIONS = ['hop', 'heart', 'cheer', 'doze'] as const;
 export type ReactionKind = (typeof REACTIONS)[number];
-// 동작마다 마디의 길이(ms). 마지막 마디가 끝나면 반응이 끝나고, 펫은 그 자리에서 다시 14초 쉰다
+// 동작마다 마디의 길이(ms). 마지막 마디가 끝나면 반응이 끝나고, 펫은 그 자리에서 다시 7초 쉰다
 export const TIMELINES: Record<ReactionKind, readonly number[]> = {
   // 위·아래·위로 두 번 폴짝 뛰고 말이 끝날 때까지 웃는다
   hop: [175, 175, 175, BUBBLE_MS - 525],

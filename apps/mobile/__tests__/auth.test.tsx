@@ -13,14 +13,16 @@ import { createRef, useImperativeHandle } from 'react';
 import { Text } from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/todos';
-import { request } from '../src/auth/api';
+import { ApiError, request } from '../src/auth/api';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
 import { mockApi } from '../test-support/mock-api';
 import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
+// 웹 빌드(구글 로그인 없음)는 테스트가 googleSignInAvailable을 바꾼다
 jest.mock('../src/auth/google', () => ({
+  __esModule: true,
   googleSignInAvailable: true,
   signInInteractively: jest.fn(),
   signInSilently: jest.fn(),
@@ -28,6 +30,16 @@ jest.mock('../src/auth/google', () => ({
   revokeGoogleAccess: jest.fn(),
   googleErrorMessage: () => null,
 }));
+
+// 웹 체험판 빌드는 테스트가 켠다
+jest.mock('../src/config', () => ({
+  ...jest.requireActual('../src/config'),
+  DEMO_ENABLED: false,
+}));
+const config = jest.requireMock<{ DEMO_ENABLED: boolean }>('../src/config');
+const googleModule = jest.requireMock<{ googleSignInAvailable: boolean }>(
+  '../src/auth/google',
+);
 
 // 기기 보안 저장소 대신 메모리
 const mockStore = new Map<string, string>();
@@ -133,6 +145,8 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   jest.clearAllMocks();
   mockDeviceTimeZone = 'Asia/Seoul';
+  config.DEMO_ENABLED = false;
+  googleModule.googleSignInAvailable = true;
 });
 
 test('처음 로그인하면 가입 화면으로 가고, 14세 확인 뒤 가입해 세션을 저장하고 꾸미기로 간다', async () => {
@@ -504,6 +518,20 @@ test('조용한 재로그인도 안 되면 기기의 세션을 지우고 로그�
   expect(savedToken()).toBeUndefined();
 });
 
+test('웹 체험판에서 체험 마을이 지워져 세션이 끝나면 새 마을을 만들라고 안내한다', async () => {
+  config.DEMO_ENABLED = true;
+  googleModule.googleSignInAvailable = false;
+  mockStore.set('session-token', 'demo');
+  mocked.signInSilently.mockResolvedValue(null);
+  mockApi(() => [401, { error: 'unauthenticated' }]);
+  await renderAuth();
+
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent(
+    '체험 마을이 지워졌어요. 「체험해 보기」로 새 마을을 만들어 보세요.',
+  );
+});
+
 test('로그아웃하면 서버 세션을 끝내고 기기 토큰과 구글 로그인을 지운다', async () => {
   mockStore.set('session-token', 'session-1');
   const calls = mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
@@ -522,6 +550,62 @@ test('로그아웃하면 서버 세션을 끝내고 기기 토큰과 구글 로�
     }),
   ]);
   expect(mocked.signOutOfGoogle).toHaveBeenCalled();
+});
+
+test('로그아웃하는 동안 앞서 보낸 요청이 401을 받으면 다시 로그인하지 않고 세션이 끝났다고 알리지 않는다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
+  await renderAuth();
+  // 로그아웃 전에 보내 서버가 세션을 지운 뒤에 답한 요청
+  let answer!: () => void;
+  const late = authRef.current!.withSession(
+    () =>
+      new Promise((_, reject) => {
+        answer = () => reject(new ApiError(401, 'unauthenticated'));
+      }),
+  );
+
+  await act(() => authRef.current!.signOut());
+  answer();
+  await expect(late).rejects.toMatchObject({ status: 401 });
+  expect(mocked.signInSilently).not.toHaveBeenCalled();
+  expect(savedToken()).toBeUndefined();
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent('');
+});
+
+test('조용히 다시 로그인하는 동안 로그아웃하면 받은 세션을 저장하지 않고 서버에서도 끝낸다', async () => {
+  mockStore.set('session-token', 'session-1');
+  let signedIn!: (idToken: string) => void;
+  mocked.signInSilently.mockReturnValue(
+    new Promise((resolve) => (signedIn = resolve)),
+  );
+  const calls = mockApi((method, path) => {
+    if (path === '/auth/google')
+      return [200, { status: 'signed-in', token: 'new' }];
+    return method === 'GET' ? [200, ME] : [204];
+  });
+  await renderAuth();
+  const refreshed = authRef.current!.withSession(() =>
+    Promise.reject(new ApiError(401, 'unauthenticated')),
+  );
+  await waitFor(() => expect(mocked.signInSilently).toHaveBeenCalled());
+
+  await act(() => authRef.current!.signOut());
+  signedIn('id-token-2');
+  await expect(refreshed).rejects.toMatchObject({ status: 401 });
+  expect(savedToken()).toBeUndefined();
+  expect(
+    calls
+      .slice(1)
+      .map(({ method, path, authorization }) => [method, path, authorization]),
+  ).toEqual([
+    ['POST', '/auth/logout', 'Bearer session-1'],
+    ['POST', '/auth/google', undefined],
+    ['POST', '/auth/logout', 'Bearer new'],
+  ]);
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(screen.getByTestId('notice')).toHaveTextContent('');
 });
 
 test('서버가 응답하지 않아도 기기에서는 로그아웃한다', async () => {

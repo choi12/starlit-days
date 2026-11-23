@@ -1,4 +1,4 @@
-// 설정 화면이 네 묶음(내 정보·앱 설정·이용 안내·계정)으로 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고, 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
+// 설정 화면이 네 묶음(내 정보·앱 설정·이용 안내·계정)으로 캐릭터 꾸미기·닉네임·핸들·하루 시각·차단한 이웃·이용 규칙으로 가고(체험 계정은 핸들을 바꾸지 못한다), 문의 메일을 열고, 로그아웃하고, 확인 창 뒤에 계정을 지우는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
@@ -111,6 +111,10 @@ test('체험 계정이면 맨 위 「체험판」 묶음에 시연 이웃이라�
       `구글 로그인 없이 둘러보는 체험 계정이에요. 이웃은 시연용으로 만든 회원이고, 이 마을은 ${momentLabel('2026-11-26T03:00:00.000Z')}에 지워져요.`,
     ),
   ).toBeOnTheScreen();
+  // 핸들은 보이기만 하고 바꾸는 화면으로 가지 않는다(서버가 체험 회원의 핸들 바꾸기를 막는다)
+  expect(screen.queryByRole('button', { name: /핸들/ })).toBeNull();
+  expect(screen.getByText('@user_3f9a0c7b21')).toBeOnTheScreen();
+  expect(screen.getByText('체험판에서는 바꿀 수 없어요')).toBeOnTheScreen();
 });
 
 test('내 정보를 받지 못했으면 「이용 안내」와 「계정」 묶음만 보인다', async () => {
@@ -162,7 +166,9 @@ test('계정 삭제는 확인 창에서 「지우기」를 눌러야 지운다',
   await fireEvent.press(button('계정 삭제'));
   expect(screen.getByText('계정을 지울까요?')).toBeVisible();
   expect(
-    screen.getByText('계정과 기록이 바로 지워지고 되돌릴 수 없어요.'),
+    screen.getByText(
+      '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 신고·정지 기록은 1년 동안 보관해요.',
+    ),
   ).toBeVisible();
   expect(mockDeleteAccount).not.toHaveBeenCalled();
 

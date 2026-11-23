@@ -169,7 +169,7 @@ export const styles = StyleSheet.create({
   disabled: {
     opacity: 0.4,
   },
-  // 미리보기·홈의 내 캐릭터 상자
+  // 꾸미기 화면 미리보기의 내 캐릭터 상자
   artBox: {
     alignItems: 'center',
     paddingVertical: 12,

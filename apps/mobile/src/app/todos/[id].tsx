@@ -1,4 +1,4 @@
-// 할 일을 고치거나 지우는 화면. 홈의 목록에서 할 일을 누르거나 지난 할 일의 「다른 날로」에서 연다
+// 할 일을 고치거나 지우는 화면. 「할 일」 탭의 목록에서 할 일을 누르거나 지난 할 일의 「다른 날로」에서 연다
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';

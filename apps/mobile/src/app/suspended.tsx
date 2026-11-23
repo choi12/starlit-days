@@ -18,7 +18,7 @@ import { Text } from '../ui/text';
 export default function SuspendedScreen() {
   const { me, signOut, reloadMe } = useAuth();
   const { error, busy, contact, remove } = useAccountActions(
-    '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 정지가 끝날 때까지 같은 구글 계정으로 다시 가입할 수 없어요.',
+    '계정과 기록이 바로 지워지고 되돌릴 수 없어요. 신고·정지 기록은 1년 동안 보관해요. 정지가 끝날 때까지 같은 구글 계정으로 다시 가입할 수 없어요.',
   );
 
   // 앱이 다시 앞으로 오면 정지가 끝났거나 풀렸는지 다시 본다. 끝났으면 로그인 상태가 바뀌어 앱으로 들어간다

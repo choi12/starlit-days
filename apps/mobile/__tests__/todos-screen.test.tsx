@@ -1,4 +1,4 @@
-// 홈(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하고,
+// 「할 일」 탭(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하고,
 // 체크하면 펫이 잠깐 나와 한마디 하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { focusManager } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import HomeScreen from '../src/app/(tabs)/todos';
+import TodosScreen from '../src/app/(tabs)/todos';
 import { QueryProvider } from '../src/query/query-provider';
 import { mockApi } from '../test-support/mock-api';
 import { testQueryClient } from '../test-support/query';
@@ -129,7 +129,7 @@ async function renderHome() {
   await render(
     <SafeArea>
       <QueryProvider client={testQueryClient()}>
-        <HomeScreen />
+        <TodosScreen />
       </QueryProvider>
     </SafeArea>,
   );

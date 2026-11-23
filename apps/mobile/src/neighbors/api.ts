@@ -1,10 +1,12 @@
 // 「이웃」 탭 api(내 건물의 창문 불빛 받기, 이웃 바꾸기, 이웃 방 구경·응원·친구 신청)를 부른다
-import type {
-  FriendRequestResult,
-  MyBuilding,
-  NeighborRoom,
+import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
+import {
+  type FriendRequestResult,
+  type MyBuilding,
+  type NeighborRoom,
+  ROOM_KEY_PATTERN,
 } from '@starlit-days/shared';
-import { request } from '../auth/api';
+import { apiPath, request } from '../auth/api';
 
 // 처음 보면 서버가 이웃을 고르고, 탈퇴했거나 오래 쉬는 이웃의 칸은 다른 이웃으로 바꿔 준다
 export function fetchBuilding(token: string): Promise<MyBuilding> {
@@ -19,11 +21,25 @@ export function refreshNeighbors(token: string): Promise<MyBuilding> {
 // 이웃 방을 가리키는 값. slot은 건물의 이웃 칸 번호, roomKey는 방명록 글·소식의 응원한 이웃에 담긴 그 회원의 방 열쇠다
 export type RoomTarget = { slot: number } | { roomKey: string };
 
-// 그 방 api 경로의 앞부분. 열쇠는 base64url 글자라 그대로 경로에 넣는다
+// 깊은 주소(앱 링크, 웹 주소창)로 받은 칸 번호. 건물의 이웃 칸(0부터 BUILDING_NEIGHBORS - 1)이 아니면 null이라 화면이 요청을 보내지 않는다
+export function slotRoom(value: unknown): RoomTarget | null {
+  if (typeof value !== 'string' || !/^(0|[1-9]\d?)$/.test(value)) return null;
+  const slot = Number(value);
+  return slot < BUILDING_NEIGHBORS ? { slot } : null;
+}
+
+// 깊은 주소로 받은 방 열쇠. 형식이 틀리면 null이다. 「..」 같은 조각을 그대로 보내면 URL이 경로를 접어 다른 api를 부르게 된다
+export function keyRoom(value: unknown): RoomTarget | null {
+  return typeof value === 'string' && ROOM_KEY_PATTERN.test(value)
+    ? { roomKey: value }
+    : null;
+}
+
+// 그 방 api 경로의 앞부분
 export function roomPath(room: RoomTarget): string {
   return 'slot' in room
-    ? `/me/neighbors/${room.slot}`
-    : `/rooms/${room.roomKey}`;
+    ? apiPath`/me/neighbors/${room.slot}`
+    : apiPath`/rooms/${room.roomKey}`;
 }
 
 // 방을 받으면서 방 주인에게 보일 방문을 남긴다(같은 날 다시 와도 하나)

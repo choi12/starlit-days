@@ -2,13 +2,7 @@
 import type { RoomItemKind } from '@starlit-days/pixel-art';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TodoView } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
@@ -18,7 +12,7 @@ import { useFrameDimensions } from '../ui/frame';
 import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 import { Calendar } from './calendar';
 import { ALL_WEEKDAYS, isoWeekday, WEEKDAY_NAMES } from './dates';
 import { ItemPicker } from './item-picker';

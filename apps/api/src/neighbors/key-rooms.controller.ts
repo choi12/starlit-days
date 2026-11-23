@@ -14,15 +14,15 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import type {
-  FriendRequestResult,
-  GuestbookEntryView,
-  NeighborGuestbookPage,
-  NeighborRoom,
+import {
+  type FriendRequestResult,
+  type GuestbookEntryView,
+  type NeighborGuestbookPage,
+  type NeighborRoom,
+  ROOM_KEY_PATTERN,
 } from '@starlit-days/shared';
 import { guestbookPost } from '../guestbook/guestbook-body.js';
 import { parseBefore } from '../guestbook/guestbook.controller.js';
-import { ROOM_KEY_PATTERN } from '../users/user.entity.js';
 import {
   CurrentUserId,
   UserSessionGuard,

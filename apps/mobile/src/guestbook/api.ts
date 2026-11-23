@@ -4,11 +4,11 @@ import type {
   GuestbookPage,
   NeighborGuestbookPage,
 } from '@starlit-days/shared';
-import { request } from '../auth/api';
+import { apiPath, request } from '../auth/api';
 import { type RoomTarget, roomPath } from '../neighbors/api';
 
 const query = (before?: number) =>
-  before === undefined ? '' : `?before=${before}`;
+  before === undefined ? '' : apiPath`?before=${before}`;
 
 // 그 칸 이웃이 바뀌었거나, 열쇠의 이웃이 탈퇴했거나 어느 쪽이든 차단했으면 404다
 export function fetchGuestbook(
@@ -52,5 +52,5 @@ export function writeGuestbook(
 
 // 내가 쓴 글이나 내 방에 온 글을 지운다. 지울 수 없으면(이미 지운 글 등) 404다
 export function deleteGuestbookEntry(token: string, id: number): Promise<void> {
-  return request('DELETE', `/guestbook-entries/${id}`, { token });
+  return request('DELETE', apiPath`/guestbook-entries/${id}`, { token });
 }

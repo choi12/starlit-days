@@ -205,18 +205,18 @@ test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 이름표�
   await renderNeighbors();
   await screen.findByLabelText(count(1, 2));
 
-  const visits = screen.getAllByRole('button', { name: /이웃 방 구경하기/ });
-  expect(visits.map((button) => button.props.accessibilityLabel)).toEqual([
-    '1번째 이웃 방 구경하기, 불 켜짐',
-    '2번째 이웃 방 구경하기, 불 꺼짐',
+  const windows = screen.getAllByRole('button', { name: /번째 이웃 창문/ });
+  expect(windows.map((button) => button.props.accessibilityLabel)).toEqual([
+    '1번째 이웃 창문, 불 켜짐',
+    '2번째 이웃 창문, 불 꺼짐',
   ]);
   // 불은 그날 끝낸 할 일이 하나라도 있으면 켜진다
   await fireEvent.press(
-    screen.getByRole('button', { name: '1번째 이웃 방 구경하기, 불 켜짐' }),
+    screen.getByRole('button', { name: '1번째 이웃 창문, 불 켜짐' }),
   );
   expect(screen.getByText('오늘 끝낸 할 일이 있어요.')).toBeOnTheScreen();
   await fireEvent.press(
-    screen.getByRole('button', { name: '2번째 이웃 방 구경하기, 불 꺼짐' }),
+    screen.getByRole('button', { name: '2번째 이웃 창문, 불 꺼짐' }),
   );
   // 바로 가지 않고 이름표를 띄운다. 같은 창문을 다시 누르면 닫는다
   expect(mockRouter.push).not.toHaveBeenCalled();
@@ -224,6 +224,11 @@ test('받은 뒤 이웃이 사는 창문(켜짐·꺼짐)을 누르면 이름표�
     /이웃2의 방/,
   );
   expect(screen.getByText('아직 오늘 끝낸 할 일이 없어요.')).toBeOnTheScreen();
+  // 이름표가 내 창문에 걸쳐도 「놀러 가기」가 가려지지 않게 내 창문 버튼보다 뒤에(위에) 그린다
+  const scene = screen.getByTestId('building-mine').parent!.children;
+  expect(
+    scene.indexOf(screen.getByTestId('building-name-tag')),
+  ).toBeGreaterThan(scene.indexOf(screen.getByTestId('building-mine')));
   await fireEvent.press(
     screen.getByRole('button', { name: '이웃2의 방에 놀러 가기' }),
   );
@@ -241,7 +246,7 @@ test('받기 전에는 어느 창문도 누를 수 없다', async () => {
   serve(deferred().promise);
   await renderNeighbors();
 
-  expect(screen.queryByRole('button', { name: /이웃 방 구경하기/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /번째 이웃 창문/ })).toBeNull();
   expect(screen.queryByRole('button', { name: '내 방으로 가기' })).toBeNull();
 });
 

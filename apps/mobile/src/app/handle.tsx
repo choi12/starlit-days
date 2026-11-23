@@ -7,7 +7,7 @@ import {
 } from '@starlit-days/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
@@ -16,7 +16,7 @@ import { handleInputProps } from '../friends/handle-input';
 import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
-import { Text } from '../ui/text';
+import { Text, TextInput } from '../ui/text';
 
 const RULE = `영문·숫자·밑줄(_)로 ${HANDLE_MIN_LENGTH}~${HANDLE_MAX_LENGTH}자까지 지을 수 있어요.`;
 

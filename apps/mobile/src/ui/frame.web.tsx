@@ -3,7 +3,10 @@
 // 좁은 화면(휴대폰 브라우저)은 틀 없이 화면 전체다
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import {
   PHONE_BEZEL,
   PHONE_HEIGHT,
@@ -23,20 +26,33 @@ const BODY_HEIGHT = PHONE_HEIGHT + 2 * PHONE_BEZEL;
 // 줄여 보여도 앱은 늘 이 크기로 그린다
 const SCREEN = { width: PHONE_WIDTH, height: PHONE_HEIGHT };
 
+// 틀이 생기거나 없어져도(창 폭이 600을 넘나들게 바꿀 때) 앱을 다시 마운트하지 않게(쓰던 글·열린 창을 잃는다) 늘 같은 요소로 감싸고
+// 스타일과 값만 바꾼다
 export function Frame({ children }: { children: ReactNode }) {
   const scale = phoneScale(useWindowDimensions());
+  const insets = useSafeAreaInsets();
   // 고르기 창을 그릴 겹침 층. 화면 맨 위에 빈 채로 두어 누르기는 아래 화면으로 지나간다
   const [host, setHost] = useState<HTMLElement | null>(null);
-  if (scale === null) return children;
+  const framed = scale !== null;
   return (
-    <View style={local.outside}>
+    <View style={framed ? local.outside : local.fill}>
       {/* 줄인 몸체가 차지하는 자리. 몸체는 원래 크기로 그린 뒤 가운데를 기준으로 줄인다 */}
-      <View style={{ width: BODY_WIDTH * scale, height: BODY_HEIGHT * scale }}>
-        <View style={[local.body, { transform: [{ scale }] }]}>
-          <View style={local.screen}>
-            <SafeAreaInsetsContext.Provider value={PHONE_INSETS}>
-              <FrameSizeContext.Provider value={SCREEN}>
-                <OverlayHostContext.Provider value={host}>
+      <View
+        style={
+          framed
+            ? { width: BODY_WIDTH * scale, height: BODY_HEIGHT * scale }
+            : local.fill
+        }
+      >
+        <View
+          style={framed ? [local.body, { transform: [{ scale }] }] : local.fill}
+        >
+          <View style={framed ? local.screen : local.fill}>
+            <SafeAreaInsetsContext.Provider
+              value={framed ? PHONE_INSETS : insets}
+            >
+              <FrameSizeContext.Provider value={framed ? SCREEN : null}>
+                <OverlayHostContext.Provider value={framed ? host : null}>
                   {children}
                 </OverlayHostContext.Provider>
               </FrameSizeContext.Provider>
@@ -53,6 +69,9 @@ export function Frame({ children }: { children: ReactNode }) {
 }
 
 const local = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   outside: {
     flex: 1,
     alignItems: 'center',

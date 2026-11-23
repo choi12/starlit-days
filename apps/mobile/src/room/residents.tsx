@@ -31,29 +31,33 @@ const PET_REST = 7000;
 const PET_STEP = 2;
 const PET_STEP_MS = 130;
 
-// 펫이 한 자리에 쉬다가 다른 자리로 걸어가고, 닿으면 onArrive를 부른다. paused 동안은 쉬고, 풀리면 다시 14초 쉰다.
+// 펫이 한 자리에 쉬다가 다른 자리로 걸어가고, 닿으면 onArrive를 부른다. paused 동안(움직임을 멈춘 동안도)은 그 자리에 서 있고,
+// 풀리면 쉬던 중이면 다시 7초 쉬고 걷던 중이면 남은 걸음을 이어 간다.
 // spot은 지금 쉬는(또는 떠난) 자리, step은 걸어온 걸음 수(0이면 쉬는 중)
-function useWalk(
+export function useWalk(
   animate: boolean,
   steps: number,
   paused: boolean,
   onArrive: () => void,
 ) {
   const [walk, setWalk] = useState({ spot: 0, step: 0 });
+  // 멈췄다 풀려도 걷던 걸음부터 잇게 걸음 수를 효과 밖에 둔다(처음부터 걸으면 떠난 자리 근처로 순간 이동했다)
+  const walked = useRef(0);
   const arrive = useEffectEvent(onArrive);
   useEffect(() => {
     if (!animate || paused) return;
-    let step = 0;
-    let timer = setTimeout(function next() {
-      step = step < steps ? step + 1 : 0;
-      // 갱신 함수는 나중에 돌 수 있어서 지금 걸음 수를 잡아 둔다
-      const now = step;
-      setWalk(({ spot }) =>
-        now === 0 ? { spot: 1 - spot, step: now } : { spot, step: now },
-      );
-      if (step === 0) arrive();
-      timer = setTimeout(next, step === 0 ? PET_REST : PET_STEP_MS);
-    }, PET_REST);
+    let timer = setTimeout(
+      function next() {
+        const step = walked.current < steps ? walked.current + 1 : 0;
+        walked.current = step;
+        setWalk(({ spot }) =>
+          step === 0 ? { spot: 1 - spot, step } : { spot, step },
+        );
+        if (step === 0) arrive();
+        timer = setTimeout(next, step === 0 ? PET_REST : PET_STEP_MS);
+      },
+      walked.current === 0 ? PET_REST : PET_STEP_MS,
+    );
     return () => clearTimeout(timer);
   }, [animate, steps, paused]);
   return walk;
