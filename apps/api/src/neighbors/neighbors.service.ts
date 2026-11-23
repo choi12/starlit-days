@@ -5,15 +5,18 @@ import type { Building, NeighborWindow } from '@starlit-days/shared';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
-import { sameVillage } from '../demo/same-village.js';
+import { sameVillageAs } from '../demo/same-village.js';
 import { litToday } from '../todos/lit-today.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
-import { User } from '../users/user.entity.js';
+import { COMPLETED_INDEX, JOINED_INDEX, User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
 import { UserNeighbor } from './user-neighbor.entity.js';
 
 // 이 기간 안에 할 일을 끝냈거나(회원의 마지막으로 끝낸 시각) 가입한 회원이 이웃 후보다. 이웃이 이 기간을 넘기면 쉬는 이웃이라 바꾼다
 const ACTIVE_MS = 14 * 24 * 60 * 60_000;
+// 이웃 후보 번호를 먼저 뽑을 때 필요한 수보다 더 뽑는 수. 뽑은 회원 가운데 모습·닉네임이 없거나 차단·친구 사이라
+// 빠지는 회원이 있어도 필요한 수가 남게 한다
+const SAMPLE_SPARE = 40;
 
 type Placement = { slot: number; neighborId: number };
 
@@ -147,7 +150,9 @@ export class NeighborsService {
 
   // 나를 뺀 이웃 후보(모습과 닉네임이 있고, ACTIVE_MS 안에 할 일을 끝냈거나 가입한 회원)를 무작위로 limit명까지.
   // 어느 쪽이든 차단한 회원과 내 친구(건물에는 추천 이웃만 둔다)는 후보가 아니라서, 지금 이웃이면 쉬는 이웃처럼 빠진다.
-  // among을 주면 그 회원들 가운데서만, exclude를 주면 그 회원들을 빼고 고른다
+  // among을 주면 그 회원들 가운데서만, exclude를 주면 그 회원들을 빼고 고른다.
+  // among이 없으면 후보를 모두 확인하지 않게, 활동 회원 번호를 limit + SAMPLE_SPARE개 먼저 무작위로 뽑아 그 회원들만 확인한다.
+  // 뽑은 번호가 그보다 적으면 활동 회원을 모두 본 것이고, 확인에서 많이 빠져 모자라면 모든 후보에서 다시 고른다
   private async pick(
     manager: EntityManager,
     userId: number,
@@ -160,6 +165,56 @@ export class NeighborsService {
   ): Promise<number[]> {
     if (limit <= 0 || among?.length === 0) return [];
     const since = new Date(now.getTime() - ACTIVE_MS);
+    if (among) {
+      return this.candidates(manager, userId, since, { among, exclude, limit });
+    }
+    const size = limit + SAMPLE_SPARE;
+    const sample = await this.sample(manager, userId, since, exclude, size);
+    const picked = await this.candidates(manager, userId, since, {
+      among: sample,
+      limit,
+    });
+    if (picked.length === limit || sample.length < size) return picked;
+    return this.candidates(manager, userId, since, { exclude, limit });
+  }
+
+  // 나와 같은 마을의 활동 회원(since 뒤에 가입했거나 할 일을 끝낸 회원) 번호를 무작위로 size개까지. 활동 색인 둘의 범위만 읽는다.
+  // 두 칸의 OR로 쓰면 옵티마이저가 색인을 쓰지 않아 두 범위의 합(UNION)으로 쓰고, 마지막 체크 쪽 범위를 잘못 어림해
+  // 마을 앞부분만 쓰는 다른 색인을 고르므로 색인을 정해 준다
+  private async sample(
+    manager: EntityManager,
+    userId: number,
+    since: Date,
+    exclude: number[],
+    size: number,
+  ): Promise<number[]> {
+    const { villageId } = await manager.findOneOrFail(User, {
+      select: { id: true, villageId: true },
+      where: { id: userId },
+    });
+    const rows = await manager.query<{ id: number }[]>(
+      'SELECT `active`.`id` AS `id` FROM (' +
+        `SELECT \`id\` FROM \`users\` FORCE INDEX (\`${JOINED_INDEX}\`) WHERE \`village_id\` <=> ? AND \`created_at\` >= ? ` +
+        'UNION ' +
+        `SELECT \`id\` FROM \`users\` FORCE INDEX (\`${COMPLETED_INDEX}\`) WHERE \`village_id\` <=> ? AND \`last_completed_at\` >= ?` +
+        ') `active` WHERE `active`.`id` NOT IN (?) ORDER BY RAND() LIMIT ?',
+      [villageId, since, villageId, since, [userId, ...exclude], size],
+    );
+    return rows.map(({ id }) => id);
+  }
+
+  // pick의 후보 조건을 모두 확인하고 무작위로 limit명까지
+  private async candidates(
+    manager: EntityManager,
+    userId: number,
+    since: Date,
+    {
+      among,
+      exclude = [],
+      limit,
+    }: { among?: number[]; exclude?: number[]; limit: number },
+  ): Promise<number[]> {
+    if (among?.length === 0) return [];
     const query = manager
       .createQueryBuilder(UserAvatar, 'avatar')
       .innerJoin(User, 'user', 'user.id = avatar.userId')
@@ -167,7 +222,7 @@ export class NeighborsService {
       .where('avatar.userId <> :userId', { userId })
       .andWhere('user.nickname IS NOT NULL')
       .andWhere(`NOT ${blockedBetween('avatar.userId', ':userId')}`)
-      .andWhere(sameVillage('avatar.userId', ':userId'))
+      .andWhere(sameVillageAs('user.villageId', ':userId'))
       // 친구 사이는 양쪽에 줄이 있어 내 줄만 본다
       .andWhere(
         'NOT EXISTS (SELECT 1 FROM `friendships` `friendship` WHERE `friendship`.`user_id` = :userId AND `friendship`.`friend_id` = `avatar`.`user_id`)',
