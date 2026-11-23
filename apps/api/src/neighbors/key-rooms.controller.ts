@@ -14,17 +14,20 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type {
+  FriendRequestResult,
+  GuestbookEntryView,
+  NeighborGuestbookPage,
+  NeighborRoom,
+} from '@starlit-days/shared';
 import { guestbookPost } from '../guestbook/guestbook-body.js';
 import { parseBefore } from '../guestbook/guestbook.controller.js';
-import type { GuestbookEntryView } from '../guestbook/guestbook.service.js';
 import { ROOM_KEY_PATTERN } from '../users/user.entity.js';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
 import {
-  type NeighborGuestbookPage,
-  type NeighborRoom,
   NeighborRoomsService,
   type RoomRef,
 } from './neighbor-rooms.service.js';
@@ -67,7 +70,7 @@ export class KeyRoomsController {
   requestFriend(
     @CurrentUserId() userId: number,
     @Param('key') key: string,
-  ): Promise<{ status: 'sent' | 'friends' }> {
+  ): Promise<FriendRequestResult> {
     return this.rooms.requestFriend(userId, keyOf(key));
   }
 

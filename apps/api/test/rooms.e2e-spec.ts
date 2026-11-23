@@ -3,7 +3,12 @@
 // 산 아이템으로만 꾸민 방을 저장해 내 방에 담는지(꾸미지 않았으면 기본 꾸미기), 동시에 사도 보유 별보다 많이 쓰지 않는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { DEFAULT_ROOM_STYLE, type RoomStyle } from '@starlit-days/pixel-art';
+import {
+  DEFAULT_ROOM_STYLE,
+  type PlacedItem,
+  type RoomStyle,
+} from '@starlit-days/pixel-art';
+import type { MyRoom, TodoView } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -18,14 +23,11 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { MyRoom } from '../src/rooms/room.controller.js';
-import type { RoomItem } from '../src/rooms/rooms.service.js';
 import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
 import { UserRoomUnlock } from '../src/rooms/user-room-unlock.entity.js';
 import { addDays } from '../src/todos/days.js';
 import { TodoCompletion } from '../src/todos/todo-completion.entity.js';
 import { Todo } from '../src/todos/todo.entity.js';
-import type { TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 
@@ -143,7 +145,7 @@ describe('내 방', () => {
     return (await room(as)).stars;
   }
 
-  async function items(as = token): Promise<RoomItem[]> {
+  async function items(as = token): Promise<PlacedItem[]> {
     return (await room(as)).items;
   }
 

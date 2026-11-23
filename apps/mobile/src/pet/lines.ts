@@ -1,6 +1,6 @@
 // 펫이 말풍선으로 하는 말 목록과, 바로 앞에 고른 것을 피해 하나를 고르는 함수. 다정한 반말로 쓰고 네 펫이 같이 쓴다
 import { PET_KINDS, type PetKind } from '@starlit-days/pixel-art';
-import type { PetNames } from '../auth/api';
+import type { PetNames } from '@starlit-days/shared';
 
 // 말풍선 하나가 떠 있는 시간(ms). 이름을 묻는 말풍선만 누를 때까지 떠 있다
 export const BUBBLE_MS = 2600;

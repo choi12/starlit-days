@@ -16,6 +16,9 @@
     "typecheck": "tsc",
     "test": "node --test"
   },
+  "dependencies": {
+    "@starlit-days/pixel-art": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "26.6.6",
     "typescript": "6.0.3"

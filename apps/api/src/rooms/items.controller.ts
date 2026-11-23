@@ -11,6 +11,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { CollectedItemList } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseId } from '../common/page.js';
 import { parseBody } from '../common/parse-body.js';
@@ -18,7 +19,7 @@ import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { type CollectedItem, RoomsService } from './rooms.service.js';
+import { RoomsService } from './rooms.service.js';
 
 // 놓을 칸 번호(그 종류 칸의 0부터). null이면 방에서 뺀다. 종류마다 칸 수는 서비스가 본다
 const placeBody = z.strictObject({ slot: z.int().min(0).nullable() });
@@ -35,9 +36,7 @@ export class ItemsController {
   constructor(private readonly rooms: RoomsService) {}
 
   @Get()
-  async items(
-    @CurrentUserId() userId: number,
-  ): Promise<{ items: CollectedItem[] }> {
+  async items(@CurrentUserId() userId: number): Promise<CollectedItemList> {
     return { items: await this.rooms.items(userId) };
   }
 

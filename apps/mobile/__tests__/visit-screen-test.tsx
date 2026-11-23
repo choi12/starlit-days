@@ -11,10 +11,10 @@ import {
   type Avatar,
 } from '@starlit-days/pixel-art';
 import { StyleSheet, type ViewStyle } from 'react-native';
+import type { NeighborRoom } from '@starlit-days/shared';
 
 import KeyVisitScreen from '../src/app/rooms/[key]/index';
 import VisitScreen from '../src/app/visit/[slot]';
-import type { NeighborRoom } from '../src/neighbors/api';
 import { BUBBLE_MS, TAP_LINES } from '../src/pet/lines';
 import { fitScene } from '../src/room/scene';
 import { hudInset } from '../src/ui/hud';

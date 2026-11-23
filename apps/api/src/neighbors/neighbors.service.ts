@@ -1,6 +1,7 @@
 // 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는·차단한 이웃과 친구가 된 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { BUILDING_NEIGHBORS, type Avatar } from '@starlit-days/pixel-art';
+import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
+import type { Building, NeighborWindow } from '@starlit-days/shared';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { isDeadlock } from '../common/mysql-errors.js';
@@ -13,23 +14,6 @@ import { UserNeighbor } from './user-neighbor.entity.js';
 
 // 이 기간 안에 할 일을 끝냈거나(회원의 마지막으로 끝낸 시각) 가입한 회원이 이웃 후보다. 이웃이 이 기간을 넘기면 쉬는 이웃이라 바꾼다
 const ACTIVE_MS = 14 * 24 * 60 * 60_000;
-
-// 창문 하나. lit은 그 회원의 오늘(그 회원의 시간대·하루 시각으로 센 날) 날짜로 끝낸 할 일이 있는지다
-export type BuildingWindow = { lit: boolean };
-
-// 이웃 창문은 그 이웃의 지금 닉네임도 담는다(앱이 창문을 누르면 구경하기 전에 이름표로 보인다).
-// 닉네임이 없는 이웃은 볼 때 빠지지만 칸이 남는 동안을 위해 null일 수 있다
-// 이웃 창문을 누르면 이름표에 닉네임과 작은 모습을 보인다(이웃 방에 들어가면 보이는 것과 같다)
-export type NeighborWindow = BuildingWindow & {
-  nickname: string | null;
-  avatar: Avatar | null;
-};
-
-// neighbors는 칸 번호 순서의 이웃 창문이고 null은 빈 방이다. 이웃의 회원 번호는 주지 않는다
-export type Building = {
-  mine: BuildingWindow;
-  neighbors: (NeighborWindow | null)[];
-};
 
 type Placement = { slot: number; neighborId: number };
 

@@ -3,9 +3,9 @@
 // 「⋯」 메뉴로 차단하면 소식을 다시 받는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import type { News } from '@starlit-days/shared';
 
 import NewsScreen from '../src/app/news';
-import type { News } from '../src/news/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 

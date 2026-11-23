@@ -1,6 +1,10 @@
 // 회원이 다른 회원의 닉네임이나 방명록 글을 신고한 것과 관리자가 처리한 결과를 담는 reports 표.
 // 신고한 사람이나 신고당한 사람이 탈퇴해도 줄과 사본은 남고, 신고당한 사람이 탈퇴한 지 1년이 지나면 지운다
-import { GUESTBOOK_MAX_LENGTH, type ReportReason } from '@starlit-days/shared';
+import {
+  GUESTBOOK_MAX_LENGTH,
+  type ReportReason,
+  type ReportSource,
+} from '@starlit-days/shared';
 import { NAME_MAX_LENGTH } from '@starlit-days/pixel-art';
 import {
   Column,
@@ -13,9 +17,6 @@ import {
 } from 'typeorm';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { User } from '../users/user.entity.js';
-
-// 신고한 자리. room(이웃 방 주인, 건물 칸이나 방 열쇠로 연 방)과 cheer(소식의 응원한 이웃)는 닉네임 신고, guestbook은 방명록 글 신고다
-export type ReportSource = 'room' | 'guestbook' | 'cheer';
 
 // 처리할 신고 목록(closed_at이 빈 줄을 번호 순으로)과 처리한 신고 목록, 신고한 사람의 요청 제한 세기에 맞춘 색인이다
 @Entity('reports')

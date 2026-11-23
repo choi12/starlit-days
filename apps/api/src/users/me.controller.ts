@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { parseAvatar } from '@starlit-days/pixel-art';
-import { RULES_VERSION } from '@starlit-days/shared';
+import { type Me, RULES_VERSION } from '@starlit-days/shared';
 import { parseBody } from '../common/parse-body.js';
 import { hasBannedWord } from '../moderation/banned-words.js';
 import { daySettingsBody } from './day-settings.js';
@@ -26,7 +26,7 @@ import {
   CurrentUserId,
   UserSessionGuard,
 } from './user-session.guard.js';
-import { type Me, UsersService } from './users.service.js';
+import { UsersService } from './users.service.js';
 
 @Controller('me')
 @UseGuards(UserSessionGuard)

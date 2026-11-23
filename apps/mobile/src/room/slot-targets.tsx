@@ -7,8 +7,8 @@ import {
 } from '@starlit-days/pixel-art';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
+import type { CollectedItem } from '@starlit-days/shared';
 import { PixelArt } from '../ui/pixel-art';
-import type { CollectedItem } from './api';
 import { slotLabel } from './item-labels';
 import type { SceneFit } from './scene';
 import type { SlotTarget } from './slot-sheet';

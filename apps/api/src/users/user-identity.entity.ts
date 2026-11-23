@@ -1,9 +1,7 @@
 // 회원의 로그인 수단(구글 계정 등)을 담는 user_identities 표
+import type { IdentityProvider } from '@starlit-days/shared';
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { User } from './user.entity.js';
-
-// 애플 로그인은 iOS 출시 준비 때 더한다
-export type IdentityProvider = 'google';
 
 @Entity('user_identities')
 export class UserIdentity {

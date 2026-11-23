@@ -4,15 +4,15 @@
 // 방 주인은 받은 첫 쪽으로 본 시각을 남기고 화면이 다시 보이면 다시 받으며(손님은 다시 받지 않는다), 남의 글의 「⋯」 메뉴로 쓴 이웃을 차단하면 주인은 목록을 다시 받고 손님은 차단했다고만 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import type {
+  GuestbookEntryView,
+  GuestbookPage,
+  NeighborGuestbookPage,
+} from '@starlit-days/shared';
 
 import NeighborGuestbookScreen from '../src/app/guestbook/[slot]';
 import MyGuestbookScreen from '../src/app/guestbook/index';
 import KeyGuestbookScreen from '../src/app/rooms/[key]/guestbook';
-import type {
-  GuestbookEntry,
-  GuestbookPage,
-  NeighborGuestbookPage,
-} from '../src/guestbook/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 
@@ -51,7 +51,7 @@ const { router: mockRouter } = jest.requireMock<{
 const NOW = Date.parse('2026-11-18T03:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
-function entry(id: number, overrides: Partial<GuestbookEntry> = {}) {
+function entry(id: number, overrides: Partial<GuestbookEntryView> = {}) {
   return {
     id,
     avatar: { ...DEFAULT_AVATARS.f, pet: 'cat' },
@@ -62,7 +62,7 @@ function entry(id: number, overrides: Partial<GuestbookEntry> = {}) {
     createdAt: ago(5 * 60_000),
     mine: false,
     ...overrides,
-  } satisfies GuestbookEntry;
+  } satisfies GuestbookEntryView;
 }
 
 const PAGE: GuestbookPage = {
@@ -81,7 +81,7 @@ const PAGE: GuestbookPage = {
 type Reply =
   | GuestbookPage
   | NeighborGuestbookPage
-  | GuestbookEntry
+  | GuestbookEntryView
   | [number, string?]
   | null;
 // 요청마다 「메서드 경로」로 답을 찾고, 같은 요청의 답이 여럿이면 차례로 준다(마지막 답은 계속 준다).

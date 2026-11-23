@@ -3,17 +3,13 @@
 import {
   REPORT_REASON_LABELS,
   REPORT_REASONS,
+  type ReportCloseResponse,
+  type ReportDetail,
   type ReportReason,
   RULES,
 } from '@starlit-days/shared';
 import { Form, Link, redirect, useNavigation } from 'react-router';
-import {
-  ApiError,
-  errorMessage,
-  fetchReport,
-  postJson,
-  type ReportDetail,
-} from '../api';
+import { ApiError, errorMessage, fetchReport, postJson } from '../api';
 import { dateTime } from '../format';
 import { memberLabel, outcomeLabel, SOURCE_LABELS } from '../report-labels';
 import type { Route } from './+types/report';
@@ -43,7 +39,7 @@ export async function clientAction({
   const form = await request.formData();
   const nickname = form.get('removeNickname');
   try {
-    const { closedIds } = await postJson<{ closedIds: number[] }>(
+    const { closedIds } = await postJson<ReportCloseResponse>(
       `/reports/${params.id}/close`,
       {
         removeBody: form.get('removeBody') === 'on',

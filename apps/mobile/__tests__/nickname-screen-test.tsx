@@ -1,10 +1,10 @@
 // 닉네임 화면이 가입 흐름에서는 이용 규칙을 보여 주고 동의 체크 뒤 동의 → 닉네임 순서로 저장해 다음 화면으로 가고,
 // 규칙의 판이 바뀌면 지은 닉네임을 채워 다시 동의받고, 설정에서 열면 닉네임만 바꿔 뒤로 가며, 규칙에 맞지 않거나 서버가 받지 않으면 알리는지 확인하는 테스트
-import { RULES, RULES_VERSION } from '@starlit-days/shared';
+import { type Me, RULES, RULES_VERSION } from '@starlit-days/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import NicknameScreen from '../src/app/nickname';
-import { ApiError, type Me } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import type { AuthStatus } from '../src/auth/auth-context';
 import { SafeArea } from '../test-support/safe-area';
 

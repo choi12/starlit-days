@@ -4,7 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Avatar } from '@starlit-days/pixel-art';
+import type { News } from '@starlit-days/shared';
 import { DataSource, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
@@ -16,32 +16,6 @@ import { toAvatar } from '../users/users.service.js';
 
 // 소식은 방 주인의 오늘부터 이 날 수만큼(오늘 − 29일까지) 보이고, 그보다 지난 방문 기록·방명록 글은 지운다
 export const NEWS_DAYS = 30;
-
-// 응원한 이웃. 닉네임은 읽는 때의 것이고, 닉네임이 생기기 전에 응원하고 아직 짓지 않았으면 null이다.
-// id는 그 응원이 담긴 방문 줄 번호로, 차단할 때 회원 번호 대신 가리킨다. roomKey로 그 이웃의 방을 연다
-export type Cheerer = {
-  id: number;
-  avatar: Avatar;
-  nickname: string | null;
-  roomKey: string;
-};
-
-// 하루의 소식. visitors는 그날 놀러 온 이웃 수(응원·방명록을 남긴 이웃 포함), guestbook은 그날 받은 방명록 글 수(지운 글 빼고),
-// cheers는 응원한 이웃(늦게 응원한 순)이다
-export type NewsDay = {
-  day: string;
-  visitors: number;
-  guestbook: number;
-  cheers: Cheerer[];
-};
-
-// today는 방 주인의 오늘, days는 방문이 있었던 날만 최근 날부터다. 방 주인과 어느 쪽이든 차단한 회원의 방문·응원·글은 빠진다.
-// latest는 가장 늦은 방문·응원 시각이고, 앱이 소식을 본 뒤 이 값으로 본 시각을 남긴다. 새 방명록 글은 「방명록」 버튼의 점으로 따로 알려서 넣지 않는다
-export type News = {
-  today: string;
-  days: NewsDay[];
-  latest: Date | null;
-};
 
 // 방 주인과 어느 쪽이든 차단한 방문자의 줄을 뺀다
 const notBlockedVisit = `NOT ${blockedBetween('visit.ownerId', 'visit.visitorId')}`;
@@ -131,10 +105,13 @@ export class NewsService {
             : [];
         }),
       })),
-      latest: days.reduce<Date | null>(
-        (max, { latest }) => (max && max >= latest ? max : latest),
-        null,
-      ),
+      latest:
+        days
+          .reduce<Date | null>(
+            (max, { latest }) => (max && max >= latest ? max : latest),
+            null,
+          )
+          ?.toISOString() ?? null,
     };
   }
 

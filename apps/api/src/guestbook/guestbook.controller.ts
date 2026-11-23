@@ -13,6 +13,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { GuestbookPage } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseId } from '../common/page.js';
 import { parseBody } from '../common/parse-body.js';
@@ -20,7 +21,7 @@ import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { type GuestbookPage, GuestbookService } from './guestbook.service.js';
+import { GuestbookService } from './guestbook.service.js';
 
 // 받은 글의 createdAt(ISO 8601, UTC) 그대로다
 const seenBody = z.object({ latest: z.iso.datetime() });

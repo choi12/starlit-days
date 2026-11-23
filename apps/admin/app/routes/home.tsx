@@ -1,7 +1,7 @@
 // 관리자 첫 화면. 기간을 골라 채널별 세션·신청·전환율을 보고, 채널별 배포 링크를 만든다
-import { CHANNEL_LABELS } from '@starlit-days/shared';
+import { CHANNEL_LABELS, type ChannelStats } from '@starlit-days/shared';
 import { redirect } from 'react-router';
-import { ApiError, type ChannelStats, errorMessage, fetchStats } from '../api';
+import { ApiError, errorMessage, fetchStats } from '../api';
 import { ChannelLinks } from '../channel-links';
 import { count } from '../format';
 import { PeriodForm, periodLabel } from '../period-form';

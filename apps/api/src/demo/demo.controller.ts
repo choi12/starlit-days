@@ -1,6 +1,7 @@
 // 앱 웹 체험판의 「체험해 보기」 엔드포인트. 공개 api 주소의 /demo/…로 들어온다
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { DemoSession } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseBody } from '../common/parse-body.js';
 import { daySettingsBody } from '../users/day-settings.js';
@@ -18,7 +19,7 @@ export class DemoController {
   @Post('sessions')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
-  async start(@Body() body: unknown): Promise<{ token: string }> {
+  async start(@Body() body: unknown): Promise<DemoSession> {
     const { timeZone } = parseBody(startBody, body);
     return { token: await this.demo.start(timeZone) };
   }

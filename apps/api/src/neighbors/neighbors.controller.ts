@@ -7,15 +7,13 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import type { MyBuilding } from '@starlit-days/shared';
 import { FriendsService } from '../friends/friends.service.js';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { type Building, NeighborsService } from './neighbors.service.js';
-
-// 건물에는 본 적 없는 친구 소식(받은 신청, 내 신청을 받아 준 친구)이 있는지(friends)도 담는다. 「친구」 버튼의 점이다
-export type MyBuilding = Building & { friends: boolean };
+import { NeighborsService } from './neighbors.service.js';
 
 @Controller('me/neighbors')
 @UseGuards(UserSessionGuard)

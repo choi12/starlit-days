@@ -2,9 +2,10 @@
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus, Linking } from 'react-native';
+import type { Me } from '@starlit-days/shared';
 
 import SuspendedScreen from '../src/app/suspended';
-import { ApiError, type Me } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import { DialogHost } from '../src/ui/dialog';
 
 const mockSignOut = jest.fn();

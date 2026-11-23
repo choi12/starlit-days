@@ -426,6 +426,10 @@ importers:
         version: 6.0.3
 
   packages/shared:
+    dependencies:
+      '@starlit-days/pixel-art':
+        specifier: workspace:*
+        version: link:../pixel-art
     devDependencies:
       '@types/node':
         specifier: 26.6.6

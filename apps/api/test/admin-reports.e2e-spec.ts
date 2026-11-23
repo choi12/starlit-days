@@ -2,6 +2,7 @@
 // 같은 대상의 처리할 신고 같이 닫기, 바뀐 상태면 409)와 그 접속기록을 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import type { ReportSource } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdminAccessLog } from '../src/access-logs/admin-access-log.entity.js';
@@ -10,7 +11,7 @@ import { AdminSessionsService } from '../src/admin-auth/admin-sessions.service.j
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { GuestbookEntry } from '../src/guestbook/guestbook-entry.entity.js';
-import { Report, type ReportSource } from '../src/reports/report.entity.js';
+import { Report } from '../src/reports/report.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 
 const SESSION = '__Host-admin_session';

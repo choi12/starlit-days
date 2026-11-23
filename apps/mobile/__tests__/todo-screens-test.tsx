@@ -1,10 +1,10 @@
 // 홈이 받은 목록을 만들기·고치기 화면이 같이 쓰는지(로그아웃하면 비우기, 처음 연 할 일 붙잡기, 없으면 홈으로)를 확인하는 테스트
 import { act, render, screen } from '@testing-library/react-native';
 import { createRef, useImperativeHandle } from 'react';
+import type { TodoDay } from '@starlit-days/shared';
 
 import EditTodoScreen from '../src/app/todos/[id]';
 import NewTodoScreen from '../src/app/todos/new';
-import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider, useTodoDay } from '../src/todos/todo-day-context';
 import { SafeArea } from '../test-support/safe-area';
 

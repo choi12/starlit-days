@@ -2,7 +2,11 @@
 // 체크하면 펫이 잠깐 나와 한마디 하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS, type Avatar } from '@starlit-days/pixel-art';
-import { DAILY_STAR_CAP } from '@starlit-days/shared';
+import {
+  DAILY_STAR_CAP,
+  type PetNames,
+  type TodoDay,
+} from '@starlit-days/shared';
 import {
   AccessibilityInfo,
   AppState,
@@ -12,8 +16,6 @@ import {
 } from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/todos';
-import type { PetNames } from '../src/auth/api';
-import type { TodoDay } from '../src/todos/api';
 import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';

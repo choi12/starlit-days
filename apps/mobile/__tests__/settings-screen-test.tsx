@@ -2,9 +2,10 @@
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
+import type { Me } from '@starlit-days/shared';
 
 import SettingsScreen from '../src/app/(tabs)/settings';
-import { ApiError, type Me } from '../src/auth/api';
+import { ApiError } from '../src/auth/api';
 import { momentLabel } from '../src/auth/suspension';
 import { DialogHost } from '../src/ui/dialog';
 import { SafeArea } from '../test-support/safe-area';

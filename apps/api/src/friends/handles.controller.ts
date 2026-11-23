@@ -7,12 +7,12 @@ import {
   Param,
   UseGuards,
 } from '@nestjs/common';
-import { normalizeHandle } from '@starlit-days/shared';
+import { type HandleMatch, normalizeHandle } from '@starlit-days/shared';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { FriendsService, type HandleMatch } from './friends.service.js';
+import { FriendsService } from './friends.service.js';
 
 @Controller('handles')
 @UseGuards(UserSessionGuard)

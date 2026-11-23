@@ -2,6 +2,7 @@
 // 두는지, 칸 번호·다른 회원·한 번짜리 할 일을 막는지, 자란 날 없이 지운 할 일의 물건은 같이 없어지고 지운 습관의 물건은 버릴 수 있는지 확인한다
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import type { CollectedItem, Room, TodoView } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -16,8 +17,6 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { CollectedItem, Room } from '../src/rooms/rooms.service.js';
-import type { TodoView } from '../src/todos/todos.service.js';
 import { UserSession } from '../src/users/user-session.entity.js';
 import { newHandle, newRoomKey, User } from '../src/users/user.entity.js';
 

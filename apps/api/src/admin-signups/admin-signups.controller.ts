@@ -14,6 +14,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type {
+  Page,
+  SignupListRow,
+  SignupResponse,
+  SignupSearchResponse,
+} from '@starlit-days/shared';
 import { z } from 'zod';
 import {
   AdminSessionGuard,
@@ -25,8 +31,6 @@ import { parseId, parsePage } from '../common/page.js';
 import {
   AdminSignupsService,
   SIGNUP_PAGE_SIZE,
-  type SignupDetail,
-  type SignupListRow,
 } from './admin-signups.service.js';
 
 // 주소는 주소창·접속 기록에 남지 않게 쿼리가 아니라 본문으로 받는다
@@ -48,12 +52,7 @@ export class AdminSignupsController {
     @Query() query: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{
-    rows: SignupListRow[];
-    total: number;
-    page: number;
-    pageSize: number;
-  }> {
+  ): Promise<Page<SignupListRow>> {
     const page = parsePage(query);
     if (page === null) throw new BadRequestException({ error: 'invalid-page' });
     const result = await this.signups.list(page, { admin, ip });
@@ -67,7 +66,7 @@ export class AdminSignupsController {
     @Body() body: unknown,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{ signup: SignupDetail | null }> {
+  ): Promise<SignupSearchResponse> {
     const parsed = searchBody.safeParse(body);
     if (!parsed.success)
       throw new BadRequestException({ error: 'invalid-body' });
@@ -82,7 +81,7 @@ export class AdminSignupsController {
     @Param('id') id: string,
     @CurrentAdmin() admin: SessionAdmin,
     @Ip() ip: string,
-  ): Promise<{ signup: SignupDetail }> {
+  ): Promise<SignupResponse> {
     const signup = await this.signups.unsubscribe(idOf(id), { admin, ip });
     if (!signup) throw new NotFoundException({ error: 'not-found' });
     return { signup };

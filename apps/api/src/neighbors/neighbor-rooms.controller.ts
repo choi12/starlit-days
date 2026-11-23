@@ -14,18 +14,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
+import type {
+  FriendRequestResult,
+  GuestbookEntryView,
+  NeighborGuestbookPage,
+  NeighborRoom,
+} from '@starlit-days/shared';
 import { guestbookPost } from '../guestbook/guestbook-body.js';
 import { parseBefore } from '../guestbook/guestbook.controller.js';
-import type { GuestbookEntryView } from '../guestbook/guestbook.service.js';
 import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import {
-  type NeighborGuestbookPage,
-  type NeighborRoom,
-  NeighborRoomsService,
-} from './neighbor-rooms.service.js';
+import { NeighborRoomsService } from './neighbor-rooms.service.js';
 
 // 칸 번호는 0부터 BUILDING_NEIGHBORS - 1까지다. 아니면 그런 이웃 방이 없다
 function slotOf(value: string): number {
@@ -66,7 +67,7 @@ export class NeighborRoomsController {
   requestFriend(
     @CurrentUserId() userId: number,
     @Param('slot') slot: string,
-  ): Promise<{ status: 'sent' | 'friends' }> {
+  ): Promise<FriendRequestResult> {
     return this.rooms.requestFriend(userId, { slot: slotOf(slot) });
   }
 

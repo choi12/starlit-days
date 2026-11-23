@@ -1,26 +1,11 @@
 // 방명록 api(이웃 방·내 방의 글 목록 받기, 내 방명록 본 시각 남기기, 이웃 방에 글 남기기, 글 지우기)를 부른다
-import type { Avatar } from '@starlit-days/pixel-art';
+import type {
+  GuestbookEntryView,
+  GuestbookPage,
+  NeighborGuestbookPage,
+} from '@starlit-days/shared';
 import { request } from '../auth/api';
 import { type RoomTarget, roomPath } from '../neighbors/api';
-
-// 글 한 줄. 쓴 사람의 모습·닉네임(받는 때의 것)·방 열쇠(그 사람 방을 연다)와 친구가 남긴 비밀글인지(secret), 내가 쓴 글인지(mine)다.
-// 비밀글의 글(body)은 방 주인과 쓴 사람만 받고 다른 사람에게는 null이다. 쓴 때는 ISO 8601이다
-export type GuestbookEntry = {
-  id: number;
-  avatar: Avatar;
-  nickname: string | null;
-  roomKey: string;
-  body: string | null;
-  secret: boolean;
-  createdAt: string;
-  mine: boolean;
-};
-
-// 늦게 쓴 글부터 50개씩이다. more가 true면 마지막 글 번호를 before로 넘겨 그 앞의 글을 받는다
-export type GuestbookPage = { entries: GuestbookEntry[]; more: boolean };
-
-// 이웃 방의 방명록에는 나와 방 주인이 친구인지(friend, 비밀글을 남길 수 있는지)가 있다
-export type NeighborGuestbookPage = GuestbookPage & { friend: boolean };
 
 const query = (before?: number) =>
   before === undefined ? '' : `?before=${before}`;
@@ -58,7 +43,7 @@ export function writeGuestbook(
   room: RoomTarget,
   body: string,
   secret: boolean,
-): Promise<GuestbookEntry> {
+): Promise<GuestbookEntryView> {
   return request('POST', `${roomPath(room)}/guestbook`, {
     token,
     body: { body, secret },

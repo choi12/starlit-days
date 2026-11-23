@@ -1,5 +1,14 @@
 // 신청 명단. 가린 목록으로 신청이 들어오는지 보고, 요청 메일을 보낸 주소로 한 건을 찾아 열람·소식 수신 끊기·삭제를 처리한다
-import { CHANNEL_LABELS, channelOf, GOAL_LABELS } from '@starlit-days/shared';
+import {
+  CHANNEL_LABELS,
+  channelOf,
+  GOAL_LABELS,
+  type Page,
+  type SignupDetail,
+  type SignupListRow,
+  type SignupResponse,
+  type SignupSearchResponse,
+} from '@starlit-days/shared';
 import { useState } from 'react';
 import {
   Form,
@@ -12,10 +21,7 @@ import {
   deleteRequest,
   errorMessage,
   fetchSignups,
-  type Page,
   postJson,
-  type SignupDetail,
-  type SignupListRow,
 } from '../api';
 import { count, dateTime } from '../format';
 import { Pager } from '../pager';
@@ -50,7 +56,7 @@ export async function clientAction({
   const id = String(form.get('id'));
   try {
     if (intent === 'unsubscribe') {
-      const { signup } = await postJson<{ signup: SignupDetail }>(
+      const { signup } = await postJson<SignupResponse>(
         `/signups/${id}/unsubscribe`,
       );
       return {
@@ -67,10 +73,9 @@ export async function clientAction({
         error: null,
       };
     }
-    const { signup } = await postJson<{ signup: SignupDetail | null }>(
-      '/signups/search',
-      { email: String(form.get('email') ?? '') },
-    );
+    const { signup } = await postJson<SignupSearchResponse>('/signups/search', {
+      email: String(form.get('email') ?? ''),
+    });
     return {
       signup,
       message: signup ? null : '이 주소로 신청한 기록이 없습니다.',

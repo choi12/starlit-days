@@ -19,7 +19,11 @@ import {
   type PlacedItem,
   type RoomStyle,
 } from '@starlit-days/pixel-art';
-import { DAILY_STAR_CAP } from '@starlit-days/shared';
+import {
+  type CollectedItem,
+  DAILY_STAR_CAP,
+  type MyRoom,
+} from '@starlit-days/shared';
 import { router, useIsFocused, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -75,7 +79,7 @@ const NO_ITEMS: PlacedItem[] = [];
 export default function RoomScreen() {
   const { me, reloadMe, withSession, savePetName } = useAuth();
   const [, setFriendNews] = useFriendNews();
-  const [room, setRoom] = useState<api.Room | null>(null);
+  const [room, setRoom] = useState<MyRoom | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
   const [editing, setEditing] = useState(false);
@@ -89,7 +93,7 @@ export default function RoomScreen() {
   const [styleDraft, setStyleDraft] = useState<RoomStyle | null>(null);
   const [buying, setBuying] = useState(false);
   const [styleError, setStyleError] = useState<string | null>(null);
-  const [items, setItems] = useState<api.CollectedItem[] | null>(null);
+  const [items, setItems] = useState<CollectedItem[] | null>(null);
   const [target, setTarget] = useState<SlotTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
@@ -133,7 +137,7 @@ export default function RoomScreen() {
     [width, height, inset],
   );
 
-  async function fetchRoom(): Promise<api.Room> {
+  async function fetchRoom(): Promise<MyRoom> {
     // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다
     if (!me) await reloadMe();
     return withSession(api.fetchRoom);
@@ -267,7 +271,7 @@ export default function RoomScreen() {
   }
 
   // 놓거나 빼면 창을 닫고 방과 모은 물건을 다시 받는다
-  async function place(item: api.CollectedItem, slot: number | null) {
+  async function place(item: CollectedItem, slot: number | null) {
     setBusy(true);
     setSheetError(null);
     try {

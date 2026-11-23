@@ -11,6 +11,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import type { BlockList } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseId } from '../common/page.js';
 import { parseBody } from '../common/parse-body.js';
@@ -18,7 +19,7 @@ import {
   CurrentUserId,
   UserSessionGuard,
 } from '../users/user-session.guard.js';
-import { type BlockedMember, BlocksService } from './blocks.service.js';
+import { BlocksService } from './blocks.service.js';
 import { type MemberTarget, targetFields } from './member-target.js';
 
 // 넷 가운데 하나만 보낸다
@@ -42,9 +43,7 @@ export class BlocksController {
   }
 
   @Get()
-  async list(
-    @CurrentUserId() userId: number,
-  ): Promise<{ blocks: BlockedMember[] }> {
+  async list(@CurrentUserId() userId: number): Promise<BlockList> {
     return { blocks: await this.blocks.list(userId) };
   }
 

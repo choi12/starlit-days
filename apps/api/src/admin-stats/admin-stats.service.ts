@@ -5,7 +5,7 @@ import type { ObjectLiteral, Repository } from 'typeorm';
 import { Signup } from '../signups/signup.entity.js';
 import { Visit } from '../visits/visit.entity.js';
 import {
-  type ChannelStats,
+  type ChannelCounts,
   type SourceCount,
   tallyChannels,
 } from './channel-stats.js';
@@ -18,7 +18,7 @@ export class AdminStatsService {
     @InjectRepository(Signup) private readonly signups: Repository<Signup>,
   ) {}
 
-  async channelStats(range: TimeRange): Promise<ChannelStats> {
+  async channelStats(range: TimeRange): Promise<ChannelCounts> {
     const [visits, signups] = await Promise.all([
       countBySource(this.visits, range),
       countBySource(this.signups, range),

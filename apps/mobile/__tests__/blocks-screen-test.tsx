@@ -2,9 +2,9 @@
 // 풀지 못하거나 받지 못하면 알리는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
+import type { BlockedMember } from '@starlit-days/shared';
 
 import BlocksScreen from '../src/app/blocks';
-import type { BlockedMember } from '../src/blocks/api';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
 

@@ -1,7 +1,7 @@
 // 관리자 접속기록을 남기고 기간별로 읽는다(개인정보의 안전성 확보조치 기준 제8조)
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { AccessAction } from '@starlit-days/shared';
+import type { AccessAction, AccessLogRow } from '@starlit-days/shared';
 import type { EntityManager, Repository } from 'typeorm';
 import type { SessionAdmin } from '../admin-auth/admin-sessions.service.js';
 import type { TimeRange } from '../admin-stats/date-range.js';
@@ -20,17 +20,6 @@ export type AccessEntry = {
 
 // 접속기록의 누가·어디서
 export type Actor = Pick<AccessEntry, 'admin' | 'ip'>;
-
-export type AccessLogRow = {
-  id: string;
-  createdAt: string;
-  adminName: string;
-  ip: string;
-  action: string;
-  detail: string | null;
-  signupIds: number[];
-  userIds: number[];
-};
 
 @Injectable()
 export class AccessLogsService {

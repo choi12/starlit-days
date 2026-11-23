@@ -9,6 +9,7 @@ import {
   DEFAULT_ROOM_STYLE,
   type RoomStyle,
 } from '@starlit-days/pixel-art';
+import type { NeighborRoom } from '@starlit-days/shared';
 import { DataSource, type Repository } from 'typeorm';
 import {
   afterAll,
@@ -23,7 +24,6 @@ import {
 import { nodeAdapterOptions, setupApp } from '../src/app-setup.js';
 import { AppModule } from '../src/app.module.js';
 import { hashToken, newToken } from '../src/common/tokens.js';
-import type { NeighborRoom } from '../src/neighbors/neighbor-rooms.service.js';
 import { RoomVisit } from '../src/neighbors/room-visit.entity.js';
 import { UserNeighbor } from '../src/neighbors/user-neighbor.entity.js';
 import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';

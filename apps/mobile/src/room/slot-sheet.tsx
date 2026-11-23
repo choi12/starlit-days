@@ -1,10 +1,10 @@
 // 꾸미기 상태에서 방의 칸을 눌렀을 때 그 칸에 놓을 물건을 고르는 창. 놓인 칸이면 비워 둘 수도 있다
 import type { RoomItemKind } from '@starlit-days/pixel-art';
 import { Pressable, StyleSheet } from 'react-native';
+import type { CollectedItem } from '@starlit-days/shared';
 import { Sheet } from '../ui/sheet';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
-import type { CollectedItem } from './api';
 import { slotLabel } from './item-labels';
 import { ItemRow } from './item-row';
 

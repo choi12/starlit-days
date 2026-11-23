@@ -4,9 +4,9 @@
 // 핸들 검색 칸이 정확히 같은 핸들의 회원을 찾아 그 방을 열고 찾지 못하면 알리는지 확인하는 테스트
 import { DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { Friends, HandleMatch } from '@starlit-days/shared';
 
 import FriendsScreen from '../src/app/(tabs)/friends';
-import type { Friends, HandleMatch } from '../src/friends/api';
 import {
   FriendNewsProvider,
   useFriendNews,

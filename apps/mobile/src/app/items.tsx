@@ -8,6 +8,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { CollectedItem } from '@starlit-days/shared';
 import { isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
@@ -26,10 +27,7 @@ import { Text } from '../ui/text';
 // 방에 넣는 버튼(놓기·바꾸기)은 채운 버튼으로, 빼기는 테두리만 있는 버튼으로 그려 구분한다
 type Move = { label: string; slot: number | null | 'choose' };
 
-function moveOf(
-  item: api.CollectedItem,
-  all: readonly api.CollectedItem[],
-): Move {
+function moveOf(item: CollectedItem, all: readonly CollectedItem[]): Move {
   if (item.slot !== null) return { label: '빼기', slot: null };
   const free = freeSlot(item.kind, all);
   if (free !== null) return { label: '놓기', slot: free };
@@ -43,12 +41,12 @@ export default function ItemsScreen() {
   const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const [items, setItems] = useState<api.CollectedItem[] | null>(null);
+  const [items, setItems] = useState<CollectedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 서버에 보내는 중인 물건. 그 줄의 버튼만 흐리게 하고, 끝날 때까지 다른 버튼도 받지 않는다
   const [pending, setPending] = useState<number | null>(null);
   // 칸이 둘 이상인데 다 찬 종류에서 「바꾸기」를 누른 물건. 어느 칸과 바꿀지 창에서 고른다
-  const [swapping, setSwapping] = useState<api.CollectedItem | null>(null);
+  const [swapping, setSwapping] = useState<CollectedItem | null>(null);
   // 늦게 온 앞 응답을 버린다
   const latest = useRef(0);
 
@@ -77,7 +75,7 @@ export default function ItemsScreen() {
   }, [focused]);
 
   // slot이 null이면 뺀다. 그 칸에 다른 물건이 있으면 서버가 맞바꾼다
-  async function place(item: api.CollectedItem, slot: number | null) {
+  async function place(item: CollectedItem, slot: number | null) {
     setPending(item.id);
     setError(null);
     setSwapping(null);
@@ -92,7 +90,7 @@ export default function ItemsScreen() {
   }
 
   // 지운 습관의 물건을 확인 창을 거쳐 버린다
-  async function discard(item: api.CollectedItem) {
+  async function discard(item: CollectedItem) {
     const ok = await confirm(
       '물건을 버릴까요?',
       '버린 물건은 되돌릴 수 없어요. 받은 별은 그대로예요.',

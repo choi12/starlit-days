@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { TodoView } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
@@ -38,7 +39,7 @@ const KINDS: { key: Kind; label: string }[] = [
   { key: 'weekly', label: '매주' },
 ];
 
-function kindOf(todo: api.Todo): Kind {
+function kindOf(todo: TodoView): Kind {
   if (todo.weekdays === null) return 'once';
   return todo.weekdays.length === ALL_WEEKDAYS.length ? 'daily' : 'weekly';
 }
@@ -57,7 +58,7 @@ type Props = {
   // 서버가 센 회원의 오늘. 한 번짜리 날짜는 오늘부터 고른다
   today: string;
   // null이면 새 할 일이다
-  todo: api.Todo | null;
+  todo: TodoView | null;
 };
 
 export function TodoForm({ today, todo }: Props) {

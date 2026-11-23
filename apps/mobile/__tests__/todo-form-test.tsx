@@ -1,7 +1,7 @@
 // 할 일 만들기·고치기 입력(제목 검사, 한 번·매일·매주와 요일, 키울 물건, 달력, 종류 고정, 끝낸 할 일의 날짜, 지우기)을 확인하는 테스트
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { TodoView } from '@starlit-days/shared';
 
-import type { Todo } from '../src/todos/api';
 import { TodoForm } from '../src/todos/todo-form';
 import { mockApi } from '../test-support/mock-api';
 import { SafeArea } from '../test-support/safe-area';
@@ -29,7 +29,7 @@ jest.mock('../src/ui/confirm', () => ({
 
 // 2026-11-18(수)이 오늘이다
 const TODAY = '2026-11-18';
-const BANK: Todo = {
+const BANK: TodoView = {
   id: 2,
   title: '은행 가기',
   date: '2026-11-20',
@@ -39,7 +39,7 @@ const BANK: Todo = {
   sameDay: false,
   star: false,
 };
-const GYM: Todo = {
+const GYM: TodoView = {
   id: 3,
   title: '운동',
   date: '2026-11-16',
@@ -51,7 +51,7 @@ const GYM: Todo = {
 };
 const ITEMS = ['화분', '액자', '책장', '운동화', '편지함'];
 
-async function renderForm(todo: Todo | null) {
+async function renderForm(todo: TodoView | null) {
   await render(
     <SafeArea>
       <TodoForm today={TODAY} todo={todo} />
