@@ -12,6 +12,7 @@ export type * from './api/todos.ts';
 export * from './channels.ts';
 export * from './guestbook.ts';
 export * from './handle.ts';
+export * from './room-key.ts';
 export * from './rules.ts';
 export * from './signup.ts';
 export * from './stars.ts';

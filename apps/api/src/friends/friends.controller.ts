@@ -13,11 +13,10 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import type { Friends } from '@starlit-days/shared';
+import { type Friends, ROOM_KEY_PATTERN } from '@starlit-days/shared';
 import { z } from 'zod';
 import { parseId } from '../common/page.js';
 import { parseBody } from '../common/parse-body.js';
-import { ROOM_KEY_PATTERN } from '../users/user.entity.js';
 import {
   CurrentUserId,
   UserSessionGuard,
