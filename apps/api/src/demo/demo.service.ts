@@ -1,13 +1,7 @@
 // 웹 체험판의 「체험해 보기」로 방문자만의 체험 마을(저마다 꾸민 방의 시연 이웃과 미리 채운 기록)과 방문자 세션을 만들고, 지난 마을을 지운다
-import {
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, type EntityManager, MoreThan } from 'typeorm';
+import { DataSource, type EntityManager, LessThanOrEqual } from 'typeorm';
 import type { Env } from '../config/env.js';
 import { Friendship } from '../friends/friendship.entity.js';
 import { FriendRequest } from '../friends/friend-request.entity.js';
@@ -23,9 +17,9 @@ import { newHandle, newRoomKey, User } from '../users/user.entity.js';
 import { DEMO_VILLAGE_MS, DemoVillage } from './demo-village.entity.js';
 import { type PlannedTodo, planVillage } from './village-plan.js';
 
-const DAY_MS = 24 * 60 * 60_000;
-// 서버 전체에서 24시간 동안 만들 수 있는 마을 수. 마을 하나는 몇백 줄이라 7일 동안 가득 차도 140만 줄 안쪽이다
-export const DEMO_DAILY_VILLAGES = 200;
+// 한꺼번에 두는 마을 수. 마을 하나는 몇백 줄이라 가득 차도 140만 줄 안쪽이다.
+// 차면 가장 오래된 마을부터 지우고 만들어서, 누가 마을을 잔뜩 만들어도 「체험해 보기」가 막히지 않는다(대신 오래된 마을이 7일보다 일찍 지워진다)
+export const DEMO_VILLAGE_LIMIT = 1_400;
 
 @Injectable()
 export class DemoService {
@@ -43,14 +37,7 @@ export class DemoService {
     if (!this.config.get('DEMO_ENABLED', { infer: true }))
       throw new NotFoundException({ error: 'not-found' });
     const now = new Date();
-    const recent = await this.dataSource.manager.countBy(DemoVillage, {
-      createdAt: MoreThan(new Date(now.getTime() - DAY_MS)),
-    });
-    if (recent >= DEMO_DAILY_VILLAGES)
-      throw new HttpException(
-        { error: 'demo-busy' },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+    await this.makeRoom();
     const { villageId, token } = await this.dataSource.transaction((manager) =>
       this.build(manager, now, timeZone),
     );
@@ -68,6 +55,20 @@ export class DemoService {
         before: new Date(now.getTime() - DEMO_VILLAGE_MS),
       })
       .execute();
+  }
+
+  // 마을이 상한만큼 있으면 새 마을 하나가 들어갈 자리만 남기고 가장 오래된 마을부터 지운다(번호 순이 만든 순이다)
+  private async makeRoom(): Promise<void> {
+    const { manager } = this.dataSource;
+    const [edge] = await manager.find(DemoVillage, {
+      select: { id: true },
+      order: { id: 'DESC' },
+      skip: DEMO_VILLAGE_LIMIT - 1,
+      take: 1,
+    });
+    if (!edge) return;
+    await manager.delete(DemoVillage, { id: LessThanOrEqual(edge.id) });
+    this.logger.warn(`체험 마을이 가득 차 ${edge.id}번까지 지웠다`);
   }
 
   private async build(

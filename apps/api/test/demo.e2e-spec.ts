@@ -1,5 +1,5 @@
 // 실제 MySQL로 웹 체험판의 「체험해 보기」가 방문자만의 체험 마을(저마다 꾸민 방의 시연 이웃과 2주치 기록)을 만들고, 마을끼리·실제 회원과
-// 서로 만나지 않으며, 7일 지난 마을을 지우고, 설정과 횟수 제한을 지키는 것을 확인한다
+// 서로 만나지 않으며, 7일 지난 마을과 상한을 넘는 오래된 마을을 지우고, 설정과 횟수 제한을 지키는 것을 확인한다
 import { ConfigService } from '@nestjs/config';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import {
@@ -25,7 +25,7 @@ import {
   DEMO_VILLAGE_MS,
   DemoVillage,
 } from '../src/demo/demo-village.entity.js';
-import { DEMO_DAILY_VILLAGES } from '../src/demo/demo.service.js';
+import { DEMO_VILLAGE_LIMIT } from '../src/demo/demo.service.js';
 import { FRIEND_SECRET_LINE, VISITOR_TODOS } from '../src/demo/village-plan.js';
 import { Report } from '../src/reports/report.entity.js';
 import { UserRoomStyle } from '../src/rooms/user-room-style.entity.js';
@@ -41,7 +41,6 @@ import {
 import { insertAvatar, insertSession, insertUser } from './support/members.js';
 
 const CAT_GIRL: Avatar = { ...DEFAULT_AVATARS.f, pet: 'cat' };
-const DAY_MS = 24 * 60 * 60_000;
 
 describe('체험 마을', () => {
   let app: NestNodeApplication;
@@ -449,19 +448,21 @@ describe('체험 마을', () => {
     expect(await villages.count()).toBe(0);
   });
 
-  it('24시간 동안 만든 마을이 한도에 차면 429 demo-busy다', async () => {
-    const now = new Date();
+  it('마을이 상한만큼 있으면 가장 오래된 마을과 그 회원을 지우고 새 마을을 만든다', async () => {
+    const first = (await start()).json<{ token: string }>().token;
+    const second = (await start()).json<{ token: string }>().token;
     await villages.insert(
-      Array.from({ length: DEMO_DAILY_VILLAGES }, (_, i) => ({
-        createdAt: new Date(now.getTime() - i * 60_000),
+      Array.from({ length: DEMO_VILLAGE_LIMIT - 2 }, () => ({
+        createdAt: new Date(),
       })),
     );
     const res = await start();
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ error: 'demo-busy' });
-    // 하루가 지난 마을은 세지 않는다
-    await setVillageTimes(new Date(now.getTime() - DAY_MS - 1000));
-    expect((await start()).statusCode).toBe(200);
+    expect(res.statusCode).toBe(200);
+    expect(await villages.count()).toBe(DEMO_VILLAGE_LIMIT);
+    expect((await call('GET', '/me', first)).statusCode).toBe(401);
+    expect((await call('GET', '/me', second)).statusCode).toBe(200);
+    const { token } = res.json<{ token: string }>();
+    expect((await call('GET', '/me', token)).statusCode).toBe(200);
   });
 
   it('IP 하나는 1시간에 10번까지 만든다', async () => {

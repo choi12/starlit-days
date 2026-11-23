@@ -9,7 +9,7 @@ export class DemoVillage {
   @PrimaryGeneratedColumn({ unsigned: true })
   id!: number;
 
-  // 만든 때. 지난 마을 지우기와 24시간 동안 만든 마을 수 세기에 쓴다
+  // 만든 때. 7일 지난 마을을 지울 때 이 칸으로 찾는다
   @Index()
   @Column({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt!: Date;
