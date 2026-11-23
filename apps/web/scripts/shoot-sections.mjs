@@ -1,6 +1,6 @@
 // 첫 화면부터 바닥글까지 섹션마다 한 화면씩 찍는 점검 (인자: 출력 폴더, 폭, 높이, 파일 앞글자 · 개발 서버가 떠 있어야 함)
 import { spawn } from 'node:child_process';
-import { writeFile, mkdtemp, mkdir } from 'node:fs/promises';
+import { writeFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const CHROME =
@@ -22,10 +22,14 @@ const chrome = spawn(
     '--remote-debugging-port=9335',
     `--user-data-dir=${prof}`,
     '--no-first-run',
+    // 맥 Chrome은 켤 때마다 앱 전체를 복제하고, 신호로 끄면 그 복제본이 재부팅 전까지 남는다
+    '--disable-features=MacAppCodeSignClone',
     'about:blank',
   ],
   { stdio: 'ignore' },
 );
+// 스크립트가 도중에 죽어도 Chrome을 남기지 않는다
+process.on('exit', () => chrome.kill());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tabs;
 for (let i = 0; i < 40; i++) {
@@ -112,5 +116,9 @@ console.log(
   'page height',
   await evaluate('document.documentElement.scrollHeight'),
 );
+// Chrome이 끝난 뒤 프로필을 지운다
+const exited = new Promise((r) => chrome.once('exit', r));
 chrome.kill();
+await exited;
+await rm(prof, { recursive: true, force: true });
 process.exit(0);

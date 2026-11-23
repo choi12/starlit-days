@@ -1,6 +1,6 @@
 // 헤드리스 Chrome(CDP)으로 320·390·1280px 를 찍고 넘침·숨은 카드·콘솔 오류·제목 글꼴의 빠진 글자를 세며 사전 신청 폼을 실제로 제출해 보고 사이트 데이터를 막은 브라우저에서도 동작하는지 보는 점검 (pnpm run check, 개발 서버와 로컬 api가 떠 있어야 함)
 import { spawn } from 'node:child_process';
-import { writeFile, mkdtemp, mkdir } from 'node:fs/promises';
+import { writeFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const CHROME =
@@ -28,16 +28,29 @@ const chrome = spawn(
     '--remote-debugging-port=9333',
     `--user-data-dir=${prof}`,
     '--no-first-run',
+    // 맥 Chrome은 켤 때마다 앱 전체를 복제하고, 신호로 끄면 그 복제본이 재부팅 전까지 남는다
+    '--disable-features=MacAppCodeSignClone',
     'about:blank',
   ],
   { stdio: 'ignore' },
 );
+// 스크립트가 도중에 죽어도 Chrome을 남기지 않는다
+process.on('exit', () => chrome.kill());
+// Chrome이 끝난 뒤 프로필을 지우고 나간다
+const quit = async (code) => {
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = new Promise((r) => chrome.once('exit', r));
+    chrome.kill();
+    await exited;
+  }
+  await rm(prof, { recursive: true, force: true });
+  process.exit(code);
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let stage = 'start';
 setTimeout(() => {
   console.log('TIMEOUT at stage:', stage);
-  chrome.kill();
-  process.exit(2);
+  quit(2);
 }, 150000);
 let tabs;
 for (let i = 0; i < 40; i++) {
@@ -279,5 +292,4 @@ console.log(
   errs.length,
   errs.map((e) => JSON.stringify(e.params).slice(0, 200)),
 );
-chrome.kill();
-process.exit(0);
+await quit(0);
