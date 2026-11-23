@@ -220,8 +220,16 @@ export class UsersService {
     );
   }
 
-  // 지금 핸들과 같으면 그대로다. 옛 핸들은 바로 다른 회원이 쓸 수 있다
+  // 지금 핸들과 같으면 그대로다. 옛 핸들은 바로 다른 회원이 쓸 수 있다.
+  // 핸들은 모든 회원 사이에서 고유해서, 구글 로그인 없이 만든 체험 회원이 실제 회원의 핸들을 차지하거나
+  // 409로 그 핸들이 있는지 알아보지 못하게 체험 회원은 바꾸지 못한다(403 demo)
   async saveHandle(userId: number, handle: string): Promise<void> {
+    const user = await this.users.findOne({
+      select: { id: true, villageId: true },
+      where: { id: userId },
+    });
+    if (user && user.villageId !== null)
+      throw new ForbiddenException({ error: 'demo' });
     try {
       await this.users.update({ id: userId }, { handle });
     } catch (error) {

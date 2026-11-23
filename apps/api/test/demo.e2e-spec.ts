@@ -376,6 +376,22 @@ describe('체험 마을', () => {
     ).toBe(200);
   });
 
+  it('체험 회원은 핸들을 바꾸지 못해 실제 회원의 핸들을 차지하거나 있는지 알아보지 못한다', async () => {
+    const real = await realMember('진짜');
+    const token = await visitor();
+    const { handle } = await call('GET', '/me', token).then((res) =>
+      res.json<{ handle: string }>(),
+    );
+    for (const wanted of [real.handle, 'free_handle']) {
+      const res = await call('PUT', '/me/handle', token, { handle: wanted });
+      expect(res.statusCode, wanted).toBe(403);
+      expect(res.json()).toEqual({ error: 'demo' });
+    }
+    const after = await call('GET', '/me', token);
+    expect(after.json<{ handle: string }>().handle).toBe(handle);
+    expect(await users.existsBy({ handle: 'free_handle' })).toBe(false);
+  });
+
   it('체험 회원의 신고는 대상을 확인한 뒤 남기지 않는다', async () => {
     const token = await visitor();
     const bot = await botOf(token);
