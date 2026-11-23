@@ -9,6 +9,7 @@ import { errorMessage } from '../auth/messages';
 import { DAY_START_HOURS, dayStartLabel } from '../day-settings';
 import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
+import { ChangeLaterNote } from '../ui/change-later-note';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -58,7 +59,6 @@ export default function DayStartScreen() {
       </Text>
       <Text style={styles.note}>
         밤늦게 할 일을 끝낸다면 새벽 시각을 골라 보세요.
-        {firstTime && ' 나중에 설정에서 바꿀 수 있어요.'}
       </Text>
       <View
         style={local.options}
@@ -82,6 +82,7 @@ export default function DayStartScreen() {
           {error}
         </Text>
       )}
+      {firstTime && <ChangeLaterNote />}
       <Pressable
         accessibilityRole="button"
         aria-disabled={busy}

@@ -46,6 +46,7 @@ import { PixelArt } from '../ui/pixel-art';
 import { SegmentedTabs } from '../ui/segmented-tabs';
 import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
+import { ChangeLaterNote } from '../ui/change-later-note';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 
@@ -349,6 +350,7 @@ export default function AvatarScreen() {
           {error}
         </Text>
       )}
+      {firstTime && <ChangeLaterNote />}
       <Pressable
         accessibilityRole="button"
         aria-disabled={busy}

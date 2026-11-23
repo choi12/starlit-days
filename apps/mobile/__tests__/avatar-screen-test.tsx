@@ -115,6 +115,7 @@ test('처음에는 프리셋 가운데 하나로 열고, 「랜덤」은 몸은 
 test('처음 고를 때는 몸을 바꾸면 그 몸의 머리만 보이고, 고른 모습을 저장한 뒤 닉네임 화면으로 간다', async () => {
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 만들기');
+  expect(screen.getByText('언제든 설정에서 바꿀 수 있어요.')).toBeOnTheScreen();
   expect(radio('남자')).toBeChecked();
 
   await fireEvent.press(radio('여자'));
@@ -152,6 +153,7 @@ test('모습을 바꿀 때는 지금 모습을 골라 둔 채 열고, 저장하�
   mockMe = { ...mockMe!, avatar: SAVED_F };
   await renderScreen();
   expect(screen.getByRole('header')).toHaveTextContent('캐릭터 꾸미기');
+  expect(screen.queryByText('언제든 설정에서 바꿀 수 있어요.')).toBeNull();
   expect(radio('여자')).toBeChecked();
   await fireEvent.press(tab('상의'));
   expect(radio('니트')).toBeChecked();
