@@ -20,6 +20,7 @@ import { fitScene } from '../src/room/scene';
 import { hudInset } from '../src/ui/hud';
 import { colors } from '../src/ui/styles';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 // 손님인 나는 곰돌이와 사는 남자, 방 주인은 강아지와 사는 여자다
@@ -118,7 +119,9 @@ function serve(
 async function renderVisit(Screen = VisitScreen) {
   await render(
     <SafeArea>
-      <Screen />
+      <TestQuery>
+        <Screen />
+      </TestQuery>
     </SafeArea>,
   );
   await fireEvent(screen.getByTestId('visit-screen'), 'layout', {
@@ -153,7 +156,9 @@ test('화면을 잰 뒤 칸 번호로 이웃 방을 받아, 주인이 꾸민 방
   const calls = serve([neighborRoom()]);
   await render(
     <SafeArea>
-      <VisitScreen />
+      <TestQuery>
+        <VisitScreen />
+      </TestQuery>
     </SafeArea>,
   );
   expect(screen.queryByRole('image')).toBeNull();

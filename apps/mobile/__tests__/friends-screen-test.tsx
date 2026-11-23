@@ -13,6 +13,7 @@ import {
 } from '../src/friends/friend-news-context';
 import { Text } from '../src/ui/text';
 import { type Call, mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 // 앱을 켤 때 받은 내 정보에 본 적 없는 친구 소식이 있다. 내 핸들은 nabi_7이다
@@ -125,9 +126,11 @@ function FriendNewsProbe() {
 const tree = () => (
   <FriendNewsProvider>
     <FriendNewsProbe />
-    <SafeArea>
-      <FriendsScreen />
-    </SafeArea>
+    <TestQuery>
+      <SafeArea>
+        <FriendsScreen />
+      </SafeArea>
+    </TestQuery>
   </FriendNewsProvider>
 );
 

@@ -6,97 +6,67 @@
 import {
   DEFAULT_ROOM_STYLE,
   JAR_CAPACITY,
-  buttonIcon,
-  decorateIcon,
-  roomStylePrice,
-  type RoomStylePart,
   ROOM_ITEM_KINDS,
   ROOM_ITEM_NAMES,
-  letter,
-  miniJar,
-  newsDot,
-  spark,
   type PlacedItem,
-  type RoomStyle,
 } from '@starlit-days/pixel-art';
-import {
-  type CollectedItem,
-  DAILY_STAR_CAP,
-  type MyRoom,
-} from '@starlit-days/shared';
+import type { CollectedItem } from '@starlit-days/shared';
 import { router, useIsFocused, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError, isUnauthenticated } from '../../auth/api';
+import { isUnauthenticated } from '../../auth/api';
 import { useAuth } from '../../auth/auth-context';
 import { errorMessage } from '../../auth/messages';
-import { useFriendNews } from '../../friends/friend-news-context';
 import {
   GuestbookButton,
   belowGuestbookButton,
 } from '../../guestbook/guestbook-button';
 import { askNameLine, petName } from '../../pet/lines';
 import { PetNameSheet } from '../../pet/name-sheet';
-import * as api from '../../room/api';
+import {
+  useCollectedItemsQuery,
+  useMyRoomQuery,
+  usePlaceItem,
+} from '../../room/queries';
+import { RoomHud } from '../../room/room-hud';
 import { MAX_SCENE_WIDTH, RoomScene, fitScene } from '../../room/scene';
 import { SlotSheet, type SlotTarget } from '../../room/slot-sheet';
-import { balanceLabel, shortCount } from '../../room/star-count';
-import { RoomStyleSheet } from '../../room/style-sheet';
 import { SlotTargets } from '../../room/slot-targets';
 import { useStarDrop } from '../../room/star-drop';
-import { showToast } from '../../ui/dialog';
-import { successHaptic } from '../../ui/haptics';
-import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../../ui/hud';
-import { HelpDot } from '../../ui/help-dot';
-import {
-  HelpBackdrop,
-  TAIL_H,
-  TipBold,
-  TipBubble,
-  TipText,
-} from '../../ui/tip-bubble';
-import { useTutorialTarget } from '../../tutorial/tutorial-targets';
+import { StatsHelp } from '../../room/stats-help';
+import { RoomStyleSheet } from '../../room/style-sheet';
+import { useStyleEditor } from '../../room/use-style-editor';
+import { hud, hudInset, HUD_TOP } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
-import { PixelArt } from '../../ui/pixel-art';
-import { colors, styles } from '../../ui/styles';
+import { styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
-const STAR_ICON = spark(5);
-const JAR_ICON = miniJar();
-const ICON_BOX = buttonIcon('box', colors.cream);
-const ICON_ROLLER = buttonIcon('roller', colors.cream);
-const ICON_DONE = buttonIcon('done', colors.cream);
-const DECORATE_ICON = decorateIcon();
 // 내 방이 아닌 하단 탭의 주소. 여기로 옮기면 꾸미기 상태를 끝낸다
 const OTHER_TABS = ['/neighbors', '/todos', '/friends', '/settings'];
-const LETTER_ICON = letter();
-const NEWS_DOT = newsDot();
 // 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다
 const NO_ITEMS: PlacedItem[] = [];
 
 export default function RoomScreen() {
-  const { me, reloadMe, withSession, savePetName } = useAuth();
-  const [, setFriendNews] = useFriendNews();
-  const [room, setRoom] = useState<MyRoom | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // 꾸미기 상태와 그때 받는 모은 물건, 누른 칸의 창
+  const { me, savePetName } = useAuth();
+  const focused = useIsFocused();
+  // 탭으로 올 때마다 받는다(할 일 탭에서 체크하고 오면 별이 늘어 있다)
+  const roomQuery = useMyRoomQuery(focused);
+  const room = roomQuery.data;
+  // 꾸미기 상태와 누른 칸의 창
   const [editing, setEditing] = useState(false);
-  // 튜토리얼이 가리키는 별 상자와 꾸미기 버튼
-  const statsTarget = useTutorialTarget('stats');
-  const decorateTarget = useTutorialTarget('decorate');
+  // 꾸미기 상태에서만 모은 물건을 받는다. 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
+  const itemsQuery = useCollectedItemsQuery(focused, editing);
+  const items = itemsQuery.data ?? null;
+  const [target, setTarget] = useState<SlotTarget | null>(null);
+  const place = usePlaceItem();
+  const [placeError, setPlaceError] = useState<string | null>(null);
   // 상태 표시를 누르면 띄우는 별·병 설명
   const [statsHelp, setStatsHelp] = useState(false);
-  // 벽지·바닥 꾸미기 창과 그 창에서 고르는 중인 방(저장 전에는 이것을 그린다)
-  const [styleOpen, setStyleOpen] = useState(false);
-  const [styleDraft, setStyleDraft] = useState<RoomStyle | null>(null);
-  const [buying, setBuying] = useState(false);
-  const [styleError, setStyleError] = useState<string | null>(null);
-  const [items, setItems] = useState<CollectedItem[] | null>(null);
-  const [target, setTarget] = useState<SlotTarget | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sheetError, setSheetError] = useState<string | null>(null);
+  // 벽지·바닥을 저장하지 못한 까닭. 다른 탭에 다녀오면 지운다
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const styleEditor = useStyleEditor(room, setSaveError);
   // 이름 창과 그 저장
   const [naming, setNaming] = useState(false);
   const [nameBusy, setNameBusy] = useState(false);
@@ -105,13 +75,13 @@ export default function RoomScreen() {
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null,
   );
-  const focused = useIsFocused();
-  // 다른 탭이나 화면으로 옮기면 설명을 닫는다(돌아왔을 때 떠 있지 않게)
+  // 다른 탭이나 화면으로 옮기면 설명과 저장 실패 문구를 닫는다(돌아왔을 때 떠 있지 않게)
   // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
   const [wasFocused, setWasFocused] = useState(focused);
   if (wasFocused !== focused) {
     setWasFocused(focused);
     if (!focused) setStatsHelp(false);
+    else setSaveError(null);
   }
   // 꾸미기 상태는 하단 탭으로 다른 탭에 가면 끝내고, 탭 위로 열리는 「모은 물건」 화면에 다녀오면 그대로 둔다
   // (놓기·빼기는 누를 때마다 저장해서 끝내도 잃는 것이 없다)
@@ -126,9 +96,6 @@ export default function RoomScreen() {
   }
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
-  // 늦게 온 앞 응답을 버린다
-  const latest = useRef(0);
-  const latestItems = useRef(0);
   const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
   const height = size?.height ?? 0;
   const inset = hudInset(insets.top);
@@ -137,163 +104,26 @@ export default function RoomScreen() {
     [width, height, inset],
   );
 
-  async function fetchRoom(): Promise<MyRoom> {
-    // 앱을 켤 때 내 정보를 받지 못했으면 먼저 다시 받는다
-    if (!me) await reloadMe();
-    return withSession(api.fetchRoom);
-  }
-
-  function load(): Promise<void> {
-    const request = ++latest.current;
-    return fetchRoom().then(
-      (next) => {
-        if (request !== latest.current) return;
-        setRoom(next);
-        setFriendNews(next.friends);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (request === latest.current && !isUnauthenticated(caught)) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
-  }
-
-  function loadItems(): Promise<void> {
-    const request = ++latestItems.current;
-    return withSession(api.fetchItems).then(
-      (next) => {
-        if (request !== latestItems.current) return;
-        setItems(next);
-        setSheetError(null);
-      },
-      (caught: unknown) => {
-        if (request === latestItems.current && !isUnauthenticated(caught)) {
-          setSheetError(errorMessage(caught));
-        }
-      },
-    );
-  }
-
-  function startEditing() {
-    setEditing(true);
-    void loadItems();
-  }
-
   function finishEditing() {
     setEditing(false);
     setTarget(null);
   }
 
-  function openStyle() {
-    setStyleDraft(room?.style ?? DEFAULT_ROOM_STYLE);
-    setStyleError(null);
-    setStyleOpen(true);
-  }
-
-  // 기본 아이템(값 0)은 늘 가진 것으로 본다
-  function owns(part: RoomStylePart, name: string) {
-    return (
-      (roomStylePrice(part, name) ?? 0) === 0 ||
-      !!room?.unlocks.some((u) => u.part === part && u.name === name)
-    );
-  }
-
-  // 아이템을 별로 산다. 사면 산 아이템과 남은 별을 바로 고친다
-  async function buy(part: RoomStylePart, name: string) {
-    const price = roomStylePrice(part, name) ?? 0;
-    setBuying(true);
-    setStyleError(null);
-    try {
-      await withSession((token) => api.unlockRoomStyle(token, { part, name }));
-      setRoom(
-        (now) =>
-          now && {
-            ...now,
-            unlocks: [...now.unlocks, { part, name }],
-            balance: now.balance - price,
-          },
-      );
-      successHaptic();
-    } catch (caught) {
-      if (isUnauthenticated(caught)) return;
-      setStyleError(
-        caught instanceof ApiError &&
-          caught.status === 409 &&
-          caught.code === 'not-enough-stars'
-          ? '별이 모자라요.'
-          : errorMessage(caught),
-      );
-    } finally {
-      setBuying(false);
-    }
-  }
-
-  // 꾸미기 창을 닫으면 산 아이템만 저장하고, 사지 않은 아이템은 꾸미기 전으로 되돌린다.
-  // 저장하지 못하면 꾸미기 전 방으로 돌아가고 알린다
-  async function closeStyle() {
-    setStyleOpen(false);
-    const draft = styleDraft;
-    if (!draft || !room) {
-      setStyleDraft(null);
-      return;
-    }
-    const kept = Object.fromEntries(
-      (Object.keys(draft) as RoomStylePart[]).map((part) => [
-        part,
-        owns(part, draft[part]) ? draft[part] : room.style[part],
-      ]),
-    ) as unknown as RoomStyle;
-    const dropped = !sameStyle(kept, draft);
-    if (sameStyle(kept, room.style)) {
-      setStyleDraft(null);
-      if (dropped) showToast('사지 않은 아이템은 저장하지 않았어요.');
-      return;
-    }
-    try {
-      await withSession((token) => api.saveRoomStyle(token, kept));
-      setRoom((now) => now && { ...now, style: kept });
-      showToast(
-        dropped ? '사지 않은 아이템은 빼고 저장했어요.' : '방을 새로 꾸몄어요.',
-      );
-    } catch (caught) {
-      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
-    } finally {
-      setStyleDraft(null);
-    }
-  }
-
   function openSlot(next: SlotTarget) {
-    setSheetError(null);
+    setPlaceError(null);
     setTarget(next);
   }
 
-  // 놓거나 빼면 창을 닫고 방과 모은 물건을 다시 받는다
-  async function place(item: CollectedItem, slot: number | null) {
-    setBusy(true);
-    setSheetError(null);
+  // 놓거나 빼면 방과 모은 물건을 다시 받은 뒤 창을 닫는다
+  async function placeItem(item: CollectedItem, slot: number | null) {
+    setPlaceError(null);
     try {
-      await withSession((token) => api.placeItem(token, item.id, slot));
+      await place.mutateAsync({ id: item.id, slot });
       setTarget(null);
-      await Promise.all([load(), loadItems()]);
     } catch (caught) {
-      if (!isUnauthenticated(caught)) setSheetError(errorMessage(caught));
-    } finally {
-      setBusy(false);
+      if (!isUnauthenticated(caught)) setPlaceError(errorMessage(caught));
     }
   }
-
-  // 탭으로 올 때마다 받는다(오늘 탭에서 체크하고 오면 별이 늘어 있다).
-  // 꾸미기 상태로 「모은 물건」 화면에서 돌아오면 바뀐 물건을 다시 받는다
-  const loadRoom = useEffectEvent(() => {
-    void load();
-    if (editing) void loadItems();
-  });
-  useEffect(() => {
-    if (focused) loadRoom();
-  }, [focused]);
 
   const kind = me?.avatar?.pet ?? null;
   // 지금 펫이 아직 이름을 묻지 않았는지(답하면 「그대로 둘래」도 저장된다)
@@ -301,7 +131,7 @@ export default function RoomScreen() {
   // 그동안 모은 별을 떨어뜨리는 동안은 쌓인 별까지만 센다. 이름을 묻는 동안 빈 병 안내는 답할 때까지 미룬다
   const drop = useStarDrop({
     userId: me?.id ?? null,
-    room,
+    room: room ?? null,
     focused,
     reduce,
     holdEmpty: asking,
@@ -342,9 +172,19 @@ export default function RoomScreen() {
     room?.items.some((item) => item.kind === kind),
   ).map((kind) => ROOM_ITEM_NAMES[kind]);
 
-  const shownStyle = styleDraft ?? room?.style ?? DEFAULT_ROOM_STYLE;
-  // 보유 별(꾸미기를 사는 데 쓴다. 마이너스일 수 있다)
-  const balance = room?.balance ?? 0;
+  const shownStyle = styleEditor.draft ?? room?.style ?? DEFAULT_ROOM_STYLE;
+  // 받지 못했으면(다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알리지 않는다) 문구와 다시 불러오기를 보인다
+  const loadError =
+    roomQuery.error && !isUnauthenticated(roomQuery.error)
+      ? errorMessage(roomQuery.error)
+      : null;
+  const error = saveError ?? loadError;
+  const sheetError =
+    placeError ??
+    (itemsQuery.error && !isUnauthenticated(itemsQuery.error)
+      ? errorMessage(itemsQuery.error)
+      : null);
+
   return (
     <View
       testID="room-screen"
@@ -394,115 +234,21 @@ export default function RoomScreen() {
             />
           )}
 
-          <View style={[hud.bar, { top: insets.top + HUD_TOP }]}>
-            {editing ? (
-              <>
-                <View style={local.buttons}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push('/items')}
-                    style={({ pressed }) => [
-                      hud.pill,
-                      pressed && hud.pillPressed,
-                    ]}
-                  >
-                    <PixelArt grid={ICON_BOX} cell={2} />
-                    <Text style={hud.count}>모은 물건</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={openStyle}
-                    style={({ pressed }) => [
-                      hud.pill,
-                      pressed && hud.pillPressed,
-                    ]}
-                  >
-                    <PixelArt grid={ICON_ROLLER} cell={2} />
-                    <Text style={hud.count}>벽지·바닥</Text>
-                  </Pressable>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={finishEditing}
-                  style={({ pressed }) => [
-                    hud.pill,
-                    pressed && hud.pillPressed,
-                  ]}
-                >
-                  <PixelArt grid={ICON_DONE} cell={2} />
-                  <Text style={hud.count}>완료</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                {drop.stars !== null ? (
-                  <Pressable
-                    ref={statsTarget}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${balanceLabel(balance)}, 별빛 유리병 ${inJar}개 / ${JAR_CAPACITY}개, 가득 찬 유리병 ${full}개`}
-                    accessibilityHint="누르면 보유 별과 별빛 유리병 설명을 보여요"
-                    onPress={() => setStatsHelp((open) => !open)}
-                    style={({ pressed }) => [
-                      hud.pill,
-                      local.stats,
-                      pressed && hud.pillPressed,
-                    ]}
-                  >
-                    {/* 별은 보유 별(꾸미기를 사면 준다), 병은 지금 병에 쌓인 별(진행)이다 */}
-                    <View style={local.statRow}>
-                      <PixelArt grid={STAR_ICON} cell={3} />
-                      <Text style={hud.count}>{shortCount(balance)}</Text>
-                    </View>
-                    <View style={local.statDivider} />
-                    <View style={local.statRow}>
-                      <PixelArt grid={JAR_ICON} cell={2} />
-                      <Text
-                        style={hud.count}
-                      >{`${inJar}/${JAR_CAPACITY}`}</Text>
-                    </View>
-                    <HelpDot />
-                  </Pressable>
-                ) : (
-                  <View />
-                )}
-                <View style={local.buttons}>
-                  {/* 스탠드와 안락의자 아이콘만 둔 네모 버튼이다. 글자를 두면 좁은 화면(360dp)에서 보유 별이 세 자리일 때 상태 알약과 부딪혔다 */}
-                  <Pressable
-                    ref={decorateTarget}
-                    accessibilityRole="button"
-                    accessibilityLabel="방 꾸미기"
-                    onPress={startEditing}
-                    style={({ pressed }) => [
-                      hud.pill,
-                      local.square,
-                      pressed && hud.pillPressed,
-                    ]}
-                  >
-                    <PixelArt grid={DECORATE_ICON} cell={2} />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      room?.news ? '소식, 새 소식 있음' : '소식'
-                    }
-                    onPress={() => router.push('/news')}
-                    style={({ pressed }) => [
-                      hud.pill,
-                      local.square,
-                      pressed && hud.pillPressed,
-                    ]}
-                  >
-                    <PixelArt grid={LETTER_ICON} cell={2} />
-                    {room?.news && (
-                      <View testID="news-dot" style={local.dot}>
-                        <PixelArt grid={NEWS_DOT} cell={2} />
-                      </View>
-                    )}
-                  </Pressable>
-                </View>
-              </>
-            )}
-          </View>
+          <RoomHud
+            top={insets.top + HUD_TOP}
+            editing={editing}
+            stars={drop.stars}
+            balance={room?.balance ?? 0}
+            inJar={inJar}
+            full={full}
+            news={!!room?.news}
+            onStats={() => setStatsHelp((open) => !open)}
+            onDecorate={() => setEditing(true)}
+            onNews={() => router.push('/news')}
+            onItems={() => router.push('/items')}
+            onStyle={styleEditor.start}
+            onDone={finishEditing}
+          />
 
           {/* 꾸미기 상태에서는 물건 칸을 가리지 않게 뺀다 */}
           {!editing && (
@@ -513,54 +259,9 @@ export default function RoomScreen() {
             />
           )}
 
-          {/* 설명은 방명록 버튼보다 뒤에 그려 그 위에 뜨게 한다. 말풍선 밖 어디를 눌러도 닫히게 화면 전체에 투명한 판을 먼저 깐다 */}
+          {/* 설명은 방명록 버튼보다 뒤에 그려 그 위에 뜨게 한다 */}
           {statsHelp && !editing && (
-            <HelpBackdrop onPress={() => setStatsHelp(false)} />
-          )}
-          {statsHelp && !editing && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="보유 별과 별빛 유리병 설명 닫기"
-              onPress={() => setStatsHelp(false)}
-              style={[local.help, { top: inset + TAIL_H }]}
-            >
-              <TipBubble tail="up" tailX={40}>
-                {/* 알약과 같은 별·유리병 그림 옆에 그 뜻을 적는다 */}
-                <View style={local.tipRow}>
-                  <View style={local.tipIcon}>
-                    <PixelArt grid={STAR_ICON} cell={3} />
-                  </View>
-                  <View style={local.tipBody}>
-                    <TipText>
-                      <TipBold>보유 별</TipBold>
-                    </TipText>
-                    <TipText>
-                      할 일을 <TipBold>그날</TipBold> 끝낼 때마다{' '}
-                      <TipBold>1개씩</TipBold>(하루 최대 {DAILY_STAR_CAP}개)
-                      받고, 아이템을 사면 <TipBold>줄어요</TipBold>. 별을 쓴 뒤
-                      체크를 취소하면 <TipBold>마이너스</TipBold>가 될 수
-                      있어요.
-                    </TipText>
-                  </View>
-                </View>
-                <View style={local.tipRow}>
-                  <View style={local.tipIcon}>
-                    <PixelArt grid={JAR_ICON} cell={2} />
-                  </View>
-                  <View style={local.tipBody}>
-                    <TipText>
-                      <TipBold>별빛 유리병</TipBold>
-                    </TipText>
-                    <TipText>
-                      받은 별이 모두 쌓여서 아이템을 사도{' '}
-                      <TipBold>줄지 않아요</TipBold>. {`${JAR_CAPACITY}개`}가
-                      모이면 <TipBold>가득 찬 유리병</TipBold>이 되어 선반에
-                      놓여요.
-                    </TipText>
-                  </View>
-                </View>
-              </TipBubble>
-            </Pressable>
+            <StatsHelp top={inset} onClose={() => setStatsHelp(false)} />
           )}
 
           {error && (
@@ -576,7 +277,7 @@ export default function RoomScreen() {
               {!room && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={load}
+                  onPress={() => void roomQuery.refetch()}
                   style={({ pressed }) => [
                     styles.quietButton,
                     pressed && styles.pressed,
@@ -589,28 +290,25 @@ export default function RoomScreen() {
           )}
 
           {/* 열 때만 그린다(작은 방 미리보기를 닫혀 있는 동안 그리지 않는다) */}
-          {styleOpen && (
+          {styleEditor.open && (
             <RoomStyleSheet
-              visible={styleOpen}
+              visible={styleEditor.open}
               style={shownStyle}
               balance={room?.balance ?? 0}
-              owns={owns}
-              buying={buying}
-              error={styleError}
-              onChange={(next) => {
-                setStyleError(null);
-                setStyleDraft(next);
-              }}
-              onBuy={(part, name) => void buy(part, name)}
-              onClose={() => void closeStyle()}
+              owns={styleEditor.owns}
+              buying={styleEditor.buying}
+              error={styleEditor.error}
+              onChange={styleEditor.change}
+              onBuy={(part, name) => void styleEditor.buy(part, name)}
+              onClose={() => void styleEditor.close()}
             />
           )}
           <SlotSheet
             target={target}
             items={items}
-            busy={busy}
+            busy={place.isPending}
             error={sheetError}
-            onPlace={place}
+            onPlace={placeItem}
             onClose={() => setTarget(null)}
           />
           <PetNameSheet
@@ -626,64 +324,3 @@ export default function RoomScreen() {
     </View>
   );
 }
-
-const local = StyleSheet.create({
-  buttons: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  square: {
-    width: HUD_HEIGHT,
-    paddingHorizontal: 0,
-    justifyContent: 'center',
-  },
-  // 별 수와 가득 찬 병 수를 한 줄에 두고 사이에 얇은 선을 둔다
-  stats: {
-    gap: 10,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  statDivider: {
-    width: 1,
-    height: 18,
-    backgroundColor: colors.tabOff,
-  },
-  // 상태 표시 아래 왼쪽에 뜨는 설명 말풍선. 오른쪽 「방명록」 버튼과 겹치지 않게 폭을 줄인다
-  // 줄마다 그림 옆 글 칸이 남는 폭을 받으므로 폭을 정해 둔다(정하지 않으면 Android는 글 칸을 0으로 줄인다)
-  help: {
-    position: 'absolute',
-    left: 16,
-    width: '72%',
-    maxWidth: 320,
-  },
-  tipRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  // 별(15dp)과 병(18dp) 그림을 같은 폭 칸 가운데에 둔다
-  tipIcon: {
-    width: 18,
-    alignItems: 'center',
-    paddingTop: 2,
-  },
-  tipBody: {
-    flex: 1,
-    gap: 2,
-  },
-  // 편지(26×20dp, 버튼 가운데) 오른쪽 위 모서리에 겹친다
-  dot: {
-    position: 'absolute',
-    top: 6,
-    right: 4,
-  },
-});
-
-const sameStyle = (a: RoomStyle, b: RoomStyle) =>
-  a.wall === b.wall &&
-  a.pattern === b.pattern &&
-  a.floor === b.floor &&
-  a.rug === b.rug &&
-  a.curtain === b.curtain;

@@ -16,8 +16,8 @@ import HomeScreen from '../src/app/(tabs)/todos';
 import { request } from '../src/auth/api';
 import { AuthProvider, useAuth } from '../src/auth/auth-context';
 import * as google from '../src/auth/google';
-import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/google', () => ({
@@ -113,9 +113,9 @@ function Probe() {
 function SignedInHome() {
   return useAuth().status === 'signed-in' ? (
     <SafeArea>
-      <TodoDayProvider>
+      <TestQuery>
         <HomeScreen />
-      </TodoDayProvider>
+      </TestQuery>
     </SafeArea>
   ) : null;
 }

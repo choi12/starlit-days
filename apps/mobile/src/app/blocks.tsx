@@ -1,13 +1,12 @@
 // 「차단한 이웃」 화면. 설정에서 연다. 내가 차단한 이웃의 모습·닉네임을 늦게 차단한 순으로 보이고, 확인 창을 거쳐 차단을 푼다
 import { avatarWithPet } from '@starlit-days/pixel-art';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BlockedMember } from '@starlit-days/shared';
-import { ApiError, isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
+import { isUnauthenticated } from '../auth/api';
 import { errorMessage } from '../auth/messages';
-import * as api from '../blocks/api';
+import { useBlocksQuery, useUnblock } from '../blocks/queries';
 import { confirm } from '../ui/confirm';
 import { PixelArt } from '../ui/pixel-art';
 import { BackButton } from '../ui/back-button';
@@ -18,32 +17,13 @@ import { Text } from '../ui/text';
 const NO_NAME = '이웃';
 
 export default function BlocksScreen() {
-  const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
-  const [blocks, setBlocks] = useState<BlockedMember[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // 푸는 중인 차단 번호
+  const query = useBlocksQuery();
+  const blocks = query.data?.blocks ?? null;
+  const unblockMember = useUnblock();
+  // 푸는 중인 차단 번호와 풀지 못한 까닭
   const [busy, setBusy] = useState<number | null>(null);
-
-  function load(): Promise<void> {
-    return withSession(api.fetchBlocks).then(
-      (next) => {
-        setBlocks(next.blocks);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (!isUnauthenticated(caught)) setError(errorMessage(caught));
-      },
-    );
-  }
-
-  const loadBlocks = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    loadBlocks();
-  }, []);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function unblock(member: BlockedMember) {
     const name = member.nickname ?? NO_NAME;
@@ -53,21 +33,23 @@ export default function BlocksScreen() {
       '풀기',
     );
     if (!ok) return;
-    const drop = () =>
-      setBlocks((shown) => shown?.filter(({ id }) => id !== member.id) ?? null);
     setBusy(member.id);
-    setError(null);
+    setActionError(null);
     try {
-      await withSession((token) => api.unblockMember(token, member.id));
-      drop();
+      await unblockMember.mutateAsync(member.id);
     } catch (caught) {
-      // 다른 기기에서 먼저 풀었으면 목록에서 빼기만 한다
-      if (caught instanceof ApiError && caught.status === 404) drop();
-      else if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+      // 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알릴 것이 없다
+      if (!isUnauthenticated(caught)) setActionError(errorMessage(caught));
     } finally {
       setBusy(null);
     }
   }
+
+  const error =
+    actionError ??
+    (query.error && !isUnauthenticated(query.error)
+      ? errorMessage(query.error)
+      : null);
 
   return (
     <ScrollView
@@ -124,7 +106,7 @@ export default function BlocksScreen() {
           {!blocks && (
             <Pressable
               accessibilityRole="button"
-              onPress={() => void load()}
+              onPress={() => void query.refetch()}
               style={({ pressed }) => [
                 styles.quietButton,
                 pressed && styles.pressed,

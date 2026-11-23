@@ -44,6 +44,7 @@ const mockApi = (handler: Parameters<typeof mockApiBase>[0]) =>
         ]
       : [status, body];
   });
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -120,9 +121,11 @@ function FriendNewsProbe() {
 const room = () => (
   <FriendNewsProvider>
     <FriendNewsProbe />
-    <SafeArea>
-      <RoomScreen />
-    </SafeArea>
+    <TestQuery>
+      <SafeArea>
+        <RoomScreen />
+      </SafeArea>
+    </TestQuery>
   </FriendNewsProvider>
 );
 

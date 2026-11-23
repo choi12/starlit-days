@@ -3,11 +3,9 @@
 // 처음 가입한 회원에게는 탭 위에 안내(tutorial/tutorial.tsx)를 띄운다
 import { Tabs } from 'expo-router/js-tabs';
 import { StyleSheet, View } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
-import { useAuth } from '../../auth/auth-context';
+import { useRef } from 'react';
 import { useFriendNews } from '../../friends/friend-news-context';
-import { fetchTodoDay } from '../../todos/api';
-import { useTodoDay } from '../../todos/todo-day-context';
+import { useTodoDayQuery } from '../../todos/queries';
 import { TutorialOverlay } from '../../tutorial/tutorial';
 import {
   type TargetNode,
@@ -17,27 +15,11 @@ import { colors } from '../../ui/styles';
 import { TabBar } from '../../ui/tab-bar';
 
 export default function TabsLayout() {
-  const { withSession } = useAuth();
   const [friendNews] = useFriendNews();
-  const [day, setDay] = useTodoDay();
-
-  // 앱은 내 방에서 시작하므로 할 일 탭을 열기 전에도 배지를 보이게 오늘 목록을 한 번 받는다
-  const fetched = useRef(false);
-  useEffect(() => {
-    if (day || fetched.current) return;
-    fetched.current = true;
-    withSession((token) => fetchTodoDay(token))
-      .then((today) => setDay((now) => now ?? today))
-      .catch(() => undefined);
-  }, [day, setDay, withSession]);
-
-  // 할 일 탭에서 다른 날을 보는 동안에는 마지막으로 본 오늘의 남은 수를 둔다
-  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
-  const [left, setLeft] = useState<number | null>(null);
-  if (day && day.date === day.today) {
-    const now = day.todos.filter((todo) => !todo.done).length;
-    if (now !== left) setLeft(now);
-  }
+  // 앱은 내 방에서 시작하므로 할 일 탭을 열기 전에도 배지를 보이게 오늘 목록을 받는다. 할 일 탭이 오늘을 보거나 체크하면 같은 캐시라 따라 바뀌고,
+  // 다른 날을 보는 동안에는 마지막으로 받은 오늘의 남은 수를 둔다
+  const today = useTodoDayQuery(null).data;
+  const left = today ? today.todos.filter((todo) => !todo.done).length : null;
 
   // 안내가 요소를 잴 때 기준으로 삼는 틀(탭 화면·탭 바·안내 덮개의 공통 조상). 잴 수 있게 납작하게 합치지 않는다
   const frame = useRef<TargetNode>(null);

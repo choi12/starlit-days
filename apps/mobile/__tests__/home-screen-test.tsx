@@ -1,6 +1,7 @@
 // 홈(할 일 목록)이 날짜별 목록을 받고, 체크·날짜 줄·지난 할 일 정리·앞으로 돌아올 때 다시 받기를 하고,
 // 체크하면 펫이 잠깐 나와 한마디 하는지 확인하는 테스트
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { focusManager } from '@tanstack/react-query';
 import { DEFAULT_AVATARS, type Avatar } from '@starlit-days/pixel-art';
 import {
   DAILY_STAR_CAP,
@@ -16,8 +17,9 @@ import {
 } from 'react-native';
 
 import HomeScreen from '../src/app/(tabs)/todos';
-import { TodoDayProvider } from '../src/todos/todo-day-context';
+import { QueryProvider } from '../src/query/query-provider';
 import { mockApi } from '../test-support/mock-api';
+import { testQueryClient } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 const mockRefreshTimeZone = jest.fn();
@@ -122,12 +124,13 @@ function serve(days: Record<string, TodoDay>, status = 204) {
 
 const TODAY = dayOf('2026-11-18', { todos: [WATER, BANK], overdue: [LEFT] });
 
+// 앱이 앞으로 올 때 다시 받는 것까지 보려고 앱의 Provider로 그린다(재시도만 끈 클라이언트)
 async function renderHome() {
   await render(
     <SafeArea>
-      <TodoDayProvider>
+      <QueryProvider client={testQueryClient()}>
         <HomeScreen />
-      </TodoDayProvider>
+      </QueryProvider>
     </SafeArea>,
   );
 }
@@ -137,6 +140,8 @@ const requests = (calls: ReturnType<typeof mockApi>) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // 앞 테스트가 앞으로 오게 한 포커스는 모듈 전역에 남는다. 처음처럼 되돌려 다음 'active'가 다시 받게 한다
+  focusManager.setFocused(undefined);
   mockRefreshTimeZone.mockResolvedValue(undefined);
   mockConfirm.mockResolvedValue(true);
 });

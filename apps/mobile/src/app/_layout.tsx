@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { AuthProvider, useAuth } from '../auth/auth-context';
 import { FriendNewsProvider } from '../friends/friend-news-context';
-import { TodoDayProvider } from '../todos/todo-day-context';
+import { QueryProvider } from '../query/query-provider';
 import { DialogHost } from '../ui/dialog';
 import { useAppFonts } from '../ui/fonts';
 import { Frame } from '../ui/frame';
@@ -20,12 +20,15 @@ export const unstable_settings = { anchor: '(tabs)' };
 export default function RootLayout() {
   return (
     <AuthProvider>
-      {/* 웹은 넓은 브라우저에서도 앱 전체를 가운데 휴대폰 폭으로 둔다 */}
-      <Frame>
-        <RootNavigator />
-        {/* 앱이 그리는 확인 창과 토스트. 화면들 위에 뜬다 */}
-        <DialogHost />
-      </Frame>
+      {/* 화면들이 받은 서버 데이터를 같이 쓰는 캐시 */}
+      <QueryProvider>
+        {/* 웹은 넓은 브라우저에서도 앱 전체를 가운데 휴대폰 폭으로 둔다 */}
+        <Frame>
+          <RootNavigator />
+          {/* 앱이 그리는 확인 창과 토스트. 화면들 위에 뜬다 */}
+          <DialogHost />
+        </Frame>
+      </QueryProvider>
       {/* 앱은 항상 밤 바탕이라 상태 표시줄 글자를 밝게 둔다 */}
       <StatusBar style="light" />
     </AuthProvider>
@@ -48,59 +51,57 @@ function RootNavigator() {
   }
 
   return (
-    <TodoDayProvider>
-      <FriendNewsProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.background },
-          }}
+    <FriendNewsProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Protected guard={status === 'signed-in'}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="todos/new" />
+          <Stack.Screen name="todos/[id]" />
+          <Stack.Screen name="rules" />
+          <Stack.Screen name="items" />
+          <Stack.Screen name="news" />
+          <Stack.Screen name="visit/[slot]" />
+          <Stack.Screen name="guestbook/index" />
+          <Stack.Screen name="guestbook/[slot]" />
+          <Stack.Screen name="rooms/[key]/index" />
+          <Stack.Screen name="rooms/[key]/guestbook" />
+          <Stack.Screen name="blocks" />
+          <Stack.Screen name="handle" />
+        </Stack.Protected>
+        {/* 처음 고를 때(needs-avatar)와 설정에서 모습을 바꿀 때(signed-in) 같은 화면이다 */}
+        <Stack.Protected
+          guard={status === 'needs-avatar' || status === 'signed-in'}
         >
-          <Stack.Protected guard={status === 'signed-in'}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="todos/new" />
-            <Stack.Screen name="todos/[id]" />
-            <Stack.Screen name="rules" />
-            <Stack.Screen name="items" />
-            <Stack.Screen name="news" />
-            <Stack.Screen name="visit/[slot]" />
-            <Stack.Screen name="guestbook/index" />
-            <Stack.Screen name="guestbook/[slot]" />
-            <Stack.Screen name="rooms/[key]/index" />
-            <Stack.Screen name="rooms/[key]/guestbook" />
-            <Stack.Screen name="blocks" />
-            <Stack.Screen name="handle" />
-          </Stack.Protected>
-          {/* 처음 고를 때(needs-avatar)와 설정에서 모습을 바꿀 때(signed-in) 같은 화면이다 */}
-          <Stack.Protected
-            guard={status === 'needs-avatar' || status === 'signed-in'}
-          >
-            <Stack.Screen name="avatar" />
-          </Stack.Protected>
-          {/* 모습 다음 단계(needs-nickname)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
-          <Stack.Protected
-            guard={status === 'needs-nickname' || status === 'signed-in'}
-          >
-            <Stack.Screen name="nickname" />
-          </Stack.Protected>
-          {/* 닉네임 다음 단계(needs-day-start)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
-          <Stack.Protected
-            guard={status === 'needs-day-start' || status === 'signed-in'}
-          >
-            <Stack.Screen name="day-start" />
-          </Stack.Protected>
-          <Stack.Protected guard={status === 'needs-signup'}>
-            <Stack.Screen name="sign-up" />
-          </Stack.Protected>
-          {/* 관리자가 정지한 회원은 정지가 끝날 때까지 이 화면만 본다 */}
-          <Stack.Protected guard={status === 'suspended'}>
-            <Stack.Screen name="suspended" />
-          </Stack.Protected>
-          <Stack.Protected guard={status === 'signed-out'}>
-            <Stack.Screen name="sign-in" />
-          </Stack.Protected>
-        </Stack>
-      </FriendNewsProvider>
-    </TodoDayProvider>
+          <Stack.Screen name="avatar" />
+        </Stack.Protected>
+        {/* 모습 다음 단계(needs-nickname)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
+        <Stack.Protected
+          guard={status === 'needs-nickname' || status === 'signed-in'}
+        >
+          <Stack.Screen name="nickname" />
+        </Stack.Protected>
+        {/* 닉네임 다음 단계(needs-day-start)와 설정에서 바꿀 때(signed-in) 같은 화면이다 */}
+        <Stack.Protected
+          guard={status === 'needs-day-start' || status === 'signed-in'}
+        >
+          <Stack.Screen name="day-start" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'needs-signup'}>
+          <Stack.Screen name="sign-up" />
+        </Stack.Protected>
+        {/* 관리자가 정지한 회원은 정지가 끝날 때까지 이 화면만 본다 */}
+        <Stack.Protected guard={status === 'suspended'}>
+          <Stack.Screen name="suspended" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'signed-out'}>
+          <Stack.Screen name="sign-in" />
+        </Stack.Protected>
+      </Stack>
+    </FriendNewsProvider>
   );
 }

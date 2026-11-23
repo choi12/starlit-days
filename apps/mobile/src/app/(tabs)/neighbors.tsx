@@ -7,16 +7,13 @@ import {
   windowPane,
 } from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { MyBuilding } from '@starlit-days/shared';
 import { isUnauthenticated } from '../../auth/api';
-import { useAuth } from '../../auth/auth-context';
 import { confirm } from '../../ui/confirm';
 import { errorMessage } from '../../auth/messages';
-import { useFriendNews } from '../../friends/friend-news-context';
-import * as api from '../../neighbors/api';
+import { useBuildingQuery, useRefreshNeighbors } from '../../neighbors/queries';
 import { BuildingScene, fitBuilding } from '../../neighbors/scene';
 import { MAX_SCENE_WIDTH } from '../../room/scene';
 import { HUD_TOP, hud, hudInset } from '../../ui/hud';
@@ -41,11 +38,6 @@ const ALL_OFF: readonly boolean[] =
   Array<boolean>(BUILDING_NEIGHBORS).fill(false);
 
 export default function NeighborsScreen() {
-  const { withSession } = useAuth();
-  const [, setFriendNews] = useFriendNews();
-  const [building, setBuilding] = useState<MyBuilding | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   // 누른 이웃 창문(이름표를 띄운다)과 창문 수 설명
   const [picked, setPicked] = useState<number | null>(null);
   const [countHelp, setCountHelp] = useState(false);
@@ -56,17 +48,22 @@ export default function NeighborsScreen() {
     null,
   );
   const focused = useIsFocused();
-  // 다른 탭이나 화면으로 옮기면 설명을 닫는다(돌아왔을 때 떠 있지 않게)
+  // 탭으로 올 때마다 받는다(그사이 이웃이 할 일을 끝냈으면 창문이 켜져 있다)
+  const query = useBuildingQuery(focused);
+  const building = query.data ?? null;
+  const refreshNeighbors = useRefreshNeighbors();
+  // 이웃을 바꾸지 못한 까닭. 다른 탭에 다녀오면 지운다
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  // 다른 탭이나 화면으로 옮기면 설명과 문구를 닫는다(돌아왔을 때 떠 있지 않게)
   // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
   const [wasFocused, setWasFocused] = useState(focused);
   if (wasFocused !== focused) {
     setWasFocused(focused);
     if (!focused) setCountHelp(false);
+    else setRefreshError(null);
   }
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
-  // 늦게 온 앞 응답(탭으로 다시 와서 받은 것과 이웃 바꾸기)을 버린다
-  const latest = useRef(0);
   const width = size ? Math.min(size.width, MAX_SCENE_WIDTH) : 0;
   const height = size?.height ?? 0;
   const inset = hudInset(insets.top);
@@ -74,28 +71,6 @@ export default function NeighborsScreen() {
     () => (width > 0 ? fitBuilding(width, height, inset) : null),
     [width, height, inset],
   );
-
-  function receive(
-    call: (token: string) => Promise<MyBuilding>,
-  ): Promise<void> {
-    const request = ++latest.current;
-    return withSession(call).then(
-      (next) => {
-        if (request !== latest.current) return;
-        setBuilding(next);
-        setFriendNews(next.friends);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (request === latest.current && !isUnauthenticated(caught)) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
-  }
-
-  const load = () => receive(api.fetchBuilding);
 
   // 지금 이웃은 되찾을 수 없어서 확인한 뒤 바꾼다
   async function refresh() {
@@ -105,21 +80,21 @@ export default function NeighborsScreen() {
       '바꾸기',
     );
     if (!ok) return;
-    setRefreshing(true);
+    setRefreshError(null);
     try {
-      await receive(api.refreshNeighbors);
-    } finally {
-      setRefreshing(false);
+      await refreshNeighbors.mutateAsync();
+    } catch (caught) {
+      // 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알릴 것이 없다
+      if (!isUnauthenticated(caught)) setRefreshError(errorMessage(caught));
     }
   }
 
-  // 탭으로 올 때마다 받는다(그사이 이웃이 할 일을 끝냈으면 창문이 켜져 있다)
-  const loadBuilding = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    if (focused) loadBuilding();
-  }, [focused]);
+  const refreshing = refreshNeighbors.isPending;
+  const error =
+    refreshError ??
+    (query.error && !isUnauthenticated(query.error)
+      ? errorMessage(query.error)
+      : null);
 
   const lights = useMemo(
     () =>
@@ -254,7 +229,7 @@ export default function NeighborsScreen() {
               {!building && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={load}
+                  onPress={() => void query.refetch()}
                   style={({ pressed }) => [
                     styles.quietButton,
                     pressed && styles.pressed,

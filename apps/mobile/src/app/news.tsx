@@ -8,16 +8,14 @@ import {
   visitIcon,
 } from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { News } from '@starlit-days/shared';
 import { isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { type MenuMember, MemberMenu } from '../blocks/member-menu';
 import { MoreButton } from '../blocks/more-button';
-import * as api from '../news/api';
+import { useNewsQuery } from '../news/queries';
 import { addDays, dateLabel } from '../todos/dates';
 import { PixelArt } from '../ui/pixel-art';
 import { BackButton } from '../ui/back-button';
@@ -38,45 +36,17 @@ function dayName(day: string, today: string): string {
 }
 
 export default function NewsScreen() {
-  const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
-  const [news, setNews] = useState<News | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState<MenuMember | null>(null);
-  // 늦게 온 앞 응답을 버린다
-  const latest = useRef(0);
-
-  // 받은 목록의 가장 늦은 소식까지 본 것으로 남긴다. 남기지 못하면 다음에 새 소식 점이 한 번 더 뜰 뿐이라 알리지 않는다
-  function markSeen(seen: string) {
-    withSession((token) => api.markNewsSeen(token, seen)).catch(() => {});
-  }
-
-  function load(): Promise<void> {
-    const request = ++latest.current;
-    return withSession(api.fetchNews).then(
-      (next) => {
-        if (request !== latest.current) return;
-        setNews(next);
-        setError(null);
-        if (next.latest !== null) markSeen(next.latest);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (request === latest.current && !isUnauthenticated(caught)) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
-  }
-
   // 화면이 보일 때마다 다시 받는다. 응원한 이웃의 방에서 그 이웃을 차단하고 돌아오면 그 이웃이 빠진다
   const focused = useIsFocused();
-  const loadNews = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    if (focused) loadNews();
-  }, [focused]);
+  const query = useNewsQuery(focused);
+  const news = query.data ?? null;
+  const [menu, setMenu] = useState<MenuMember | null>(null);
+  // 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알릴 것이 없다
+  const error =
+    query.error && !isUnauthenticated(query.error)
+      ? errorMessage(query.error)
+      : null;
 
   return (
     <>
@@ -193,7 +163,7 @@ export default function NewsScreen() {
             {!news && (
               <Pressable
                 accessibilityRole="button"
-                onPress={load}
+                onPress={() => void query.refetch()}
                 style={({ pressed }) => [
                   styles.quietButton,
                   pressed && styles.pressed,
@@ -208,7 +178,7 @@ export default function NewsScreen() {
       <MemberMenu
         member={menu}
         onClose={() => setMenu(null)}
-        onBlocked={() => void load()}
+        onBlocked={() => void query.refetch()}
       />
     </>
   );

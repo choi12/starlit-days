@@ -6,6 +6,7 @@ import type { BlockedMember } from '@starlit-days/shared';
 
 import BlocksScreen from '../src/app/blocks';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -62,7 +63,9 @@ const requests = (calls: { method: string; path: string }[]) =>
 async function renderBlocks() {
   await render(
     <SafeArea>
-      <BlocksScreen />
+      <TestQuery>
+        <BlocksScreen />
+      </TestQuery>
     </SafeArea>,
   );
 }

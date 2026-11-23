@@ -7,6 +7,7 @@ import type { CollectedItem } from '@starlit-days/shared';
 import ItemsScreen from '../src/app/items';
 import { colors } from '../src/ui/styles';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -56,7 +57,9 @@ const requests = (calls: { method: string; path: string }[]) =>
 async function renderItems() {
   await render(
     <SafeArea>
-      <ItemsScreen />
+      <TestQuery>
+        <ItemsScreen />
+      </TestQuery>
     </SafeArea>,
   );
 }

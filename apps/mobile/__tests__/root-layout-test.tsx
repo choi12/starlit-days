@@ -29,10 +29,7 @@ jest.mock('../src/auth/auth-context', () => {
   };
 });
 
-// 할 일·친구 소식 Context는 api를 부르므로 그대로 넘긴다
-jest.mock('../src/todos/todo-day-context', () => ({
-  TodoDayProvider: ({ children }: { children: ReactNode }) => children,
-}));
+// 친구 소식 Context는 내 정보를 읽으므로 그대로 넘긴다
 jest.mock('../src/friends/friend-news-context', () => ({
   FriendNewsProvider: ({ children }: { children: ReactNode }) => children,
 }));

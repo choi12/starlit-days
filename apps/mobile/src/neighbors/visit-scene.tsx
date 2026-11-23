@@ -16,26 +16,19 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { BUBBLE_MS, pickOne } from '../pet/lines';
+import { HEART, PERSON_W, Person, useCheer } from '../room/person';
+import { PetBubble } from '../room/pet-bubble';
 import {
-  HEART,
-  PERSON_W,
-  POSE,
-  Pet,
-  Person,
   REACTIONS,
   STILL,
-  PetBubble,
-  ShelfMore,
   TIMELINES,
-  TWINKLE_GAP,
-  Twinkle,
-  petPoses,
   reactionFrame,
-  shelfJars,
-  useCheer,
   type ReactionKind,
-  type SceneFit,
-} from '../room/scene';
+} from '../room/pet-reactions';
+import { POSE, Pet, petPoses } from '../room/pet-sprite';
+import type { SceneFit } from '../room/scene';
+import { ShelfMore, shelfJars } from '../room/shelf';
+import { TWINKLE_GAP, Twinkle } from '../room/twinkle';
 import { PixelArt } from '../ui/pixel-art';
 
 // 방을 받기 전에는 물건 없이 그린다. 그릴 때마다 배경을 다시 만들지 않게 같은 배열을 쓴다

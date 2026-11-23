@@ -9,15 +9,15 @@ import {
 import { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { ApiError, isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
-import { unfriend as unfriendMember } from '../friends/api';
+import { useUnfriend } from '../friends/queries';
 import { confirm } from '../ui/confirm';
 import { showToast } from '../ui/dialog';
 import { Sheet } from '../ui/sheet';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
-import { type BlockTarget, blockMember, reportMember } from './api';
+import type { BlockTarget } from './api';
+import { useBlockMember, useReportMember } from './queries';
 
 // 메뉴를 연 회원. name은 화면에 보인 닉네임(없으면 「이웃」)이다
 export type MenuMember = { name: string; target: BlockTarget };
@@ -50,12 +50,15 @@ export function MemberMenu({
   onBlocked,
   onUnfriended,
 }: Props) {
-  const { withSession } = useAuth();
+  const reportMember = useReportMember();
+  const blockMember = useBlockMember();
+  const unfriendMember = useUnfriend();
   // 닫히는 동안에도 제목과 단계가 남게 마지막으로 연 회원을 둔다. 새로 열면 처음 메뉴부터다
   const [shown, setShown] = useState(member);
   const [step, setStep] = useState<Step>('menu');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const busy =
+    reportMember.isPending || blockMember.isPending || unfriendMember.isPending;
   if (member && member !== shown) {
     setShown(member);
     setStep('menu');
@@ -73,16 +76,13 @@ export function MemberMenu({
 
   async function report(reason: ReportReason) {
     if (!member) return;
-    setBusy(true);
     setError(null);
     try {
-      await withSession((token) => reportMember(token, member.target, reason));
+      await reportMember.mutateAsync({ target: member.target, reason });
       setStep('reported');
     } catch (caught) {
       // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
       if (!isUnauthenticated(caught)) setError(menuError(caught));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -95,17 +95,14 @@ export function MemberMenu({
       '차단하기',
     );
     if (!ok) return;
-    setBusy(true);
     setError(null);
     try {
-      await withSession((token) => blockMember(token, member.target));
+      await blockMember.mutateAsync(member.target);
       close();
       showToast(`${member.name} 님을 차단했어요.`);
       onBlocked(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(menuError(caught));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -118,22 +115,14 @@ export function MemberMenu({
       '끊기',
     );
     if (!ok) return;
-    setBusy(true);
     setError(null);
     try {
-      await withSession((token) => unfriendMember(token, roomKey)).catch(
-        (caught: unknown) => {
-          if (!(caught instanceof ApiError && caught.status === 404))
-            throw caught;
-        },
-      );
+      await unfriendMember.mutateAsync(roomKey);
       close();
       showToast(`${member.name} 님과 친구를 끊었어요.`);
       onUnfriended?.(member);
     } catch (caught) {
       if (!isUnauthenticated(caught)) setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
     }
   }
 

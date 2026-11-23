@@ -5,16 +5,19 @@ import {
   ROOM_ITEM_SLOTS,
 } from '@starlit-days/pixel-art';
 import { useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CollectedItem } from '@starlit-days/shared';
 import { isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
-import * as api from '../room/api';
 import { freeSlot, slotLabel } from '../room/item-labels';
 import { ItemRow } from '../room/item-row';
+import {
+  useCollectedItemsQuery,
+  useDiscardItem,
+  usePlaceItem,
+} from '../room/queries';
 import { Sheet } from '../ui/sheet';
 import { BackButton } from '../ui/back-button';
 import { confirm } from '../ui/confirm';
@@ -38,55 +41,38 @@ function moveOf(item: CollectedItem, all: readonly CollectedItem[]): Move {
 }
 
 export default function ItemsScreen() {
-  const { withSession } = useAuth();
   const insets = useSafeAreaInsets();
+  // 화면이 보일 때마다 받는다. 「내 방」의 꾸미기 상태와 같은 캐시라 놓거나 버리면 방도 다시 받는다
   const focused = useIsFocused();
-  const [items, setItems] = useState<CollectedItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const query = useCollectedItemsQuery(focused);
+  const items = query.data ?? null;
+  const placeItem = usePlaceItem();
+  const discardItem = useDiscardItem();
+  // 놓기·버리기가 실패한 까닭
+  const [actionError, setActionError] = useState<string | null>(null);
   // 서버에 보내는 중인 물건. 그 줄의 버튼만 흐리게 하고, 끝날 때까지 다른 버튼도 받지 않는다
   const [pending, setPending] = useState<number | null>(null);
   // 칸이 둘 이상인데 다 찬 종류에서 「바꾸기」를 누른 물건. 어느 칸과 바꿀지 창에서 고른다
   const [swapping, setSwapping] = useState<CollectedItem | null>(null);
-  // 늦게 온 앞 응답을 버린다
-  const latest = useRef(0);
-
-  function load(): Promise<void> {
-    const request = ++latest.current;
-    return withSession(api.fetchItems).then(
-      (next) => {
-        if (request !== latest.current) return;
-        setItems(next);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (request === latest.current && !isUnauthenticated(caught)) {
-          setError(errorMessage(caught));
-        }
-      },
-    );
-  }
-
-  const loadItems = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    if (focused) loadItems();
-  }, [focused]);
-
-  // slot이 null이면 뺀다. 그 칸에 다른 물건이 있으면 서버가 맞바꾼다
-  async function place(item: CollectedItem, slot: number | null) {
+  // 서버에 보낸 뒤 목록을 다시 받을 때까지 그 물건의 버튼을 흐리게 한다. 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알릴 것이 없다
+  async function send(item: CollectedItem, save: () => Promise<unknown>) {
     setPending(item.id);
-    setError(null);
-    setSwapping(null);
+    setActionError(null);
     try {
-      await withSession((token) => api.placeItem(token, item.id, slot));
-      await load();
+      await save();
+      return true;
     } catch (caught) {
-      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
+      if (!isUnauthenticated(caught)) setActionError(errorMessage(caught));
+      return false;
     } finally {
       setPending(null);
     }
+  }
+
+  // slot이 null이면 뺀다. 그 칸에 다른 물건이 있으면 서버가 맞바꾼다
+  async function place(item: CollectedItem, slot: number | null) {
+    setSwapping(null);
+    await send(item, () => placeItem.mutateAsync({ id: item.id, slot }));
   }
 
   // 지운 습관의 물건을 확인 창을 거쳐 버린다
@@ -98,18 +84,15 @@ export default function ItemsScreen() {
       item.title,
     );
     if (!ok) return;
-    setPending(item.id);
-    setError(null);
-    try {
-      await withSession((token) => api.discardItem(token, item.id));
-      await load();
+    if (await send(item, () => discardItem.mutateAsync(item.id)))
       showToast('물건을 버렸어요.');
-    } catch (caught) {
-      if (!isUnauthenticated(caught)) setError(errorMessage(caught));
-    } finally {
-      setPending(null);
-    }
   }
+
+  const error =
+    actionError ??
+    (query.error && !isUnauthenticated(query.error)
+      ? errorMessage(query.error)
+      : null);
 
   const kinds = ROOM_ITEM_KINDS.filter((kind) =>
     items?.some((item) => item.kind === kind),
@@ -230,7 +213,7 @@ export default function ItemsScreen() {
           {!items && (
             <Pressable
               accessibilityRole="button"
-              onPress={load}
+              onPress={() => void query.refetch()}
               style={({ pressed }) => [
                 styles.quietButton,
                 pressed && styles.pressed,
