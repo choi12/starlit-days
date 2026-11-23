@@ -101,7 +101,7 @@ export class User {
   guestbookSeenAt!: Date | null;
 
   // 친구 화면에서 마지막으로 본 친구 소식(받은 신청, 내 신청을 받아 준 친구)의 시각. 이보다 늦은 소식이 있으면
-  // 「친구」 버튼과 「이웃」 탭 아이콘에 점이 뜬다. 비어 있으면 아직 친구 화면을 본 적이 없다
+  // 「친구」 탭 아이콘에 점이 뜬다. 비어 있으면 아직 친구 화면을 본 적이 없다
   @Column({
     name: 'friends_seen_at',
     type: 'datetime',

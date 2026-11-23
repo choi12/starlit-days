@@ -1,4 +1,5 @@
-// 설정 검증, DB 연결, 요청 제한, 상태 확인, 사전 신청, 방문 세기, 앱 회원·할 일·내 방·이웃 건물·방명록·차단, 관리자 로그인·지표·명단·회원·접속기록을 묶는 루트 모듈
+// 설정 검증, DB 연결, 요청 제한, 오류 응답, 상태 확인, 사전 신청, 방문 세기, 앱 회원·할 일·내 방·이웃 건물·소식·방명록·차단·친구·신고·체험 마을,
+// 관리자 로그인·지표·명단·회원·신고·접속기록, 기한 지난 기록 정리를 묶는 루트 모듈
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
@@ -45,7 +46,7 @@ import { VisitsModule } from './visits/visits.module.js';
         autoLoadEntities: true,
       }),
     }),
-    // 주소(핸들러)마다 IP 하나가 1분에 60번까지. 신청은 컨트롤러에서 10번으로 줄인다.
+    // 주소(핸들러)마다 IP 하나가 1분에 60번까지. 사전 신청·체험해 보기·관리자 등록과 로그인은 컨트롤러에서 줄인다.
     // 횟수는 서버 메모리에 세서 재시작하면 처음부터 센다(서버가 한 대라 충분하다)
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 60 }] }),
     HealthModule,
