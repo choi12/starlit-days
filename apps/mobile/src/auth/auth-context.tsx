@@ -88,6 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pendingIdToken = useRef<string | null>(null);
   // 여러 요청이 한꺼번에 401을 받아도 다시 로그인은 한 번만 한다
   const refreshing = useRef<Promise<Refreshed> | null>(null);
+  // 세션을 끝낼 때(로그아웃·계정 삭제·세션 만료)마다 는다. 그 전에 보낸 요청이 뒤늦게 401을 받아도 다시 로그인하지 않고,
+  // 그 전에 시작한 다시 로그인이 받은 세션은 버린다(로그아웃했는데 새 세션이 기기에 남지 않게)
+  const generation = useRef(0);
   // 여러 요청이 한꺼번에 정지 중이라는 답을 받아도 내 정보는 한 번만 다시 받는다
   const suspending = useRef<Promise<void> | null>(null);
 
@@ -203,6 +206,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function endSession(message: string | null): Promise<void> {
+    generation.current += 1;
+    refreshing.current = null;
     token.current = null;
     pendingIdToken.current = null;
     await clearSessionToken();
@@ -282,25 +287,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 새 세션 토큰. 받지 못하면 로그인 화면에 보일 안내와 함께 null이다(관리자가 지운 계정이면 다시 가입 막기 안내)
   function refreshSession(): Promise<Refreshed> {
-    refreshing.current ??= (async () => {
-      try {
-        const idToken = await google.signInSilently();
-        if (!idToken) return { token: null, notice: SESSION_ENDED };
-        const result = await api.loginWithGoogle(idToken);
-        if (result.status === 'signup-blocked') {
-          await google.signOutOfGoogle();
-          return { token: null, notice: signupBlockedNotice(result.until) };
-        }
-        if (result.status !== 'signed-in')
-          return { token: null, notice: SESSION_ENDED };
-        await saveSessionToken(result.token);
-        token.current = result.token;
-        return { token: result.token, notice: SESSION_ENDED };
-      } finally {
-        refreshing.current = null;
+    if (refreshing.current) return refreshing.current;
+    const started = generation.current;
+    const attempt = (async (): Promise<Refreshed> => {
+      const idToken = await google.signInSilently();
+      if (!idToken) return { token: null, notice: SESSION_ENDED };
+      const result = await api.loginWithGoogle(idToken);
+      if (result.status === 'signup-blocked') {
+        await google.signOutOfGoogle();
+        return { token: null, notice: signupBlockedNotice(result.until) };
       }
-    })();
-    return refreshing.current;
+      if (result.status !== 'signed-in')
+        return { token: null, notice: SESSION_ENDED };
+      // 다시 로그인하는 동안 로그아웃했으면 받은 세션을 서버에서도 끝내고 버린다
+      if (generation.current !== started) {
+        await api.logout(result.token).catch(() => undefined);
+        return { token: null, notice: SESSION_ENDED };
+      }
+      await saveSessionToken(result.token);
+      token.current = result.token;
+      return { token: result.token, notice: SESSION_ENDED };
+    })().finally(() => {
+      if (refreshing.current === attempt) refreshing.current = null;
+    });
+    refreshing.current = attempt;
+    return attempt;
   }
 
   // 정지 중이라는 답을 받은 뒤 내 정보를 다시 받아 정지 화면으로 간다. 못 받으면 다음 요청에서 다시 한다
@@ -316,6 +327,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     call: (token: string) => Promise<T>,
   ): Promise<T> {
     const used = token.current;
+    const started = generation.current;
     if (!used) throw new api.ApiError(401, 'unauthenticated');
     try {
       return await call(used);
@@ -323,11 +335,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (api.isSuspended(error)) enterSuspension();
       if (!api.isUnauthenticated(error)) throw error;
     }
+    // 그 사이 로그아웃했으면 이미 로그인 화면이라 다시 로그인하지도, 세션이 끝났다고 알리지도 않는다
+    const ended = () => generation.current !== started;
+    if (ended()) throw new api.ApiError(401, 'unauthenticated');
     // 그 사이 다른 요청이 새 세션을 받았으면 그것으로 한 번 더 부른다
     const fresh =
       token.current && token.current !== used
         ? { token: token.current, notice: SESSION_ENDED }
         : await refreshSession();
+    if (ended()) throw new api.ApiError(401, 'unauthenticated');
     if (!fresh.token) {
       await endSession(fresh.notice);
       throw new api.ApiError(401, 'unauthenticated');
