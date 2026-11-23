@@ -18,9 +18,9 @@ import {
   AVATAR_PRESETS,
   randomAvatar,
   randomPreset,
+  besidePet,
   person,
   pet,
-  withPet,
   withSex,
   type Avatar,
   type Expression,
@@ -66,9 +66,15 @@ test('회원 모습은 같은 모습의 사이트 예시 look1·look2와 칸까�
   assert.deepEqual(avatarPerson(LOOK2), person('look2'));
 });
 
-test('내 모습 옆의 펫은 예시 모습의 withPet과 같은 자리에 선다', () => {
-  assert.deepEqual(avatarWithPet(LOOK1), withPet('look1', pet('cat')));
-  assert.deepEqual(avatarWithPet(LOOK2), withPet('look2', pet('dog')));
+test('내 모습 옆의 펫은 예시 모습 옆에 세운 펫(besidePet)과 같은 자리에 선다', () => {
+  assert.deepEqual(
+    avatarWithPet(LOOK1),
+    besidePet(person('look1'), pet('cat')),
+  );
+  assert.deepEqual(
+    avatarWithPet(LOOK2),
+    besidePet(person('look2'), pet('dog')),
+  );
 });
 
 test('프리셋과 주사위 모습은 모두 검사를 통과하고 그 몸이며, 프리셋은 몸마다 8가지로 겹치지 않는다', () => {

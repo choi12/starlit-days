@@ -1,6 +1,0 @@
-Cafe24 Ssurround (카페24 써라운드)
-저작권: 카페24(주) · 배포처: https://fonts.cafe24.com/
-파일 출처: https://github.com/fonts-archive/Cafe24Ssurround (배포 사본, 내려받은 그대로 쓰며 수정하지 않았습니다)
-
-개인 및 기업 사용자를 포함한 모든 사용자에게 무료로 제공되며 상업적인 사용이 가능합니다. 단, 글꼴 자체를 유료로 판매하는 행위를 금지합니다.
-수정, 재배포가 가능하며 수정한 폰트에도 OFL(OpenFont License)을 적용하여야 합니다.

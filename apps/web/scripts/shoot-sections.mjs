@@ -78,12 +78,13 @@ await evaluate(
 );
 const targets = [
   'top',
-  'play',
-  'how',
   'screens',
+  'character',
+  'todo',
+  'goals',
   'room',
   'neighbors',
-  'goals',
+  'safe',
   'promises',
   'signup',
   'faq',
@@ -91,7 +92,7 @@ const targets = [
 ];
 for (const t of targets) {
   const y = await evaluate(
-    `(()=>{const el=${t === 'screens' ? `document.querySelector('.section--screens')` : t === 'footer' ? `document.querySelector('.cta-band')` : `document.getElementById('${t}')`}; return el ? el.getBoundingClientRect().top + scrollY - 64 : 0;})()`,
+    `(()=>{const el=${t === 'screens' ? `document.querySelector('.screens')` : t === 'footer' ? `document.querySelector('.cta')` : `document.getElementById('${t}')`}; return el ? el.getBoundingClientRect().top + scrollY - 64 : 0;})()`,
   );
   const got = await evaluate(
     `(async()=>{scrollTo({top:${Math.max(0, y)}, behavior:'instant'}); await new Promise(r=>setTimeout(r,300)); return Math.round(scrollY);})()`,
