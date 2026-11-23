@@ -14,6 +14,7 @@ import NeighborGuestbookScreen from '../src/app/guestbook/[slot]';
 import MyGuestbookScreen from '../src/app/guestbook/index';
 import KeyGuestbookScreen from '../src/app/rooms/[key]/guestbook';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 const mockReloadMe = jest.fn(async () => {});
@@ -103,7 +104,9 @@ async function renderGuest(params = { slot: '3', owner: '별빛' }) {
   mockParams = params;
   await render(
     <SafeArea>
-      <NeighborGuestbookScreen />
+      <TestQuery>
+        <NeighborGuestbookScreen />
+      </TestQuery>
     </SafeArea>,
   );
 }
@@ -111,7 +114,9 @@ async function renderGuest(params = { slot: '3', owner: '별빛' }) {
 async function renderOwner() {
   await render(
     <SafeArea>
-      <MyGuestbookScreen />
+      <TestQuery>
+        <MyGuestbookScreen />
+      </TestQuery>
     </SafeArea>,
   );
 }
@@ -429,7 +434,9 @@ describe('손님', () => {
     mockParams = { key: 'abcdefghijklmnop', owner: '별빛' };
     await render(
       <SafeArea>
-        <KeyGuestbookScreen />
+        <TestQuery>
+          <KeyGuestbookScreen />
+        </TestQuery>
       </SafeArea>,
     );
     expect(
@@ -451,7 +458,9 @@ describe('손님', () => {
     mockParams = { key: 'abcdefghijklmnop', owner: '별빛' };
     await render(
       <SafeArea>
-        <KeyGuestbookScreen />
+        <TestQuery>
+          <KeyGuestbookScreen />
+        </TestQuery>
       </SafeArea>,
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -492,7 +501,9 @@ describe('손님', () => {
       mockFocused = focused;
       await screen.rerender(
         <SafeArea>
-          <NeighborGuestbookScreen />
+          <TestQuery>
+            <NeighborGuestbookScreen />
+          </TestQuery>
         </SafeArea>,
       );
     }
@@ -591,7 +602,9 @@ describe('방 주인', () => {
       mockFocused = focused;
       await screen.rerender(
         <SafeArea>
-          <MyGuestbookScreen />
+          <TestQuery>
+            <MyGuestbookScreen />
+          </TestQuery>
         </SafeArea>,
       );
     }

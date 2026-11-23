@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { type MenuMember, MemberMenu } from '../src/blocks/member-menu';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -43,7 +44,9 @@ function serve(report = 204) {
 async function renderMenu(member: MenuMember | null) {
   await render(
     <SafeArea>
-      <MemberMenu member={member} onClose={onClose} onBlocked={onBlocked} />
+      <TestQuery>
+        <MemberMenu member={member} onClose={onClose} onBlocked={onBlocked} />
+      </TestQuery>
     </SafeArea>,
   );
 }
@@ -51,7 +54,9 @@ async function renderMenu(member: MenuMember | null) {
 async function rerenderMenu(member: MenuMember | null) {
   await screen.rerender(
     <SafeArea>
-      <MemberMenu member={member} onClose={onClose} onBlocked={onBlocked} />
+      <TestQuery>
+        <MemberMenu member={member} onClose={onClose} onBlocked={onBlocked} />
+      </TestQuery>
     </SafeArea>,
   );
 }
@@ -177,12 +182,14 @@ describe('친구 끊기', () => {
   async function renderFriendMenu(member: MenuMember | null = FRIEND) {
     await render(
       <SafeArea>
-        <MemberMenu
-          member={member}
-          onClose={onClose}
-          onBlocked={onBlocked}
-          onUnfriended={onUnfriended}
-        />
+        <TestQuery>
+          <MemberMenu
+            member={member}
+            onClose={onClose}
+            onBlocked={onBlocked}
+            onUnfriended={onUnfriended}
+          />
+        </TestQuery>
       </SafeArea>,
     );
   }

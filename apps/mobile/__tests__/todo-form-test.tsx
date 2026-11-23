@@ -4,6 +4,7 @@ import type { TodoView } from '@starlit-days/shared';
 
 import { TodoForm } from '../src/todos/todo-form';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -54,7 +55,9 @@ const ITEMS = ['화분', '액자', '책장', '운동화', '편지함'];
 async function renderForm(todo: TodoView | null) {
   await render(
     <SafeArea>
-      <TodoForm today={TODAY} todo={todo} />
+      <TestQuery>
+        <TodoForm today={TODAY} todo={todo} />
+      </TestQuery>
     </SafeArea>,
   );
 }

@@ -12,7 +12,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TodoView } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
-import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
 import { confirm } from '../ui/confirm';
 import { useFrameDimensions } from '../ui/frame';
@@ -20,10 +19,10 @@ import { showToast } from '../ui/dialog';
 import { BackButton } from '../ui/back-button';
 import { colors, fonts, styles } from '../ui/styles';
 import { Text } from '../ui/text';
-import * as api from './api';
 import { Calendar } from './calendar';
 import { ALL_WEEKDAYS, isoWeekday, WEEKDAY_NAMES } from './dates';
 import { ItemPicker } from './item-picker';
+import { useCreateTodo, useDeleteTodo, useUpdateTodo } from './queries';
 
 // 서버 todos.title 칸 길이. 이모지 하나를 한 글자로 센다
 const MAX_TITLE_LENGTH = 100;
@@ -62,7 +61,10 @@ type Props = {
 };
 
 export function TodoForm({ today, todo }: Props) {
-  const { withSession } = useAuth();
+  // 저장하면 할 일 목록(탭 배지의 오늘 포함)을 다시 받는다
+  const create = useCreateTodo();
+  const update = useUpdateTodo();
+  const remove = useDeleteTodo();
   const insets = useSafeAreaInsets();
   const window = useFrameDimensions();
   const [title, setTitle] = useState(todo?.title ?? '');
@@ -118,10 +120,8 @@ export function TodoForm({ today, todo }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await withSession(async (token) => {
-        if (todo) await api.updateTodo(token, todo.id, fields);
-        else await api.createTodo(token, fields);
-      });
+      if (todo) await update.mutateAsync({ id: todo.id, changes: fields });
+      else await create.mutateAsync(fields);
       router.back();
       showToast(todo ? '할 일을 고쳤어요.' : '할 일을 더했어요.');
     } catch (caught) {
@@ -142,7 +142,7 @@ export function TodoForm({ today, todo }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await withSession((token) => api.deleteTodo(token, todo.id));
+      await remove.mutateAsync(todo.id);
       router.back();
       showToast('할 일을 지웠어요.');
     } catch (caught) {

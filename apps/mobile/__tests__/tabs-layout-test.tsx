@@ -5,8 +5,8 @@ import { Platform } from 'react-native';
 import type { TodoDay } from '@starlit-days/shared';
 
 import TabsLayout from '../src/app/(tabs)/_layout';
-import { TodoDayProvider } from '../src/todos/todo-day-context';
 import { Text } from '../src/ui/text';
+import { TestQuery } from '../test-support/query';
 
 // 친구 소식은 테스트가 정한다(처음에는 없음)
 let mockFriendNews = false;
@@ -18,6 +18,7 @@ let mockToday: TodoDay | null = null;
 jest.mock('../src/auth/auth-context', () => ({
   useAuth: () => ({
     status: 'signed-in',
+    me: { id: 7 },
     withSession: (call: (token: string) => Promise<unknown>) => call('token'),
   }),
 }));
@@ -51,9 +52,9 @@ beforeEach(() => {
 async function renderTabs() {
   await renderRouter({
     '(tabs)/_layout': () => (
-      <TodoDayProvider>
+      <TestQuery>
         <TabsLayout />
-      </TodoDayProvider>
+      </TestQuery>
     ),
     '(tabs)/index': () => <Text>방 화면</Text>,
     '(tabs)/neighbors': () => <Text>이웃 화면</Text>,

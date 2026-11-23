@@ -7,6 +7,7 @@ import type { News } from '@starlit-days/shared';
 
 import NewsScreen from '../src/app/news';
 import { mockApi } from '../test-support/mock-api';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -87,7 +88,9 @@ const requests = (calls: { method: string; path: string }[]) =>
 async function renderNews() {
   await render(
     <SafeArea>
-      <NewsScreen />
+      <TestQuery>
+        <NewsScreen />
+      </TestQuery>
     </SafeArea>,
   );
 }
@@ -268,13 +271,17 @@ test('다른 화면(응원한 이웃의 방)에 갔다가 돌아와 다시 보�
   mockFocused = false;
   await screen.rerender(
     <SafeArea>
-      <NewsScreen />
+      <TestQuery>
+        <NewsScreen />
+      </TestQuery>
     </SafeArea>,
   );
   mockFocused = true;
   await screen.rerender(
     <SafeArea>
-      <NewsScreen />
+      <TestQuery>
+        <NewsScreen />
+      </TestQuery>
     </SafeArea>,
   );
   await act(async () => {});

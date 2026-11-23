@@ -10,10 +10,10 @@ import {
 } from '@starlit-days/pixel-art';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { FriendRelation, NeighborRoom } from '@starlit-days/shared';
+import type { FriendRelation } from '@starlit-days/shared';
 import { ApiError, isUnauthenticated } from '../auth/api';
 import { useAuth } from '../auth/auth-context';
 import { errorMessage } from '../auth/messages';
@@ -34,8 +34,14 @@ import { useReduceMotion } from '../ui/motion';
 import { PixelArt } from '../ui/pixel-art';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
-import * as api from './api';
+import type * as api from './api';
 import { NameRibbon, RIBBON_HEIGHT } from './name-ribbon';
+import {
+  useCancelFriendRequest,
+  useCheer,
+  useFriendRequest,
+  useVisitQuery,
+} from './queries';
 import { VisitScene } from './visit-scene';
 
 // 화면 아래에서 이름 리본까지(안전 영역 위)
@@ -70,13 +76,17 @@ type Props = {
 };
 
 export function VisitScreen({ room: target }: Props) {
-  const { me, withSession } = useAuth();
-  const [room, setRoom] = useState<NeighborRoom | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // 응원한 차례 번호(늘면 장면이 하트를 띄운다)와 보내는 중인지
+  const { me } = useAuth();
+  // 열 때 한 번 받으며 방문을 남긴다
+  const visit = useVisitQuery(target);
+  const room = visit.data ?? null;
+  const sendCheerTo = useCheer(target);
+  const requestFriend = useFriendRequest(target);
+  const cancelRequest = useCancelFriendRequest(target);
+  // 응원·친구 신청이 실패한 까닭
+  const [actionError, setActionError] = useState<string | null>(null);
+  // 응원한 차례 번호(늘면 장면이 하트를 띄운다)
   const [cheer, setCheer] = useState(0);
-  const [sending, setSending] = useState(false);
-  const [requesting, setRequesting] = useState(false);
   const [menu, setMenu] = useState<MenuMember | null>(null);
   // 화면 크기. 재기 전에는 방을 그리지 않는다
   const [size, setSize] = useState<{ width: number; height: number } | null>(
@@ -93,60 +103,35 @@ export function VisitScreen({ room: target }: Props) {
     [width, height, inset],
   );
 
-  function load() {
-    return withSession((token) => api.visitNeighbor(token, target)).then(
-      (next) => {
-        setRoom(next);
-        setError(null);
-      },
-      (caught: unknown) => {
-        // 다시 로그인하지 못했으면 로그인 화면으로 넘어간다
-        if (!isUnauthenticated(caught)) setError(visitError(caught, target));
-      },
-    );
-  }
-
-  const loadRoom = useEffectEvent(() => {
-    void load();
-  });
-  useEffect(() => {
-    loadRoom();
-  }, []);
+  // 다시 로그인하지 못했으면 로그인 화면으로 넘어가서 알릴 것이 없다
+  const fail = (message: string | null, caught: unknown) => {
+    if (!isUnauthenticated(caught))
+      setActionError(message ?? visitError(caught, target));
+  };
 
   async function sendCheer() {
-    setSending(true);
     try {
-      await withSession((token) => api.cheerNeighbor(token, target));
-      setRoom((now) => now && { ...now, cheered: true });
+      await sendCheerTo.mutateAsync();
       setCheer((n) => n + 1);
       successHaptic();
-      setError(null);
+      setActionError(null);
     } catch (caught) {
-      if (!isUnauthenticated(caught)) setError(visitError(caught, target));
-    } finally {
-      setSending(false);
+      fail(null, caught);
     }
   }
 
   // 신청과 받아 주기는 같은 요청이다. 상대도 나에게 신청했으면 바로 친구가 된다
   async function sendFriendRequest() {
-    setRequesting(true);
     try {
-      const { status } = await withSession((token) =>
-        api.requestFriend(token, target),
-      );
-      setRoom((now) => now && { ...now, friend: status });
-      setError(null);
+      const { status } = await requestFriend.mutateAsync();
+      setActionError(null);
       showToast(
         status === 'friends'
           ? `이제 ${room?.nickname ?? '이웃'} 님과 친구예요!`
           : '친구 신청을 보냈어요.',
       );
     } catch (caught) {
-      if (!isUnauthenticated(caught))
-        setError(friendLimitMessage(caught) ?? visitError(caught, target));
-    } finally {
-      setRequesting(false);
+      fail(friendLimitMessage(caught), caught);
     }
   }
 
@@ -160,21 +145,25 @@ export function VisitScreen({ room: target }: Props) {
       ))
     )
       return;
-    setRequesting(true);
     try {
-      await withSession((token) => api.cancelFriendRequest(token, target));
-      setRoom((now) => now && { ...now, friend: 'none' });
-      setError(null);
+      await cancelRequest.mutateAsync();
+      setActionError(null);
       showToast('친구 신청을 취소했어요.');
     } catch (caught) {
-      if (isUnauthenticated(caught)) return;
       // 그사이 상대가 받아 줬거나 이미 취소했으면 지금 사이를 다시 받는다
-      if (caught instanceof ApiError && caught.status === 404) void load();
-      else setError(visitError(caught, target));
-    } finally {
-      setRequesting(false);
+      if (caught instanceof ApiError && caught.status === 404)
+        void visit.refetch();
+      else fail(null, caught);
     }
   }
+
+  const sending = sendCheerTo.isPending;
+  const requesting = requestFriend.isPending || cancelRequest.isPending;
+  const error =
+    actionError ??
+    (visit.error && !isUnauthenticated(visit.error)
+      ? visitError(visit.error, target)
+      : null);
 
   const placed = ROOM_ITEM_KINDS.filter((kind) =>
     room?.items.some((item) => item.kind === kind),
@@ -339,7 +328,7 @@ export function VisitScreen({ room: target }: Props) {
               {!room && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => void load()}
+                  onPress={() => void visit.refetch()}
                   style={({ pressed }) => [
                     styles.quietButton,
                     pressed && styles.pressed,

@@ -14,6 +14,7 @@ import {
 import { fitBuilding } from '../src/neighbors/scene';
 import { fitScene } from '../src/room/scene';
 import { hudInset } from '../src/ui/hud';
+import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
 jest.mock('../src/auth/auth-context', () => ({
@@ -112,10 +113,12 @@ function FriendNewsProbe() {
 
 const neighbors = () => (
   <FriendNewsProvider>
-    <SafeArea>
-      <NeighborsScreen />
-      <FriendNewsProbe />
-    </SafeArea>
+    <TestQuery>
+      <SafeArea>
+        <NeighborsScreen />
+        <FriendNewsProbe />
+      </SafeArea>
+    </TestQuery>
   </FriendNewsProvider>
 );
 
