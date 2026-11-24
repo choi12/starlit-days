@@ -1,4 +1,4 @@
-// 회원 모습의 처음 모습이 예시 모습과 맞고, 색 견본의 밝기 순서가 맞고, 모든 몸·모양이 빠진 색 없이 그려지며, 검사 함수가 틀린 모습과 펫 이름을 거르는지 확인하는 테스트
+// 회원 모습의 색 견본의 밝기 순서가 맞고, 모든 몸·모양이 빠진 색 없이 그려지며, 검사 함수가 틀린 모습과 펫 이름을 거르는지 확인하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -11,16 +11,12 @@ import {
   SKINS,
   WARDROBE,
   avatarPerson,
-  avatarWithPet,
   colorPaths,
   normalizeName,
   parseAvatar,
   AVATAR_PRESETS,
   randomAvatar,
   randomPreset,
-  besidePet,
-  person,
-  pet,
   withSex,
   type Avatar,
   type Expression,
@@ -33,21 +29,8 @@ const MISSING = '#f0f';
 const SEXES: Sex[] = ['m', 'f'];
 const SHOES = Object.keys(SHOES_NAMES) as ShoesName[];
 
-// 사이트 예시 모습 look1(남자)·look2(여자)를 회원 모습으로 적은 것
-const LOOK1: Avatar = {
-  sex: 'm',
-  skin: 'tone2',
-  hair: 'short',
-  hairColor: 'plum',
-  top: 'hoodie',
-  topColor: 'cream',
-  bottom: 'pants',
-  bottomColor: 'indigo',
-  shoes: 'sneakers',
-  shoesColor: 'white',
-  pet: 'cat',
-};
-const LOOK2: Avatar = {
+// 긴 머리·니트·치마의 여자 모습. 앞머리가 속눈썹을 가리지 않는다
+const LONG_HAIR: Avatar = {
   sex: 'f',
   skin: 'tone3',
   hair: 'long',
@@ -60,22 +43,6 @@ const LOOK2: Avatar = {
   shoesColor: 'mauve',
   pet: 'dog',
 };
-
-test('회원 모습은 같은 모습의 사이트 예시 look1·look2와 칸까지 같다', () => {
-  assert.deepEqual(avatarPerson(LOOK1), person('look1'));
-  assert.deepEqual(avatarPerson(LOOK2), person('look2'));
-});
-
-test('내 모습 옆의 펫은 예시 모습 옆에 세운 펫(besidePet)과 같은 자리에 선다', () => {
-  assert.deepEqual(
-    avatarWithPet(LOOK1),
-    besidePet(person('look1'), pet('cat')),
-  );
-  assert.deepEqual(
-    avatarWithPet(LOOK2),
-    besidePet(person('look2'), pet('dog')),
-  );
-});
 
 test('프리셋과 주사위 모습은 모두 검사를 통과하고 그 몸이며, 프리셋은 몸마다 8가지로 겹치지 않는다', () => {
   for (const sex of SEXES) {
@@ -205,8 +172,8 @@ test('고개를 돌리면 얼굴 줄의 눈·볼·입만 옮겨지고 머리 모
 });
 
 test('고개를 돌리면 여자의 속눈썹도 눈과 같이 옮겨진다', () => {
-  // 앞머리가 속눈썹을 가리지 않는 긴 머리(예시 look2)로 본다
-  const a = LOOK2;
+  // 앞머리가 속눈썹을 가리지 않는 긴 머리로 본다
+  const a = LONG_HAIR;
   const inkAt = (g: (string | null)[][], y: number) =>
     g[y].flatMap((c, x) => (c === INK && x >= 6 && x <= 17 ? [x] : []));
   const g = avatarPerson(a);
@@ -223,10 +190,10 @@ test('고개를 돌리면 여자의 속눈썹도 눈과 같이 옮겨진다', ()
 
 test('여자 웃는 눈에는 바깥 속눈썹이 없고, 기본 눈에는 있다', () => {
   // 얼굴을 2줄 내린 여자 눈의 바깥 끝 칸
-  const happy = avatarPerson(LOOK2, 'happy');
+  const happy = avatarPerson(LONG_HAIR, 'happy');
   assert.notEqual(happy[13][6], INK);
   assert.notEqual(happy[13][17], INK);
-  const plain = avatarPerson(LOOK2);
+  const plain = avatarPerson(LONG_HAIR);
   assert.equal(plain[12][7], INK);
   assert.equal(plain[12][16], INK);
 });
@@ -255,15 +222,15 @@ test('하의 색에는 윤곽선과 거의 같은 색이 없다', () => {
 test('긴 치마는 신발 윗줄을 덮고 발끝만 보인다', () => {
   const shoes = COLORS.red;
   const longSkirt = avatarPerson({
-    ...LOOK2,
+    ...LONG_HAIR,
     bottom: 'longSkirt',
     shoesColor: 'red',
   });
-  const skirt = COLORS[LOOK2.bottomColor];
+  const skirt = COLORS[LONG_HAIR.bottomColor];
   assert.ok([skirt.base, skirt.dark].includes(longSkirt[28][9]!));
   assert.equal(longSkirt[29][9], shoes.dark);
   const pants = avatarPerson({
-    ...LOOK2,
+    ...LONG_HAIR,
     bottom: 'pantsF',
     shoesColor: 'red',
   });

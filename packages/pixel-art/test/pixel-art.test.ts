@@ -1,32 +1,24 @@
-// 도트 그림의 칸 엔진과, 모든 모습·옷·펫·물건이 빠진 색 없이 그려지는지 확인하는 테스트
+// 도트 그림의 칸 엔진과, 사람의 표정·펫·건물·창문·별·달이 빠진 색 없이 그려지는지 확인하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_AVATARS,
   INK,
-  LOOKS,
   PET_KINDS,
-  VISIT_COLORS,
-  VISIT_SCENES,
-  WARDROBE,
-  jar,
+  avatarPerson,
   layer,
   moon,
   paths,
   pet,
-  personOf,
-  pot,
-  room,
   spark,
   sprite,
   star,
   tower,
   towerWindow,
-  visit,
   windowPane,
   windowView,
   type Expression,
   type Grid,
-  type Look,
   type PetKind,
   type WindowKind,
   type WindowView,
@@ -35,7 +27,6 @@ import {
 // 팔레트에 없는 글자는 sprite가 이 색으로 칠한다
 const MISSING = '#f0f';
 const EXPRESSIONS: Expression[] = ['default', 'happy', 'calm', 'blink'];
-const looks = Object.values(LOOKS) as Look[];
 const petKinds = Object.keys(PET_KINDS) as PetKind[];
 
 const size = (g: Grid) => [g[0].length, g.length];
@@ -79,25 +70,13 @@ test('paths는 같은 색이 이어지는 칸을 하나로 묶는다', () => {
   );
 });
 
-test('모든 예시 모습을 표정마다 24×32칸으로 그린다', () => {
-  for (const look of looks)
+test('몸마다 처음 모습을 표정마다 24×32칸으로 그린다', () => {
+  for (const [sex, avatar] of Object.entries(DEFAULT_AVATARS))
     for (const e of EXPRESSIONS) {
-      const g = personOf(look, e);
-      assert.deepEqual(size(g), [24, 32], look.name);
-      assertDrawn(g, `${look.name} ${e}`);
+      const g = avatarPerson(avatar, e);
+      assert.deepEqual(size(g), [24, 32], sex);
+      assertDrawn(g, `${sex} ${e}`);
     }
-});
-
-test('같은 몸의 예시 모습 색으로 그 몸의 머리·윗옷·아랫옷을 모두 갈아 끼워 그린다', () => {
-  for (const look of looks) {
-    const parts = WARDROBE[look.sex];
-    for (const hair of parts.hair)
-      assertDrawn(personOf({ ...look, hair }), `${look.name} ${hair}`);
-    for (const top of parts.top)
-      assertDrawn(personOf({ ...look, top }), `${look.name} ${top}`);
-    for (const bottom of parts.bottom)
-      assertDrawn(personOf({ ...look, bottom }), `${look.name} ${bottom}`);
-  }
 });
 
 test('모든 펫을 모든 눈·입·숨쉬기로 그린다', () => {
@@ -162,27 +141,10 @@ test('잠든 펫은 위쪽 빈자리에 z를 띄운다', () => {
   assert.ok(!awake.slice(0, 3).flat().some(Boolean));
 });
 
-test('방·방문·건물·물건 그림을 빠진 색 없이 그린다', () => {
-  assert.deepEqual(size(room('look2', pet('dog'))), [120, 76]);
-  assertDrawn(room('look2', pet('dog')), 'room');
-  for (const scene of Object.keys(
-    VISIT_SCENES,
-  ) as (keyof typeof VISIT_SCENES)[])
-    for (const color of Object.keys(
-      VISIT_COLORS,
-    ) as (keyof typeof VISIT_COLORS)[])
-      assertDrawn(visit(scene, 'look1', 'look8', color), `${scene} ${color}`);
+test('건물·창문·별·달 그림을 빠진 색 없이 그린다', () => {
   assertDrawn(tower(), 'tower');
   assertDrawn(star(), 'star');
   assertDrawn(moon(), 'moon');
-  assertDrawn(
-    jar([
-      [8, 3, 12],
-      [5, 10, 18],
-    ]),
-    'jar',
-  );
-  for (const stage of [0, 1, 2, 3]) assertDrawn(pot(stage), `pot ${stage}`);
   const kinds: WindowKind[] = ['off', 'on', 'cream', 'lamp', 'mine'];
   for (const kind of kinds) assertDrawn(windowPane(kind, 11, 12), kind);
   const views: WindowView[] = ['curtain', 'person', 'cat', 'plant', 'mine'];
