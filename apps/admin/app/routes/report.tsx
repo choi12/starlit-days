@@ -58,6 +58,9 @@ export async function clientAction({
     if (caught instanceof ApiError && caught.status === 401) {
       throw redirect('/login');
     }
+    if (caught instanceof ApiError && caught.status === 404) {
+      return { message: null, error: '없는 신고입니다.' };
+    }
     if (caught instanceof ApiError && caught.status < 500) {
       return { message: null, error: errorMessage(caught) };
     }

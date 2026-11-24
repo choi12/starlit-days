@@ -85,6 +85,13 @@ export async function clientAction({
     if (caught instanceof ApiError && caught.status === 401) {
       throw redirect('/login');
     }
+    if (caught instanceof ApiError && caught.status === 404) {
+      return {
+        signup: null,
+        message: null,
+        error: '이미 지워진 신청입니다. 목록을 다시 확인해 주세요.',
+      };
+    }
     if (caught instanceof ApiError && caught.status < 500) {
       return { signup: null, message: null, error: errorMessage(caught) };
     }

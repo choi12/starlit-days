@@ -157,7 +157,6 @@ const apiMessages: Record<string, string> = {
     '기간을 다시 확인해 주세요. 시작 날짜는 끝 날짜보다 늦을 수 없습니다.',
   'invalid-page': '없는 쪽입니다.',
   'invalid-body': '주소를 다시 확인해 주세요.',
-  'not-found': '이미 지워진 신청입니다. 목록을 다시 확인해 주세요.',
   'invalid-status': '없는 목록입니다.',
   'already-closed':
     '이미 처리한 신고입니다. 처리한 신고 목록에서 확인해 주세요.',

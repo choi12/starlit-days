@@ -1,5 +1,5 @@
 // 신고 상세가 고른 조치(글·닉네임 지우기)를 보내고 같이 닫힌 신고를 알리며, 그 사이 바뀐 대상은 오류로 안내하고,
-// 없는 신고는 그렇게 알리는지 확인한다
+// 없는 신고(처리하는 사이 없어진 신고 포함)는 그렇게 알리는지 확인한다
 import type { ReportDetail } from '@starlit-days/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createRoutesStub } from 'react-router';
@@ -97,6 +97,18 @@ describe('신고 상세', () => {
     fireEvent.click(screen.getByRole('button', { name: '처리하기' }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       '그 사이 닉네임이 바뀌었습니다. 새로 보고 다시 처리해 주세요.',
+    );
+  });
+
+  it('처리하는 사이 신고가 없어졌으면(404) 없는 신고라고 알린다', async () => {
+    fakeApi({
+      'GET /reports/5': { body: { report: OPEN } },
+      'POST /reports/5/close': { status: 404, body: { error: 'not-found' } },
+    });
+    renderReport();
+    fireEvent.click(await screen.findByRole('button', { name: '처리하기' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '없는 신고입니다.',
     );
   });
 
