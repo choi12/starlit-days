@@ -50,10 +50,54 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
-      # 앱은 Xcode·Gradle 컴파일 없이 iOS·Android·웹 JS 번들까지 만들어 본다
+      # 앱은 iOS·Android·웹 JS 번들까지 만들어 본다. 네이티브 컴파일은 android·ios 작업이 한다
       - run: pnpm --filter starlit-days-mobile export
       - run: pnpm --filter starlit-days-api migration:run
       - run: pnpm --filter starlit-days-api test:e2e
+
+  android:
+    # 앱 Android 디버그 빌드(Gradle)를 만들어 본다. 네이티브 폴더는 커밋하지 않아 app.json으로 새로 만든다.
+    # JDK는 이미지 기본(17)이고, React Native가 정한 NDK가 이미지에 없으면 Gradle이 받는다
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - run: ./gradlew assembleDebug
+        working-directory: apps/mobile/android
+
+  ios:
+    # 앱 iOS 시뮬레이터 디버그 빌드(Xcode)를 서명 없이 만들어 본다. 네이티브 폴더는 app.json으로 새로 만든다.
+    # Xcode는 이미지 기본이다(Expo SDK 58은 26.4 이상)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec expo prebuild --platform ios --no-install
+        working-directory: apps/mobile
+      - run: pod install
+        working-directory: apps/mobile/ios
+      - run: xcodebuild -version
+      - run: >-
+          xcodebuild -quiet -workspace ios/StarlitDays.xcworkspace -scheme StarlitDays
+          -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17'
+          CODE_SIGNING_ALLOWED=NO build
+        working-directory: apps/mobile
 
   api-image:
     # 운영 서버(EC2 t4g)와 같은 arm64에서 api 이미지를 빌드하고, 그 이미지로 마이그레이션과 서버를 띄워 본다.
