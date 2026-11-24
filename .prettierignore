@@ -1,5 +1,5 @@
 pnpm-lock.yaml
-# index.html에는 그림 생성기(gen-site-art·gen-lettering)가 SVG를 한 줄로 넣는다. 포맷하면 생성할 때마다 다시 포맷해야 해서, 사이트 HTML은 손으로 쓴 모양을 둔다
+# index.html에는 그림 생성기(gen-site-art)가 SVG를 한 줄로 넣는다. 포맷하면 생성할 때마다 다시 포맷해야 해서, 사이트 HTML은 손으로 쓴 모양을 둔다
 apps/web/public/*.html
 # 웹 글꼴 CSS는 apps/mobile/scripts/web-fonts.mjs가 한 줄에 규칙 하나씩 만든다(앱 웹과 사이트)
 apps/mobile/public/web-fonts.css

@@ -24,7 +24,6 @@ export interface Swatch {
 }
 
 // 밝은 피부부터 어두운 피부까지 8단계다. s가 바탕, S가 그늘, b가 볼이다.
-// 2·3단계는 예시 모습 look1·look2의 피부라 바꾸면 사이트의 사람과 처음 모습이 달라진다
 export const SKINS = {
   tone1: {
     name: '피부색 1',
@@ -72,7 +71,6 @@ export interface Color {
 }
 
 // 무채색, 머리에 흔한 노랑·갈색 계열, 빨강·보라 계열, 파랑·초록 계열 순서다(390px 폭에서 한 줄 6개).
-// cream·yellow·indigo·purple·white·mauve·plum·brown은 예시 모습 look1·look2의 색이라 바꾸면 사이트의 사람과 처음 모습이 달라진다
 export const COLORS = {
   white: {
     name: '흰색',

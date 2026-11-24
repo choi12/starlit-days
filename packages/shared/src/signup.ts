@@ -4,7 +4,7 @@ import { parseUtm, type Utm } from './utm.ts';
 export const GOALS = ['study', 'exercise', 'life', 'mind', 'other'] as const;
 
 // 동의문을 고치면 이 값을 바꾼다. 누가 어느 동의문에 동의했는지 남기기 위해서다.
-export const CONSENT_VERSION = '2026-11-14';
+export const CONSENT_VERSION = '2026-11-24';
 
 export type Goal = (typeof GOALS)[number];
 

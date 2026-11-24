@@ -117,12 +117,7 @@ async function shot(width, height, name, full = false) {
   const wide = await evaluate(
     `[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect(); if(!r.width) return false; if(e.closest('.phones')||e.closest('.sprite')||e.closest('.hp')||e.closest('.sticker')||e.closest('.hero__visual')) return false; return r.right>innerWidth+1||r.left<-1;}).slice(0,5).map(e=>e.tagName+'.'+[...e.classList].join('.'))`,
   );
-  const chip = await evaluate(
-    `document.querySelector('[data-count]')?.textContent`,
-  );
-  console.log(
-    `   hidden-reveal=${hidden} overflow=${JSON.stringify(wide)} count-chip=${chip}`,
-  );
+  console.log(`   hidden-reveal=${hidden} overflow=${JSON.stringify(wide)}`);
   let clip;
   if (full) {
     const h = await evaluate('document.documentElement.scrollHeight');
