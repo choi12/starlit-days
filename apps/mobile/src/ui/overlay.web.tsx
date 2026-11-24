@@ -17,6 +17,9 @@ export function Overlay({ visible, onRequestClose, children }: OverlayProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [host, visible, onRequestClose]);
 
+  // 보일 때만 그린다. react-native-web Modal은 보이지 않아도 처음 그려질 때 body 끝에 자리를 만들고 z-index가 모두 같아서,
+  // 늘 그려 두면 앱을 켤 때부터 있는 확인 창이 나중에 연 고르기 창 아래에 깔린다. 틀 안처럼 연 차례대로 쌓이게 한다
+  if (!visible) return null;
   if (!host) {
     return (
       <Modal
@@ -29,7 +32,6 @@ export function Overlay({ visible, onRequestClose, children }: OverlayProps) {
       </Modal>
     );
   }
-  if (!visible) return null;
   return createPortal(
     <View style={StyleSheet.absoluteFill} aria-modal role="dialog">
       {children}
