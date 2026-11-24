@@ -16,10 +16,11 @@ import { type Call, mockApi } from '../test-support/mock-api';
 import { TestQuery } from '../test-support/query';
 import { SafeArea } from '../test-support/safe-area';
 
-// 앱을 켤 때 받은 내 정보에 본 적 없는 친구 소식이 있다. 내 핸들은 nabi_7이다
+// 앱을 켤 때 받은 내 정보에 본 적 없는 친구 소식이 있다. 내 핸들은 nabi_7이다. 체험 회원인지는 테스트가 바꾼다
+let mockDemo: { expiresAt: string } | null = null;
 jest.mock('../src/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { friends: true, handle: 'nabi_7' },
+    me: { friends: true, handle: 'nabi_7', demo: mockDemo },
     withSession: (call: (token: string) => Promise<unknown>) =>
       call('session-1'),
   }),
@@ -155,6 +156,7 @@ async function openTab(name: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = true;
+  mockDemo = null;
 });
 
 test('받은 신청이 있으면 「신청」 탭부터 열어 받은·보낸 신청을 보이고, 받으면 점을 지우고 가장 늦은 소식까지 본 것으로 남긴다', async () => {
@@ -466,6 +468,17 @@ test('「찾기」 탭은 핸들 검색 칸 아래에 내 핸들을 보인다', 
 
   expect(
     screen.getByText('내 핸들 @nabi_7 · 설정에서 바꿀 수 있어요.'),
+  ).toBeOnTheScreen();
+});
+
+test('체험 회원은 핸들을 바꿀 수 없어서 「찾기」 탭의 내 핸들 옆에 그렇게 알린다', async () => {
+  mockDemo = { expiresAt: '2026-12-01T13:04:36.000Z' };
+  serve([friendList()]);
+  await render(tree());
+  await openTab('찾기');
+
+  expect(
+    screen.getByText('내 핸들 @nabi_7 · 체험판에서는 바꿀 수 없어요.'),
   ).toBeOnTheScreen();
 });
 

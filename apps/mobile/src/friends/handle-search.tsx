@@ -127,7 +127,7 @@ export function HandleSearch({ focused }: { focused: boolean }) {
       {/* 길게 눌러 복사할 수 있다. 다른 이웃에게는 보이지 않는다 */}
       {me && (
         <Text style={styles.note} selectable>
-          {`내 핸들 @${me.handle} · 설정에서 바꿀 수 있어요.`}
+          {`내 핸들 @${me.handle} · ${me.demo ? '체험판에서는 바꿀 수 없어요.' : '설정에서 바꿀 수 있어요.'}`}
         </Text>
       )}
     </>
