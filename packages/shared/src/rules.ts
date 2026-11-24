@@ -1,7 +1,7 @@
 // 닉네임처럼 다른 회원에게 보이는 것에 적용하는 이용 규칙의 판과 본문. 앱이 본문을 보여 주고 동의받으며, 서버는 동의한 판을 검사한다
 
 // 본문을 고치면 이 값을 바꾼다. 누가 어느 규칙에 동의했는지 남기기 위해서다. 바뀌면 회원은 다음에 앱을 열 때 다시 동의한다.
-export const RULES_VERSION = '2026-11-18';
+export const RULES_VERSION = '2026-11-24';
 
 export type RuleSection = { title: string; items: readonly string[] };
 
@@ -25,8 +25,8 @@ export const RULES: { intro: string; sections: readonly RuleSection[] } = {
     {
       title: '규칙을 어기면',
       items: [
-        '규칙에 맞지 않는 닉네임과 글은 지우거나 바꿀 수 있어요.',
-        '어긴 정도와 횟수에 따라 앱 이용을 정지하거나 계정을 지울 수 있어요.',
+        '규칙에 맞지 않는 닉네임과 글은 지울 수 있어요.',
+        '어긴 정도와 횟수에 따라 앱 이용을 정지하거나 계정을 지울 수 있어요. 계정을 지우면 1년 동안 다시 가입할 수 없어요.',
       ],
     },
   ],
