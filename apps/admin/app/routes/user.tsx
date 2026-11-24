@@ -30,7 +30,12 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   }
 }
 
-type ActionResult = { message: string | null; error: string | null };
+// deleted는 계정을 지웠다는 것이다. 그 뒤 다시 부른 회원 정보는 404라, 화면은 「없는 회원」 대신 지웠다는 안내를 보인다
+type ActionResult = {
+  message: string | null;
+  error: string | null;
+  deleted?: boolean;
+};
 
 export async function clientAction({
   params,
@@ -49,7 +54,10 @@ export async function clientAction({
       await postJson(`/users/${params.id}/suspensions/lift`);
       return { message: '정지를 풀었습니다.', error: null };
     }
-    await postJson(`/users/${params.id}/delete`, { reason });
+    if (intent === 'delete') {
+      await postJson(`/users/${params.id}/delete`, { reason });
+      return { message: null, error: null, deleted: true };
+    }
   } catch (caught) {
     if (caught instanceof ApiError && caught.status === 401) {
       throw redirect('/login');
@@ -65,10 +73,14 @@ export async function clientAction({
     }
     throw caught;
   }
-  throw redirect(`/users?deleted=${params.id}`);
+  throw new Error(`모르는 조치: ${String(intent)}`);
 }
 
-export default function User({ loaderData, actionData }: Route.ComponentProps) {
+export default function User({
+  loaderData,
+  actionData,
+  params,
+}: Route.ComponentProps) {
   const { user, error } = loaderData;
   return (
     <main className="page">
@@ -76,7 +88,11 @@ export default function User({ loaderData, actionData }: Route.ComponentProps) {
         <Link to="/users">회원 목록</Link>
       </p>
       <h1>{user ? `${user.id}번 회원` : '회원'}</h1>
-      {error ? (
+      {actionData?.deleted ? (
+        <p className="status" role="status">
+          {params.id}번 회원의 계정을 지웠습니다.
+        </p>
+      ) : error ? (
         <p role="alert" className="error">
           {error}
         </p>

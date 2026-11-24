@@ -11,32 +11,25 @@ const PROVIDER_LABELS: Record<UserListRow['providers'][number], string> = {
   google: '구글',
 };
 
-// 회원 상세에서 계정을 지우면 ?deleted=번호로 돌아온다
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
-  const deleted = params.get('deleted');
   try {
     const list = await fetchUsers(params.get('page') ?? '');
     if (!list) throw redirect('/login');
-    return { list, deleted, error: null };
+    return { list, error: null };
   } catch (caught) {
     if (caught instanceof ApiError && caught.status === 400) {
-      return { list: null, deleted, error: errorMessage(caught) };
+      return { list: null, error: errorMessage(caught) };
     }
     throw caught;
   }
 }
 
 export default function Users({ loaderData }: Route.ComponentProps) {
-  const { list, deleted, error } = loaderData;
+  const { list, error } = loaderData;
   return (
     <main className="page">
       <h1>회원</h1>
-      {deleted && (
-        <p className="status" role="status">
-          {deleted}번 회원의 계정을 지웠습니다.
-        </p>
-      )}
       {error ? (
         <p role="alert" className="error">
           {error}
