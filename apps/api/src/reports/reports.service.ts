@@ -4,12 +4,11 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import type { ReportReason, ReportSource } from '@starlit-days/shared';
 import { DataSource, type EntityManager, In, IsNull, MoreThan } from 'typeorm';
 import { findMember, type MemberTarget } from '../blocks/member-target.js';
-import { isDeadlock } from '../common/mysql-errors.js';
+import { memberTransaction } from '../users/member-transaction.js';
 import { User } from '../users/user.entity.js';
 import { Report } from './report.entity.js';
 
@@ -81,26 +80,10 @@ export class ReportsService {
   // 신고는 신고한 사람의 회원 행을 쓰기 잠금으로 읽어 한 회원의 요청끼리 차례로 돈다(READ COMMITTED라 잠금을 얻은 뒤
   // 합치기·세기가 먼저 끝난 요청의 신고를 본다). 신고당한 회원이 같은 때 자기 회원 행을 잠그고 내 회원 행을 외래 키로
   // 가리키면(내 방에 방명록 쓰기 등) 두 외래 키 검사의 공유 잠금이 엇갈려 교착이 날 수 있어서, 그때는 처음부터 한 번 다시 한다
-  private async transaction<T>(
+  private transaction<T>(
     userId: number,
     work: (manager: EntityManager, user: User) => Promise<T>,
   ): Promise<T> {
-    const run = () =>
-      this.dataSource.transaction('READ COMMITTED', async (manager) => {
-        const user = await manager.findOne(User, {
-          where: { id: userId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        // 세션 검사 뒤 계정이 지워진 요청
-        if (!user)
-          throw new UnauthorizedException({ error: 'unauthenticated' });
-        return work(manager, user);
-      });
-    try {
-      return await run();
-    } catch (error) {
-      if (!isDeadlock(error)) throw error;
-      return run();
-    }
+    return memberTransaction(this.dataSource, userId, work);
   }
 }

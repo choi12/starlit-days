@@ -5,7 +5,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -24,11 +23,10 @@ import {
   Not,
   Repository,
 } from 'typeorm';
-import { isDeadlock } from '../common/mysql-errors.js';
 import { lockItems } from '../todos/item-slots.js';
 import { earnedStars } from '../todos/stars.js';
 import { Todo } from '../todos/todo.entity.js';
-import { User } from '../users/user.entity.js';
+import { memberTransaction } from '../users/member-transaction.js';
 import { UserRoomStyle } from './user-room-style.entity.js';
 import { UserRoomUnlock } from './user-room-unlock.entity.js';
 
@@ -94,35 +92,21 @@ export class RoomsService {
     name: string,
     price: number,
   ): Promise<void> {
-    const run = () =>
-      this.dataSource.transaction('READ COMMITTED', async (manager) => {
-        const user = await manager.findOne(User, {
-          where: { id: userId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        // 세션 검사 뒤 계정이 지워진 요청
-        if (!user)
-          throw new UnauthorizedException({ error: 'unauthenticated' });
-        if (await manager.existsBy(UserRoomUnlock, { userId, part, name }))
-          return;
-        const earned = await earnedStars(manager, userId);
-        const spent = await spentStars(manager, userId);
-        if (earned - spent < price)
-          throw new ConflictException({ error: 'not-enough-stars' });
-        await manager.insert(UserRoomUnlock, {
-          userId,
-          part,
-          name,
-          price,
-          createdAt: new Date(),
-        });
+    await memberTransaction(this.dataSource, userId, async (manager) => {
+      if (await manager.existsBy(UserRoomUnlock, { userId, part, name }))
+        return;
+      const earned = await earnedStars(manager, userId);
+      const spent = await spentStars(manager, userId);
+      if (earned - spent < price)
+        throw new ConflictException({ error: 'not-enough-stars' });
+      await manager.insert(UserRoomUnlock, {
+        userId,
+        part,
+        name,
+        price,
+        createdAt: new Date(),
       });
-    try {
-      await run();
-    } catch (error) {
-      if (!isDeadlock(error)) throw error;
-      await run();
-    }
+    });
   }
 
   // 처음 꾸미면 만들고, 다시 꾸미면 처음 꾸민 때는 두고 바꾼다. 값이 있는 아이템은 산 것만 고를 수 있어서,
