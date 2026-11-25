@@ -26,6 +26,9 @@ function saveError(error: unknown): string {
     return '다른 이웃이 쓰고 있는 핸들이에요. 다른 핸들을 지어 주세요.';
   if (error instanceof ApiError && error.code === 'banned-word')
     return '쓸 수 없는 말이 들어 있어요. 다른 핸들을 지어 주세요.';
+  // 설정에서는 체험 회원이 이 화면에 오지 못하지만, 웹 체험판은 주소로 바로 열 수 있다
+  if (error instanceof ApiError && error.code === 'demo')
+    return '체험판에서는 핸들을 바꿀 수 없어요.';
   return errorMessage(error);
 }
 
