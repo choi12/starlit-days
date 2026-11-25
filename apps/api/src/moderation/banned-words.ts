@@ -105,10 +105,16 @@ export function hasBannedWord(text: string): boolean {
 }
 
 // 방명록 글에 욕설·비하어가 있으면 true. 띄어쓰기를 지우지 않고 찾는다. 지우면 보통 문장이
-// 막힌다(「유리병 신기해요」 → 「병신」, 「씨 발라 먹기」). 그 말만 쓸 때 막는 말은 글 전체가 그 말일 때만 막는다
+// 막힌다(「유리병 신기해요」 → 「병신」, 「씨 발라 먹기」). 그 말만 쓸 때 막는 말은 글 전체가 그 말일 때만 막는다.
+// 방명록 규칙은 이모지를 잇는 보이지 않는 글자(ZWJ·모양 고르기)를 받아서, 말 사이에 끼워도 화면에는 같은 말로 보인다.
+// 그래서 보이지 않는 글자를 빼고 찾는다
 export function hasProfanity(text: string): boolean {
   return matches(
-    text.normalize('NFC').toLowerCase().trim(),
+    text
+      .normalize('NFC')
+      .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+      .toLowerCase()
+      .trim(),
     PROFANITY_ANYWHERE,
     PROFANITY_ALONE,
   );

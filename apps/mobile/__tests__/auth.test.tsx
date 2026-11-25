@@ -574,6 +574,29 @@ test('로그아웃하는 동안 앞서 보낸 요청이 401을 받으면 다시 
   expect(screen.getByTestId('notice')).toHaveTextContent('');
 });
 
+test('로그아웃하기 전에 보낸 내 정보 요청이 로그아웃 뒤에 성공해도 그 응답을 버리고 로그아웃 상태로 남는다', async () => {
+  mockStore.set('session-token', 'session-1');
+  mockApi((method) => (method === 'GET' ? [200, ME] : [204]));
+  await renderAuth();
+  const answered = globalThis.fetch;
+  // 정지 화면이 앱이 앞으로 올 때 다시 받는 내 정보처럼, 로그아웃 전에 보내 로그아웃 뒤에 답한다
+  let answer!: () => void;
+  globalThis.fetch = jest.fn((url: string, init: RequestInit = {}) =>
+    (init.method ?? 'GET') === 'GET' && new URL(url).pathname === '/me'
+      ? new Promise<Response>((resolve) => {
+          answer = () => resolve(answered(url, init));
+        })
+      : answered(url, init),
+  ) as typeof fetch;
+  const reloaded = authRef.current!.reloadMe();
+
+  await act(() => authRef.current!.signOut());
+  answer();
+  await expect(reloaded).rejects.toMatchObject({ status: 401 });
+  expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
+  expect(authRef.current!.me).toBeNull();
+});
+
 test('조용히 다시 로그인하는 동안 로그아웃하면 받은 세션을 저장하지 않고 서버에서도 끝낸다', async () => {
   mockStore.set('session-token', 'session-1');
   let signedIn!: (idToken: string) => void;

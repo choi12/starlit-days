@@ -101,6 +101,20 @@ test('다른 이웃이 쓰는 핸들이나 금칙어는 알리고 화면에 남�
   expect(button('저장하기')).toBeEnabled();
 });
 
+test('체험 회원이 깊은 주소로 열어 저장하면 체험판이라 바꿀 수 없다고 알린다', async () => {
+  await render(
+    <SafeArea>
+      <HandleScreen />
+    </SafeArea>,
+  );
+  mockSaveHandle.mockRejectedValueOnce(new ApiError(403, 'demo'));
+  await save('moonlight');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '체험판에서는 핸들을 바꿀 수 없어요.',
+  );
+  expect(mockRouter.back).not.toHaveBeenCalled();
+});
+
 test('뒤로가기를 누르면 저장하지 않고 뒤로 간다', async () => {
   await render(
     <SafeArea>
