@@ -336,14 +336,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const used = token.current;
     const started = generation.current;
     if (!used) throw new api.ApiError(401, 'unauthenticated');
+    // 그 사이 로그아웃했으면 이미 로그인 화면이다. 성공한 응답도 버려서(받은 내 정보로 로그인 상태가 되살아나지 않게)
+    // 세션이 끝난 요청처럼 끝내고, 다시 로그인하지도, 세션이 끝났다고 알리지도 않는다
+    const ended = () => generation.current !== started;
     try {
-      return await call(used);
+      const result = await call(used);
+      if (ended()) throw new api.ApiError(401, 'unauthenticated');
+      return result;
     } catch (error) {
       if (api.isSuspended(error)) enterSuspension();
       if (!api.isUnauthenticated(error)) throw error;
     }
-    // 그 사이 로그아웃했으면 이미 로그인 화면이라 다시 로그인하지도, 세션이 끝났다고 알리지도 않는다
-    const ended = () => generation.current !== started;
     if (ended()) throw new api.ApiError(401, 'unauthenticated');
     // 그 사이 다른 요청이 새 세션을 받았으면 그것으로 한 번 더 부른다
     const fresh =
@@ -356,7 +359,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new api.ApiError(401, 'unauthenticated');
     }
     try {
-      return await call(fresh.token);
+      const result = await call(fresh.token);
+      if (ended()) throw new api.ApiError(401, 'unauthenticated');
+      return result;
     } catch (error) {
       if (api.isSuspended(error)) enterSuspension();
       throw error;
