@@ -181,6 +181,17 @@ test('화면을 잰 뒤 방을 그리고, 위에 지금 병의 별 수와 가득
   expect(calls[0].authorization).toBe('Bearer session-1');
 });
 
+test('웹 스택이 위에 다른 화면을 열어 화면을 숨기면(크기 0) 방을 내리지 않는다', async () => {
+  serve(37);
+  await renderRoom();
+  const scene = { name: '내 캐릭터와 펫이 있는 방' };
+  expect(await screen.findByRole('image', scene)).toBeOnTheScreen();
+  await fireEvent(screen.getByTestId('room-screen'), 'layout', {
+    nativeEvent: { layout: { width: 0, height: 0 } },
+  });
+  expect(screen.getByRole('image', scene)).toBeOnTheScreen();
+});
+
 test('가득 찬 병이 선반 자리(8개)보다 많으면 7개를 놓고 가장 바깥 자리에 남은 수를 「+N」으로 보인다', async () => {
   // 가득 찬 병 10개와 지금 병의 별 3개
   serve(16 * 10 + 3);
