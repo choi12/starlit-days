@@ -18,7 +18,7 @@ import {
 import { GuestbookEntry } from '../guestbook/guestbook-entry.entity.js';
 import { User } from '../users/user.entity.js';
 
-// 처리할 신고 목록(closed_at이 빈 줄을 번호 순으로)과 처리한 신고 목록, 신고한 사람의 요청 제한 세기에 맞춘 색인이다
+// 처리할 신고 목록(closed_at이 빈 줄을 번호 순으로)과 처리한 신고 목록, 신고한 사람의 요청 제한 세기에 맞춘 인덱스다
 @Entity('reports')
 @Index(['closedAt', 'id'])
 @Index(['reporterId', 'createdAt'])

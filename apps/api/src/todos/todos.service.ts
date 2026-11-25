@@ -121,7 +121,7 @@ export class TodosService {
   // 끝낸 한 번짜리는 날짜를 바꾸지 않는다(끝낸 기록의 날짜가 할 일의 날짜다).
   // 물건을 고르기 전에 만든 반복 할 일은 물건을 골라야 저장된다. 종류를 바꾸면 놓였던 칸을 비우고
   // 새 종류의 빈 칸에 놓는다(자란 날 수는 끝낸 기록으로 세므로 그대로다).
-  // 같은 할 일을 동시에 체크하면 체크가 할 일 행을 공유 잠금으로 읽으므로, 이쪽은 쓰기 잠금으로 읽어 차례를 정한다
+  // 같은 할 일을 동시에 체크하면 체크가 할 일 행에 공유 락을 걸므로, 이쪽은 배타 락을 걸어 차례를 정한다
   async update(userId: number, id: number, body: UpdateTodo): Promise<void> {
     await this.dataSource.transaction('READ COMMITTED', async (manager) => {
       // 물건 칸을 정하는 다른 요청과 같은 차례(회원 → 할 일)로 잠근다
@@ -160,7 +160,7 @@ export class TodosService {
 
   // 회원에게서는 사라지고 끝낸 기록은 남는다. 이미 지운 할 일을 다시 지워도 성공이다.
   // 물건은 자란 날(그날 체크)이 있으면 「지운 습관」으로 남고, 없으면 방 칸과 모은 물건에서 같이 없앤다.
-  // 같은 할 일의 체크가 할 일 행을 공유 잠금으로 읽으므로, 쓰기 잠금으로 읽어 그 체크가 끝난 뒤 자란 날을 센다
+  // 같은 할 일의 체크가 할 일 행에 공유 락을 걸므로, 배타 락을 걸어 그 체크가 끝난 뒤 자란 날을 센다
   async remove(userId: number, id: number): Promise<void> {
     await this.dataSource.transaction('READ COMMITTED', async (manager) => {
       // 물건 칸을 정하는 다른 요청과 같은 차례(회원 → 할 일)로 잠근다
@@ -227,7 +227,7 @@ export class TodosService {
   }
 
   // 이웃 후보를 가리는 회원의 마지막으로 끝낸 시각을 끝낸 기록에서 다시 센다. 체크 트랜잭션이 끝난 뒤에 한다
-  // (안에서 회원 행을 쓰면 할 일 → 회원 차례로 잠가 물건 칸 잠금의 회원 → 할 일 차례와 엇갈린다).
+  // (안에서 회원 행을 쓰면 할 일 → 회원 차례로 잠가 물건 칸 락의 회원 → 할 일 차례와 엇갈린다).
   // 여기서 실패해도 같은 체크·취소를 다시 하면 맞춰진다
   private async recountLastCompleted(userId: number): Promise<void> {
     const latest = this.completions

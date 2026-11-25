@@ -60,7 +60,7 @@ export function memberRequest(
   });
 }
 
-// 관리자 요청. 세션은 쿠키로 보내고, 상태를 바꾸는 요청이 같은 출처 검사를 통과하게 기본으로 Sec-Fetch-Site: same-origin을 붙인다
+// 관리자 요청. 세션은 쿠키로 보내고, 상태를 바꾸는 요청이 동일 출처 검사를 통과하게 기본으로 Sec-Fetch-Site: same-origin을 붙인다
 export function adminRequest(
   app: NestNodeApplication,
   client: string,

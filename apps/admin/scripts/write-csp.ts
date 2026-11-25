@@ -20,7 +20,7 @@ for (const [, attributes, body] of html.matchAll(
 }
 
 const policy = [
-  // 화면 파일과 api(/api/*)가 모두 같은 출처에 있다
+  // 화면 파일과 api(/api/*)가 모두 동일 출처에 있다
   "default-src 'self'",
   `script-src ${[...scriptSources].join(' ')}`,
   "object-src 'none'",

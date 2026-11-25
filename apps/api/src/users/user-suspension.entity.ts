@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { User } from './user.entity.js';
 
-// 세션 검사가 회원의 정지 중인 줄(풀지 않았고 끝나는 때가 지금보다 뒤)을 찾는 색인이다
+// 세션 검사가 회원의 정지 중인 줄(풀지 않았고 끝나는 때가 지금보다 뒤)을 찾는 인덱스다
 @Entity('user_suspensions')
 @Index(['userId', 'endsAt'])
 export class UserSuspension {

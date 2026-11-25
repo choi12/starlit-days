@@ -1,6 +1,6 @@
 // 실제 MySQL로 「이웃」 탭 건물이 후보(모습이 있고 14일 안에 할 일을 끝냈거나 가입한 회원)에서 이웃을 고르고,
 // 다시 봐도 그대로이며, 탈퇴·쉬는 이웃 칸만 같은 자리에서 바꾸고, 창문마다 그 회원의 오늘로 불을 켜는지,
-// 새로고침이 지금 이웃을 빼고 다시 고르는지, 먼저 뽑은 활동 회원이 후보가 아니어도 채우는지, 동시 요청과 교착에도 실패하지 않는지 확인한다
+// 새로고침이 지금 이웃을 빼고 다시 고르는지, 먼저 뽑은 활동 회원이 후보가 아니어도 채우는지, 동시 요청과 데드락에도 실패하지 않는지 확인한다
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { BUILDING_NEIGHBORS, DEFAULT_AVATARS } from '@starlit-days/pixel-art';
 import type { Building } from '@starlit-days/shared';
@@ -438,9 +438,9 @@ describe('이웃 건물', () => {
     expect((await placements()).size).toBe(BUILDING_NEIGHBORS);
   });
 
-  it('이웃을 넣다가 교착으로 되돌려지면 처음부터 한 번 다시 한다', async () => {
+  it('이웃을 넣다가 데드락으로 롤백되면 트랜잭션 전체를 한 번 재시도한다', async () => {
     const neighbor = await member();
-    // 다른 트랜잭션이 이웃 회원 행과 다른 회원 30명을 바꾸고 있다. InnoDB는 교착에서 바꾼 행이 적은 쪽을
+    // 다른 트랜잭션이 이웃 회원 행과 다른 회원 30명을 바꾸고 있다. InnoDB는 데드락에서 바꾼 행이 적은 쪽을
     // 되돌리므로 이웃 넣기가 되돌려진다. 값이 같으면 행이 바뀌지 않아 시각을 1초 민다
     const others = await Promise.all(
       Array.from({ length: 30 }, () => member({ avatar: false })),
@@ -455,7 +455,7 @@ describe('이웃 건물', () => {
       );
       const transaction = vi.spyOn(db, 'transaction');
       const pending = call('POST', '/me/neighbors/refresh');
-      // 새로고침이 내 회원 행을 잠글 때까지 기다린다(잠금을 바로 놓는 다른 연결로 본다)
+      // 새로고침이 내 회원 행을 잠글 때까지 기다린다(락을 바로 놓는 다른 연결로 본다)
       for (let tries = 0; ; tries++) {
         const free = await db
           .query('SELECT id FROM users WHERE id = ? FOR SHARE NOWAIT', [me])

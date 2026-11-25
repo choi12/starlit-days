@@ -6,9 +6,9 @@ import { User } from '../users/user.entity.js';
 import { FriendRequest } from './friend-request.entity.js';
 import { Friendship } from './friendship.entity.js';
 
-// 두 회원 행을 번호 순으로 쓰기 잠금으로 읽고 work를 한다. 두 회원 사이를 바꾸는 요청끼리 차례로 돌고(READ COMMITTED라
-// 잠금을 얻은 뒤의 읽기가 먼저 끝난 요청의 결과를 본다), 같은 차례로 잠가서 서로 기다리다 멈추지 않는다.
-// 한 회원 행을 잠그고 다른 회원 행을 외래 키로 가리키는 요청(방명록 쓰기 등)과는 교착이 날 수 있어서, 그때는 처음부터 한 번 다시 한다.
+// 두 회원 행에 번호 순으로 배타 락을 걸고 work를 한다. 두 회원 사이를 바꾸는 요청끼리 차례로 돌고(READ COMMITTED라
+// 락을 얻은 뒤의 읽기가 먼저 끝난 요청의 결과를 본다), 같은 차례로 잠가서 서로 기다리다 멈추지 않는다.
+// 한 회원 행을 잠그고 다른 회원 행을 외래 키로 가리키는 요청(방명록 쓰기 등)과는 데드락이 날 수 있어서, 그때는 트랜잭션 전체를 한 번 재시도한다.
 // 요청한 회원(userId)이 그 사이 탈퇴했으면 401, 상대(otherId)가 탈퇴했으면 404다
 export async function pairTransaction<T>(
   dataSource: DataSource,

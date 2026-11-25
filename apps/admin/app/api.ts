@@ -26,7 +26,7 @@ export class ApiError extends Error {
   }
 }
 
-// 같은 출처라 브라우저가 세션 쿠키와 Sec-Fetch-Site: same-origin을 붙인다
+// 동일 출처라 브라우저가 세션 쿠키와 Sec-Fetch-Site: same-origin을 붙인다
 export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: 'POST',
