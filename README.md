@@ -142,7 +142,7 @@ flowchart LR
 - **문제** — 버튼을 빠르게 두 번 누르거나 두 기기에서 같이 보내면 보유 별보다 많이 사거나, 방명록 1분 3개 제한을 넘거나, 두 요청이 같은 빈 칸을 골라 한쪽이 실패할 수 있습니다(한 칸에 물건 하나는 고유 색인이 지킵니다). 보유 별·방명록 한도처럼 여러 줄을 세어 정하는 조건은 DB 제약으로 걸 수 없습니다.
 - **선택** — 한 회원의 값을 세거나 바꾸는 요청(아이템 사기, 물건 칸 정하기, 방명록 쓰기, 신고, 이웃 바꾸기, 계정 삭제 등)은 READ COMMITTED 트랜잭션에서 그 회원 행을 쓰기 잠금(`SELECT … FOR UPDATE`)으로 읽은 뒤 처리합니다. 친구 맺기·차단처럼 두 회원 사이를 바꾸는 요청은 두 회원 행을 번호 순으로 잠급니다.
 - **이유** — 잠그는 행이 회원 행 하나라 기다림은 같은 회원의 요청끼리 생깁니다. READ COMMITTED는 같은 트랜잭션 안에서도 읽을 때마다 새 스냅숏을 써서, 잠금을 기다린 뒤의 읽기가 먼저 끝난 요청의 결과를 봅니다. 두 회원을 늘 번호 순으로 잠그면 그런 요청끼리는 서로 상대의 행을 기다리며 멈추지 않습니다. 한 회원 행을 잠그고 다른 회원 행을 외래 키로 가리키는 요청과는 교착이 날 수 있어, 그때는 처음부터 한 번 다시 합니다.
-- **코드** — [`rooms.service.ts`](apps/api/src/rooms/rooms.service.ts)의 `unlock`, [`item-slots.ts`](apps/api/src/todos/item-slots.ts), [`member-pair.ts`](apps/api/src/friends/member-pair.ts). 동시 요청 테스트는 [`rooms.e2e-spec.ts`](apps/api/test/rooms.e2e-spec.ts), [`items.e2e-spec.ts`](apps/api/test/items.e2e-spec.ts), [`guestbook.e2e-spec.ts`](apps/api/test/guestbook.e2e-spec.ts)에 있습니다.
+- **코드** — [`member-transaction.ts`](apps/api/src/users/member-transaction.ts), [`rooms.service.ts`](apps/api/src/rooms/rooms.service.ts)의 `unlock`, [`item-slots.ts`](apps/api/src/todos/item-slots.ts), [`member-pair.ts`](apps/api/src/friends/member-pair.ts). 동시 요청 테스트는 [`rooms.e2e-spec.ts`](apps/api/test/rooms.e2e-spec.ts), [`items.e2e-spec.ts`](apps/api/test/items.e2e-spec.ts), [`guestbook.e2e-spec.ts`](apps/api/test/guestbook.e2e-spec.ts)에 있습니다.
 
 #### 이웃 후보는 활동 색인에서 번호부터 뽑는다
 

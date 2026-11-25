@@ -1,12 +1,12 @@
 // 회원의 「이웃」 탭 건물: 이웃을 무작위로 고르고, 탈퇴·쉬는·차단한 이웃과 친구가 된 이웃 칸을 바꾸고, 창문마다 오늘 불이 켜졌는지 센다
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { BUILDING_NEIGHBORS } from '@starlit-days/pixel-art';
 import type { Building, NeighborWindow } from '@starlit-days/shared';
 import { Brackets, DataSource, type EntityManager, In } from 'typeorm';
 import { blockedBetween } from '../blocks/blocked-between.js';
-import { isDeadlock } from '../common/mysql-errors.js';
 import { sameVillageAs } from '../demo/same-village.js';
 import { litToday } from '../todos/lit-today.js';
+import { memberTransaction } from '../users/member-transaction.js';
 import { UserAvatar } from '../users/user-avatar.entity.js';
 import { COMPLETED_INDEX, JOINED_INDEX, User } from '../users/user.entity.js';
 import { toAvatar } from '../users/users.service.js';
@@ -287,26 +287,10 @@ export class NeighborsService {
   // 이웃을 바꾸는 요청은 내 회원 행을 쓰기 잠금으로 읽어 한 회원의 요청끼리 차례로 돈다(READ COMMITTED라
   // 잠금을 얻은 뒤의 읽기가 먼저 끝난 요청이 넣은 이웃을 본다). 두 회원이 동시에 서로를 이웃으로 넣으면
   // 이웃 외래 키 검사가 상대 회원 행에 거는 공유 잠금과 엇갈려 교착이 날 수 있어서, 그때는 처음부터 한 번 다시 한다
-  private async transaction<T>(
+  private transaction<T>(
     userId: number,
     work: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
-    const run = () =>
-      this.dataSource.transaction('READ COMMITTED', async (manager) => {
-        const user = await manager.findOne(User, {
-          where: { id: userId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        // 세션 검사 뒤 계정이 지워진 요청
-        if (!user)
-          throw new UnauthorizedException({ error: 'unauthenticated' });
-        return work(manager);
-      });
-    try {
-      return await run();
-    } catch (error) {
-      if (!isDeadlock(error)) throw error;
-      return run();
-    }
+    return memberTransaction(this.dataSource, userId, work);
   }
 }

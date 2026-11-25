@@ -1,7 +1,7 @@
 // 두 회원 사이를 바꾸는 일(친구 신청·수락, 차단)을 두 회원 행을 잠근 트랜잭션에서 하고, 친구가 될 때와 차단할 때 둘 사이의 줄을 정리한다. 친구와 차단이 같이 쓴다
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { type DataSource, type EntityManager, In, IsNull } from 'typeorm';
-import { isDeadlock } from '../common/mysql-errors.js';
+import { retryOnDeadlock } from '../common/mysql-errors.js';
 import { User } from '../users/user.entity.js';
 import { FriendRequest } from './friend-request.entity.js';
 import { Friendship } from './friendship.entity.js';
@@ -16,7 +16,7 @@ export async function pairTransaction<T>(
   otherId: number,
   work: (manager: EntityManager) => Promise<T>,
 ): Promise<T> {
-  const run = () =>
+  return retryOnDeadlock(() =>
     dataSource.transaction('READ COMMITTED', async (manager) => {
       const locked = await manager.find(User, {
         select: { id: true },
@@ -30,13 +30,8 @@ export async function pairTransaction<T>(
       if (!ids.has(otherId))
         throw new NotFoundException({ error: 'not-found' });
       return work(manager);
-    });
-  try {
-    return await run();
-  } catch (error) {
-    if (!isDeadlock(error)) throw error;
-    return run();
-  }
+    }),
+  );
 }
 
 // 친구가 되기 직전에 부른다. 둘 사이의 친구 두 줄과 신청 줄(양방향, 거절·취소한 줄 포함)을 지운다
