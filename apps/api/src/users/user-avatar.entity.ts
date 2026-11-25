@@ -27,7 +27,7 @@ export class UserAvatar {
   @PrimaryColumn({ name: 'user_id', type: 'int', unsigned: true })
   userId!: number;
 
-  // OneToOne은 기본 키와 겹치는 고유 색인을 하나 더 만들어서 ManyToOne으로 외래 키만 건다
+  // OneToOne은 기본 키와 겹치는 고유 인덱스를 하나 더 만들어서 ManyToOne으로 외래 키만 건다
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: User;

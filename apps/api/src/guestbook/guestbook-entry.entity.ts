@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { User } from '../users/user.entity.js';
 
-// 방 주인의 글 목록·소식(owner_id, day), 쓴 사람의 요청 제한 세기(writer_id, created_at), 지난 줄 지우기(day)에 맞춘 색인이다
+// 방 주인의 글 목록·소식(owner_id, day), 쓴 사람의 요청 제한 세기(writer_id, created_at), 지난 줄 지우기(day)에 맞춘 인덱스다
 @Entity('guestbook_entries')
 @Index(['ownerId', 'day'])
 @Index(['writerId', 'createdAt'])

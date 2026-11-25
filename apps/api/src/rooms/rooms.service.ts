@@ -84,8 +84,8 @@ export class RoomsService {
   }
 
   // 아이템 하나를 받은 별로 산다. 이미 샀으면 그대로이고, 보유 별(받은 별 − 쓴 별)이 값보다 적으면 409 not-enough-stars다.
-  // 회원 행을 쓰기 잠금으로 읽어 한 회원의 사기가 차례로 돈다(READ COMMITTED라 잠금을 얻은 뒤 세는 쓴 별에 먼저 끝난 사기가 들어간다).
-  // 다른 잠그는 요청과 엇갈려 교착으로 되돌려지면 처음부터 한 번 다시 한다
+  // 회원 행에 배타 락을 걸어 한 회원의 사기가 차례로 돈다(READ COMMITTED라 락을 얻은 뒤 세는 쓴 별에 먼저 끝난 사기가 들어간다).
+  // 다른 잠그는 요청과 엇갈려 데드락으로 롤백되면 트랜잭션 전체를 한 번 재시도한다
   async unlock(
     userId: number,
     part: RoomStylePart,
@@ -188,7 +188,7 @@ export class RoomsService {
           itemSlot: slot,
         });
         if (occupant) {
-          // 옛 칸을 먼저 비워야 있던 물건을 그리로 옮길 때 (회원, 종류, 칸) 고유 색인에 걸리지 않는다
+          // 옛 칸을 먼저 비워야 있던 물건을 그리로 옮길 때 (회원, 종류, 칸) 고유 인덱스에 걸리지 않는다
           await manager.update(Todo, { id }, { itemSlot: null });
           await manager.update(
             Todo,

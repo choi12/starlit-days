@@ -13,7 +13,7 @@ import { User } from '../users/user.entity.js';
 import { TodoCompletion } from './todo-completion.entity.js';
 
 // 값은 TypeORM이 DB에서 읽어 채우므로 필드 초기값 검사를 ! 로 넘긴다.
-// 방의 한 칸에는 물건 하나만 놓인다(MySQL 고유 색인은 빈 칸 번호를 여럿 허용한다)
+// 방의 한 칸에는 물건 하나만 놓인다(MySQL 고유 인덱스는 빈 칸 번호를 여럿 허용한다)
 @Entity('todos')
 @Index(['userId', 'itemKind', 'itemSlot'], { unique: true })
 export class Todo {

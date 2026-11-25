@@ -23,7 +23,7 @@ export function newHandle(): string {
   return `user_${randomBytes(5).toString('hex')}`;
 }
 
-// 이웃 후보(마을마다 최근에 가입했거나 할 일을 끝낸 회원)를 고르는 색인. 이웃 고르기 쿼리가 이 이름으로 색인을 정해 준다
+// 이웃 후보(마을마다 최근에 가입했거나 할 일을 끝낸 회원)를 고르는 인덱스. 이웃 고르기 쿼리가 이 이름으로 인덱스를 정해 준다
 export const JOINED_INDEX = 'IDX_users_village_created';
 export const COMPLETED_INDEX = 'IDX_users_village_completed';
 
@@ -142,8 +142,8 @@ export class User {
 
   // 웹 체험판의 체험 마을. 비어 있으면 실제 회원이다. 다른 회원은 같은 마을의 회원끼리만(실제 회원은 실제 회원끼리만)
   // 만난다. 마을을 지우면 회원과 회원에 딸린 표가 같이 지워진다.
-  // 색인은 관리자 회원 목록(실제 회원을 번호 순으로)이 쓴다. 마을로 시작하는 활동 색인을 더하면 MySQL이 외래 키용으로
-  // 저절로 만든 색인을 지워서 따로 둔다
+  // 인덱스는 관리자 회원 목록(실제 회원을 번호 순으로)이 쓴다. 마을로 시작하는 활동 인덱스를 더하면 MySQL이 외래 키용으로
+  // 저절로 만든 인덱스를 지워서 따로 둔다
   @Index()
   @Column({ name: 'village_id', type: 'int', unsigned: true, nullable: true })
   villageId!: number | null;

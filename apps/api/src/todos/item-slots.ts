@@ -1,12 +1,12 @@
-// 키울 물건을 방의 칸에 놓는 요청(할 일 만들기·고치기, 물건 배치)이 같이 쓰는 잠금과 빈 칸 찾기
+// 키울 물건을 방의 칸에 놓는 요청(할 일 만들기·고치기, 물건 배치)이 같이 쓰는 락과 빈 칸 찾기
 import { UnauthorizedException } from '@nestjs/common';
 import { ROOM_ITEM_SLOTS, type RoomItemKind } from '@starlit-days/pixel-art';
 import { type EntityManager, IsNull, Not } from 'typeorm';
 import { User } from '../users/user.entity.js';
 import { Todo } from './todo.entity.js';
 
-// 한 회원의 물건 칸을 정하는 요청이 차례로 돌게 회원 행을 쓰기 잠금으로 읽는다.
-// 트랜잭션은 READ COMMITTED라 잠금을 얻은 뒤의 읽기가 먼저 끝난 요청이 놓은 칸을 본다
+// 한 회원의 물건 칸을 정하는 요청이 차례로 돌게 회원 행에 배타 락을 건다.
+// 트랜잭션은 READ COMMITTED라 락을 얻은 뒤의 읽기가 먼저 끝난 요청이 놓은 칸을 본다
 export async function lockItems(manager: EntityManager, userId: number) {
   const user = await manager.findOne(User, {
     where: { id: userId },

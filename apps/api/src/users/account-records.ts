@@ -53,7 +53,7 @@ export async function signupBlockedUntil(
   return block?.blockedUntil ?? null;
 }
 
-// 회원을 지운다. 회원 행을 쓰기 잠금으로 읽은 트랜잭션 안에서 부른다.
+// 회원을 지운다. 회원 행에 배타 락을 건 트랜잭션 안에서 부른다.
 // block이 있으면 그 회원의 로그인 수단마다 다시 가입 막기를 남기고, 신고당한 기록과 정지 기록은 1년 뒤 지우게 한다.
 // 그 밖의 회원 데이터는 외래 키(ON DELETE CASCADE)로 같은 문장 안에서 지워진다
 export async function removeMember(

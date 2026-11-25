@@ -178,9 +178,9 @@ export class NeighborsService {
     return this.candidates(manager, userId, since, { exclude, limit });
   }
 
-  // 나와 같은 마을의 활동 회원(since 뒤에 가입했거나 할 일을 끝낸 회원) 번호를 무작위로 size개까지. 활동 색인 둘의 범위만 읽는다.
-  // 두 칸의 OR로 쓰면 옵티마이저가 색인을 쓰지 않아 두 범위의 합(UNION)으로 쓰고, 마지막 체크 쪽 범위를 잘못 어림해
-  // 마을 앞부분만 쓰는 다른 색인을 고르므로 색인을 정해 준다
+  // 나와 같은 마을의 활동 회원(since 뒤에 가입했거나 할 일을 끝낸 회원) 번호를 무작위로 size개까지. 활동 인덱스 둘의 범위만 읽는다.
+  // 두 열의 OR로 쓰면 옵티마이저가 인덱스를 쓰지 않아 두 범위의 합(UNION)으로 쓰고, 마지막 체크 쪽 범위를 잘못 어림해
+  // 마을 앞부분만 쓰는 다른 인덱스를 고르므로 인덱스를 정해 준다
   private async sample(
     manager: EntityManager,
     userId: number,
@@ -284,9 +284,9 @@ export class NeighborsService {
     return { mine: { lit: lit.has(userId) }, neighbors };
   }
 
-  // 이웃을 바꾸는 요청은 내 회원 행을 쓰기 잠금으로 읽어 한 회원의 요청끼리 차례로 돈다(READ COMMITTED라
-  // 잠금을 얻은 뒤의 읽기가 먼저 끝난 요청이 넣은 이웃을 본다). 두 회원이 동시에 서로를 이웃으로 넣으면
-  // 이웃 외래 키 검사가 상대 회원 행에 거는 공유 잠금과 엇갈려 교착이 날 수 있어서, 그때는 처음부터 한 번 다시 한다
+  // 이웃을 바꾸는 요청은 내 회원 행에 배타 락을 걸어 한 회원의 요청끼리 차례로 돈다(READ COMMITTED라
+  // 락을 얻은 뒤의 읽기가 먼저 끝난 요청이 넣은 이웃을 본다). 두 회원이 동시에 서로를 이웃으로 넣으면
+  // 이웃 외래 키 검사가 상대 회원 행에 거는 공유 락과 엇갈려 데드락이 날 수 있어서, 그때는 트랜잭션 전체를 한 번 재시도한다
   private transaction<T>(
     userId: number,
     work: (manager: EntityManager) => Promise<T>,
