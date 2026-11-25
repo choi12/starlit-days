@@ -1,5 +1,5 @@
 // api가 켜져 있는 동안 한 시간마다 기한이 지난 기록(끝난 세션, 1년 지난 신고·정지 기록과 다시 가입 막기, 30일 지난 방문 기록·방명록 글,
-// 7일 지난 체험 마을, 24시간 지난 취소한 친구 신청)을 지운다. 요청과 따로 돌아서 정리가 실패해도 다른 응답에 닿지 않는다
+// 7일 지난 체험 마을, 신청한 지 24시간 지난 취소한 친구 신청)을 지운다. 요청과 따로 돌아서 정리가 실패해도 다른 응답에 닿지 않는다
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { describeError } from '../common/mysql-errors.js';
