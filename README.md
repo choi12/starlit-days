@@ -306,7 +306,7 @@ pnpm --filter starlit-days-mobile export       # iOS·Android·웹 JS 번들
 - **앱** — Jest(jest-expo)와 React Native Testing Library로 화면을 그려 누르고 확인합니다.
 - **관리자 화면** — Vitest(jsdom)와 Testing Library로 경로 화면을 `createRoutesStub`에 그리고, 가짜 api로 받기·보내기·오류 표시를 확인합니다.
 - **사이트** — `cd apps/web && pnpm run check`가 헤드리스 Chrome으로 320·390·1280px에서 넘침·콘솔 오류(CSP 위반 포함)를 보고 신청 폼을 실제로 제출합니다(macOS Chrome, 사이트 개발 서버와 로컬 api가 떠 있어야 합니다).
-- **CI** — GitHub Actions가 PR과 `main`마다 위 명령(사이트 화면 점검 빼고)과 마이그레이션을 돌리고, 앱의 Android(Gradle)·iOS 시뮬레이터(Xcode) 디버그 빌드를 만들어 보고, arm64에서 서버·관리자 화면·웹 체험판 이미지를 빌드해 띄워 봅니다. `main`에 합치면 세 이미지를 ECR에 올려 운영 서버에 배포하고, 소개 사이트를 Cloudflare Workers에 올립니다. Terraform은 CI에서 형식과 문법만 보고, 적용은 사람이 계획을 본 뒤 합니다.
+- **CI** — GitHub Actions가 PR과 `main`마다 위 명령(사이트 화면 점검 빼고)과 마이그레이션을 돌리고, 앱의 Android(Gradle)·iOS 시뮬레이터(Xcode) 디버그 빌드를 만들어 보고(PR에서는 `app.json`·네이티브 의존성·앱 자산·CI 설정이 바뀔 때만), arm64에서 서버·관리자 화면·웹 체험판 이미지를 빌드해 띄워 봅니다. `main`에 합치면 세 이미지를 ECR에 올려 운영 서버에 배포하고, 소개 사이트를 Cloudflare Workers에 올립니다. Terraform은 CI에서 형식과 문법만 보고, 적용은 사람이 계획을 본 뒤 합니다.
 
 ## 📌 알려진 제약
 

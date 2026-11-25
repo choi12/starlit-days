@@ -55,9 +55,39 @@ jobs:
       - run: pnpm --filter starlit-days-api migration:run
       - run: pnpm --filter starlit-days-api test:e2e
 
+  native-changes:
+    # PR이 네이티브 빌드에 영향을 주는 파일(app.json, 네이티브 의존성, 앱 자산, CI 설정)을 바꿨는지 본다.
+    # 디버그 네이티브 빌드는 앱 JS를 번들링하지 않고, 앱 JS는 check의 pnpm export가 확인한다. main에서는 늘 빌드한다
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      native: ${{ steps.files.outputs.native }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PR" ]; then
+            echo native=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          if grep -qE '^(apps/mobile/(app\.json|package\.json|assets/)|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo native=true >> "$GITHUB_OUTPUT"
+          else
+            echo native=false >> "$GITHUB_OUTPUT"
+          fi
+
   android:
     # 앱 Android 디버그 빌드(Gradle)를 만들어 본다. 네이티브 폴더는 커밋하지 않아 app.json으로 새로 만든다.
-    # JDK는 이미지 기본(17)이고, React Native가 정한 NDK가 이미지에 없으면 Gradle이 받는다
+    # JDK는 이미지 기본(17)이고, React Native가 정한 NDK가 이미지에 없으면 Gradle이 받는다.
+    # 네이티브 변경이 없는 PR에서는 건너뛴다(작업 단위 if로 건너뛴 작업은 Success로 보고돼 필수 검사를 막지 않는다).
+    # native-changes가 실패하면 빌드한다
+    needs: native-changes
+    if: ${{ !cancelled() && (needs.native-changes.result != 'success' || needs.native-changes.outputs.native == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -76,7 +106,9 @@ jobs:
 
   ios:
     # 앱 iOS 시뮬레이터 디버그 빌드(Xcode)를 서명 없이 만들어 본다. 네이티브 폴더는 app.json으로 새로 만든다.
-    # Xcode는 이미지 기본이다(Expo SDK 58은 26.4 이상)
+    # Xcode는 이미지 기본이다(Expo SDK 58은 26.4 이상). 건너뛰는 조건은 android와 같다
+    needs: native-changes
+    if: ${{ !cancelled() && (needs.native-changes.result != 'success' || needs.native-changes.outputs.native == 'true') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
