@@ -698,3 +698,27 @@ describe('펫 누르기', () => {
     expect(screen.queryByTestId('visit-owner-heart')).toBeNull();
   });
 });
+
+test('웹 스택이 위에 방명록을 열어 화면을 숨기면(크기 0) 방을 그대로 두어, 돌아와도 인사를 다시 하지 않는다', async () => {
+  jest.useFakeTimers();
+  try {
+    serve([neighborRoom()]);
+    await renderVisit();
+    await screen.findByTestId('visit-guest');
+    await act(() => jest.advanceTimersByTime(4000));
+    expect(screen.queryByTestId('greeting-bubble')).toBeNull();
+
+    const layout = (width: number, height: number) =>
+      fireEvent(screen.getByTestId('visit-screen'), 'layout', {
+        nativeEvent: { layout: { width, height } },
+      });
+    await layout(0, 0);
+    expect(screen.getByTestId('visit-guest')).toBeOnTheScreen();
+    await layout(390, 844);
+    await act(() => jest.advanceTimersByTime(400));
+    expect(screen.queryByTestId('greeting-bubble')).toBeNull();
+  } finally {
+    await screen.unmount();
+    jest.useRealTimers();
+  }
+});

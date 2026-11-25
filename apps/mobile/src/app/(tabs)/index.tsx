@@ -40,6 +40,7 @@ import { RoomStyleSheet } from '../../room/style-sheet';
 import { useStyleEditor } from '../../room/use-style-editor';
 import { hud, hudInset, HUD_TOP } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
+import { useScreenSize } from '../../ui/screen-size';
 import { styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 
@@ -72,9 +73,7 @@ export default function RoomScreen() {
   const [nameBusy, setNameBusy] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   // 탭 바를 뺀 화면 크기. 재기 전에는 방을 그리지 않는다
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [size, onLayout] = useScreenSize();
   // 다른 탭이나 화면으로 옮기면 설명과 저장 실패 문구를 닫는다(돌아왔을 때 떠 있지 않게)
   // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
   const [wasFocused, setWasFocused] = useState(focused);
@@ -186,17 +185,7 @@ export default function RoomScreen() {
       : null);
 
   return (
-    <View
-      testID="room-screen"
-      style={hud.screen}
-      onLayout={({ nativeEvent: { layout } }) =>
-        setSize((now) =>
-          now?.width === layout.width && now.height === layout.height
-            ? now
-            : { width: layout.width, height: layout.height },
-        )
-      }
-    >
+    <View testID="room-screen" style={hud.screen} onLayout={onLayout}>
       {/* 밝은 벽 위라 상태 표시줄 글자를 어둡게 한다. 다른 화면으로 가면 빠지면서 루트의 밝은 글자로 돌아간다 */}
       {focused && <StatusBar style="dark" />}
       {fit && (

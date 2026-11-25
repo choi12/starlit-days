@@ -19,6 +19,7 @@ import { MAX_SCENE_WIDTH } from '../../room/scene';
 import { HUD_TOP, hud, hudInset } from '../../ui/hud';
 import { useReduceMotion } from '../../ui/motion';
 import { PixelArt } from '../../ui/pixel-art';
+import { useScreenSize } from '../../ui/screen-size';
 import { colors, styles } from '../../ui/styles';
 import { Text } from '../../ui/text';
 import { HelpDot } from '../../ui/help-dot';
@@ -44,9 +45,7 @@ export default function NeighborsScreen() {
   // 튜토리얼이 가리키는 창문 수 상자
   const windowsTarget = useTutorialTarget('windows');
   // 탭 바를 뺀 화면 크기. 재기 전에는 건물을 그리지 않는다
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [size, onLayout] = useScreenSize();
   const focused = useIsFocused();
   // 탭으로 올 때마다 받는다(그사이 이웃이 할 일을 끝냈으면 창문이 켜져 있다)
   const query = useBuildingQuery(focused);
@@ -110,17 +109,7 @@ export default function NeighborsScreen() {
     neighbors > 0 ? `불 켜진 이웃 창문 ${lit}개 / ${neighbors}개` : '이웃 없음';
 
   return (
-    <View
-      testID="neighbors-screen"
-      style={hud.screen}
-      onLayout={({ nativeEvent: { layout } }) =>
-        setSize((now) =>
-          now?.width === layout.width && now.height === layout.height
-            ? now
-            : { width: layout.width, height: layout.height },
-        )
-      }
-    >
+    <View testID="neighbors-screen" style={hud.screen} onLayout={onLayout}>
       {fit && (
         <View style={[hud.column, { width, height }]}>
           <BuildingScene

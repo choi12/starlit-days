@@ -33,6 +33,7 @@ import { successHaptic } from '../ui/haptics';
 import { HUD_HEIGHT, HUD_TOP, hud, hudInset } from '../ui/hud';
 import { useReduceMotion } from '../ui/motion';
 import { PixelArt } from '../ui/pixel-art';
+import { useScreenSize } from '../ui/screen-size';
 import { colors, styles } from '../ui/styles';
 import { Text } from '../ui/text';
 import type * as api from './api';
@@ -90,9 +91,7 @@ export function VisitScreen({ room: target }: Props) {
   const [cheer, setCheer] = useState(0);
   const [menu, setMenu] = useState<MenuMember | null>(null);
   // 화면 크기. 재기 전에는 방을 그리지 않는다
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [size, onLayout] = useScreenSize();
   const focused = useIsFocused();
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
@@ -177,17 +176,7 @@ export function VisitScreen({ room: target }: Props) {
   const owner = room && `${name}의 방`;
 
   return (
-    <View
-      testID="visit-screen"
-      style={hud.screen}
-      onLayout={({ nativeEvent: { layout } }) =>
-        setSize((now) =>
-          now?.width === layout.width && now.height === layout.height
-            ? now
-            : { width: layout.width, height: layout.height },
-        )
-      }
-    >
+    <View testID="visit-screen" style={hud.screen} onLayout={onLayout}>
       {/* 밝은 벽 위라 상태 표시줄 글자를 어둡게 한다. 다른 화면으로 가면 빠지면서 루트의 밝은 글자로 돌아간다 */}
       {focused && <StatusBar style="dark" />}
       {fit && (
