@@ -98,6 +98,15 @@ describe('hasProfanity', () => {
       expect(hasProfanity(value), value).toBe(true);
   });
 
+  it('방명록 규칙이 받는 보이지 않는 글자(ZWJ·모양 고르기)를 끼워 써도 막는다', () => {
+    for (const value of ['씨\u{200d}발', '씨\u{fe0f}발', '병\u{fe0e}신아'])
+      expect(hasProfanity(value), JSON.stringify(value)).toBe(true);
+    // 이모지를 이은 보통 글은 그대로 받는다
+    expect(hasProfanity('응원해요 👨\u{200d}👩\u{200d}👧 ❤\u{fe0f}')).toBe(
+      false,
+    );
+  });
+
   it('그 말만 쓸 때 막는 욕설은 글 전체가 그 말일 때만 막는다', () => {
     for (const value of ['미친', ' 새끼 ', 'SEX'])
       expect(hasProfanity(value), value).toBe(true);
