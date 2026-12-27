@@ -3,7 +3,9 @@
 import type { LayoutChangeEvent } from 'react-native';
 import { breakLines, useBrokenText, type FitText } from './broken-text';
 
-// 글자마다 사각형의 위쪽 위치로 줄을 나눈다. 폭이 없는 글자(줄을 바꾼 자리의 띄어쓰기 등)는 앞 줄에 붙인다
+// 글자마다 사각형의 위쪽 위치로 줄을 나눈다. 폭이 없는 글자(줄을 바꾼 자리의 띄어쓰기 등)는 앞 줄에 붙인다.
+// 사파리(WebKit)는 줄 첫 글자에 앞줄 끝의 폭 0 사각형까지 준다. getBoundingClientRect는 둘을 감싸 첫 글자가 앞줄로 재어지고,
+// 다시 잴 때마다 한 글자씩 떨어져 세로로 늘어서므로 폭이 있는 사각형만 본다
 function lineTexts(node: Node): string[] {
   const lines: { top: number; text: string }[] = [];
   const range = document.createRange();
@@ -13,11 +15,11 @@ function lineTexts(node: Node): string[] {
     for (let i = 0; i < chars.length; i++) {
       range.setStart(text, i);
       range.setEnd(text, i + 1);
-      const rect = range.getBoundingClientRect();
+      const rect = [...range.getClientRects()].find((r) => r.width > 0);
       const last = lines.at(-1);
-      if (last && (rect.width === 0 || Math.abs(rect.top - last.top) < 1))
+      if (last && (!rect || Math.abs(rect.top - last.top) < 1))
         last.text += chars[i];
-      else lines.push({ top: rect.top, text: chars[i] });
+      else lines.push({ top: rect?.top ?? 0, text: chars[i] });
     }
   }
   return lines.map(({ text }) => text);
